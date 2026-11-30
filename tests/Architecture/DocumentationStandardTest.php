@@ -1,0 +1,93 @@
+<?php
+
+declare(strict_types=1);
+
+/**
+ * The documentation standard, enforced.
+ *
+ * Every rule here was broken at least once in this repository while every test passed, which is
+ * the whole argument for the file: a convention nobody enforces is a preference. The publish-tag
+ * rule is the sharpest of them — `installation.md` listed two of four migration tags, so a reader
+ * following it could not enable account lockout or suspicious login at all.
+ */
+function docPages(): array
+{
+    $pages = glob(dirname(__DIR__, 2) . '/docs/*.md');
+
+    // A floor, not merely "not empty": a glob that stops matching would let every assertion
+    // below pass having inspected nothing.
+    expect($pages)->toHaveCount(30);
+
+    return $pages;
+}
+
+it('ends every documentation page at the index', function (): void {
+    foreach (docPages() as $page) {
+        expect(file_get_contents($page))
+            ->toContain('[← Docs index](../README.md#documentation)');
+    }
+});
+
+it('links every documentation page from the README index', function (): void {
+    $readme = file_get_contents(dirname(__DIR__, 2) . '/README.md');
+
+    foreach (docPages() as $page) {
+        expect($readme)->toContain('](docs/' . basename($page) . ')');
+    }
+});
+
+it('gives every documentation page exactly one top-level heading', function (): void {
+    foreach (docPages() as $page) {
+        $h1 = array_filter(
+            explode("\n", file_get_contents($page)),
+            fn (string $line): bool => str_starts_with($line, '# '),
+        );
+
+        expect($h1)->toHaveCount(1, basename($page) . ' must have exactly one H1');
+    }
+});
+
+it('documents every environment variable the config reads, and reads every one it documents', function (): void {
+    $root = dirname(__DIR__, 2);
+
+    preg_match_all(
+        "/env\(\s*(?:key:\s*)?'(AUTHKIT_[A-Z0-9_]+)'/",
+        file_get_contents($root . '/config/laranail/authkit.php'),
+        $inConfig,
+    );
+
+    $documented = [];
+    foreach ([...docPages(), $root . '/README.md'] as $page) {
+        preg_match_all('/\b(AUTHKIT_[A-Z0-9_]+)\b/', file_get_contents($page), $found);
+        $documented = [...$documented, ...$found[1]];
+    }
+
+    $inConfig = array_unique($inConfig[1]);
+    $documented = array_unique($documented);
+
+    // Non-vacuity: a regex that stopped matching would make both differences empty and pass.
+    expect($inConfig)->not->toBeEmpty()->and($documented)->not->toBeEmpty();
+
+    expect(array_values(array_diff($inConfig, $documented)))->toBe([], 'read by config, undocumented');
+    expect(array_values(array_diff($documented, $inConfig)))->toBe([], 'documented, not read by config');
+});
+
+it('tells the reader about every migration the provider publishes', function (): void {
+    $root = dirname(__DIR__, 2);
+
+    // Derived from the provider itself, never a hand-written list: a tag added there without a
+    // line in installation.md is a feature the reader cannot install.
+    preg_match_all(
+        "/'(laranail::authkit-[a-z-]+-migrations)'/",
+        file_get_contents($root . '/src/Providers/AuthKitServiceProvider.php'),
+        $tags,
+    );
+
+    $tags = array_unique($tags[1]);
+    expect($tags)->toHaveCount(4);
+
+    $installation = file_get_contents($root . '/docs/installation.md');
+    foreach ($tags as $tag) {
+        expect($installation)->toContain($tag);
+    }
+});

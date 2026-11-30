@@ -37,7 +37,19 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   runner, because `phpunit.xml` carries a `<coverage>` block while CI sets `coverage: none` and
   passes `--no-coverage`. The local gate was red for everyone while CI was green, which is how a
   gate stops being read. `composer test-coverage` keeps the coverage run available.
-- The lifecycle-event architecture guard admits `int` on a public event payload, and asserts a
+- The documentation standard is now enforced rather than described. A new architecture guard
+  asserts that every `docs/` page ends at the index and is linked from the README, that each has
+  exactly one top-level heading, that the documented `AUTHKIT_*` names and the ones the config
+  actually reads are the same set, and that every migration publish tag the provider registers
+  appears in `docs/installation.md` — derived from the provider, never a hand-written list. It
+  immediately found a real defect: `installation.md` listed two of the four migration tags, so a
+  reader following it could enable neither account lockout nor suspicious login. All five
+  assertions were proven able to fail, including the page-count floor, which fires in every one
+  of them when a page disappears.
+- `docs/login.md` now points at suspicious login detection beside throttling and account lockout.
+  The three are the login path's only optional controls and the first two stop an attempt while
+  the third reports one, which is the distinction a reader of that page needs.
+- - The lifecycle-event architecture guard admits `int` on a public event payload, and asserts a
   floor on the number of event files it inspected rather than merely that the list is non-empty —
   a glob that stops matching would otherwise report a clean result having inspected nothing. Both
   halves were proven able to fail: an object-typed property and a missing file each turn it red.
