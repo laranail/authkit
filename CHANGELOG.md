@@ -7,6 +7,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-11-30
+
 ### Added
 
 - Opt-in database-backed account lockout with configurable failure threshold/duration, automatic expiry, authorized clearing and lock/unlock audit events, independent of IP/credential throttling.
@@ -28,6 +30,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Standardized the README, documentation navigation, installation and feature-scope guidance;
   added localization and troubleshooting references and corrected stale setup instructions.
 - Aligned contribution guidance and GitHub issue/PR templates with the shared repository conventions.
+
+- Three account-lockout tests asserted an exact `Retry-After: 120`, which is `locked_until - now`
+  and so raced the clock: a second crossing between locking the account and reading the header
+  yields 119. It surfaced on CI run 46449514800, where `PHP 8.5 · prefer-lowest` failed on 119
+  while three sibling legs passed the identical code, and three local runs of the same tree under
+  `prefer-lowest` passed. The tests now freeze the second, so the assertion stays exact instead of
+  being widened to a range. Verified both ways: with 1.1s of real elapsed time injected the test
+  passes frozen and fails unfrozen with CI's exact message.
 
 ## [0.1.2] - 2026-11-25
 
@@ -217,7 +227,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   API surface under `laranail.authkit.api`; and Fortify's user-creation, profile, password and
   reset actions bound to AuthKit's own.
 
-[Unreleased]: https://github.com/laranail/authkit/compare/v0.1.2...HEAD
+[Unreleased]: https://github.com/laranail/authkit/compare/v0.1.3...HEAD
+[0.1.3]: https://github.com/laranail/authkit/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/laranail/authkit/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/laranail/authkit/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/laranail/authkit/releases/tag/v0.1.0
