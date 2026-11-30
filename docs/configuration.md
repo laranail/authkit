@@ -25,6 +25,15 @@ Laravel's `mergeConfigFrom` merge is shallow.
 | `lockout.duration_minutes` | `15` | Active lock lifetime; attempts do not extend it. |
 | `lockout.connection` | `null` | Shared database connection for lockout records. |
 | `lockout.table` | `authkit_account_lockouts` | Lockout table, configured before migration. |
+| `suspicious_login.enabled` | `false` | Score each successful sign-in, after installing its migration. |
+| `suspicious_login.notify` | `true` | Email the account holder when a sign-in is reported. |
+| `suspicious_login.threshold` | `25` | Points at which a sign-in is reported. |
+| `suspicious_login.failure_burst` | `3` | Failures within the window that count as a burst. |
+| `suspicious_login.failure_window_minutes` | `60` | Window the burst is counted over. |
+| `suspicious_login.retain_days` | `90` | Retention `prune()` enforces when called. |
+| `suspicious_login.connection` | `null` | Database connection for sign-in attempts. |
+| `suspicious_login.table` | `authkit_login_attempts` | Attempts table, configured before migration. |
+| `suspicious_login.checks` | three shipped checks | Classes implementing `LoginRiskCheckInterface`. |
 | `rate_limit.max_attempts` | `5` | Credential failures allowed per throttle key. |
 | `rate_limit.decay_minutes` | `1` | Credential-throttle window. Independent of account lockout. |
 

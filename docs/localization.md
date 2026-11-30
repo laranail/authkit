@@ -9,6 +9,10 @@ locale; publishing is optional unless you want to change messages or add another
 php artisan vendor:publish --tag=laranail::authkit-translations
 ```
 
+A check contributed by your own application adds its own key: a reason key `odd_hour` is resolved
+as `laranail/authkit::messages.login_risk_reason_odd_hour`, so add that line alongside the shipped
+`login_risk_*` messages. See [suspicious login detection](suspicious-login.md).
+
 Edit `lang/vendor/laranail/authkit/en/messages.php`. To add a locale, create a matching file such
 as `lang/vendor/laranail/authkit/fr/messages.php`, preserving the keys and placeholders.
 Partial overrides fall back to the shipped messages.

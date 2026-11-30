@@ -7,6 +7,41 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Opt-in suspicious login detection: each successful sign-in is scored against the account's own
+  history by a configurable set of checks, dispatching `SuspiciousLoginDetected` and optionally
+  emailing the account holder once the score reaches the threshold. Three checks ship — a new
+  address, a new client, and a success following a burst of failures.
+
+  The address and the client string are retained **only** as SHA-256 digests keyed on `app.key`.
+  Every check needs equality and nothing more, which a keyed digest preserves, so keeping the
+  originals would add disclosure without adding a capability. There is deliberately **no**
+  geolocation or address-reputation driver, so no sign-in discloses a user's address to a third
+  party and the sign-in path makes no network call. Failed attempts are counted only: the
+  framework's `Failed` event carries the submitted credentials and none of that payload is read.
+- `laranail-authkit-can` middleware, for authorizing an ability against a *named* guard.
+  Laravel's own `can:` remains the supported idiom and is neither wrapped nor replaced; this
+  exists only for the case it cannot express. `can:` asks the Gate, the Gate reads the **default**
+  guard, and `auth:<guard>` is what makes that the right user — `Authenticate::authenticate()`
+  ends `return $this->auth->shouldUse($guard)`. Without that pairing the ability is silently
+  evaluated against whichever user the default guard resolves. `AuthorizeForGuardTest` runs the
+  same gate, user and route stack through both middlewares and asserts the difference.
+- `LoginRiskAssessor::prune()` and retention through `suspicious_login.retain_days`, plus removal
+  of an account's retained attempts inside the account-deletion transaction.
+
+### Changed
+
+- `composer test` now passes `--no-coverage`, matching what CI runs. It previously exited 1 on a
+  clean tree — 217 tests passing, then `No code coverage driver is available` from the parallel
+  runner, because `phpunit.xml` carries a `<coverage>` block while CI sets `coverage: none` and
+  passes `--no-coverage`. The local gate was red for everyone while CI was green, which is how a
+  gate stops being read. `composer test-coverage` keeps the coverage run available.
+- The lifecycle-event architecture guard admits `int` on a public event payload, and asserts a
+  floor on the number of event files it inspected rather than merely that the list is non-empty —
+  a glob that stops matching would otherwise report a clean result having inspected nothing. Both
+  halves were proven able to fail: an object-typed property and a missing file each turn it red.
+
 ## [0.1.3] - 2026-11-30
 
 ### Added

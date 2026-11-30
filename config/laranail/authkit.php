@@ -52,6 +52,34 @@ return [
         'table'            => 'authkit_account_lockouts',
     ],
 
+    // Scores each successful sign-in against the account's own history. Off by default: it
+    // needs its own table, and an application that has not published the migration must not
+    // have its login path start writing to a table that is not there.
+    'suspicious_login' => [
+        'enabled' => (bool) env('AUTHKIT_SUSPICIOUS_LOGIN_ENABLED', false),
+        'notify'  => (bool) env('AUTHKIT_SUSPICIOUS_LOGIN_NOTIFY', true),
+
+        // Points at which a sign-in is reported. The shipped checks score 10 (new address),
+        // 25 (new client) and 30 (a run of failures right before success), so the default of
+        // 25 reports a new client or a guessed password but not a bare address change.
+        'threshold' => (int) env('AUTHKIT_SUSPICIOUS_LOGIN_THRESHOLD', 25),
+
+        'failure_burst'          => (int) env('AUTHKIT_SUSPICIOUS_LOGIN_FAILURE_BURST', 3),
+        'failure_window_minutes' => (int) env('AUTHKIT_SUSPICIOUS_LOGIN_FAILURE_WINDOW', 60),
+        'retain_days'            => (int) env('AUTHKIT_SUSPICIOUS_LOGIN_RETAIN_DAYS', 90),
+        'connection'             => null,
+        'table'                  => 'authkit_login_attempts',
+
+        // Each entry implements LoginRiskCheckInterface and is resolved from the container.
+        // There is deliberately no geolocation or address-reputation check: both would send a
+        // user's address to a third party on every sign-in.
+        'checks' => [
+            Simtabi\Laranail\AuthKit\Services\LoginRiskChecks\NewIpCheck::class,
+            Simtabi\Laranail\AuthKit\Services\LoginRiskChecks\NewDeviceCheck::class,
+            Simtabi\Laranail\AuthKit\Services\LoginRiskChecks\RecentFailureBurstCheck::class,
+        ],
+    ],
+
     'rate_limit' => [
         'max_attempts'  => (int) env(key: 'AUTHKIT_RATE_LIMIT_MAX_ATTEMPTS', default: 5),
         'decay_minutes' => (int) env(key: 'AUTHKIT_RATE_LIMIT_DECAY_MINUTES', default: 1),
