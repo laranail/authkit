@@ -171,6 +171,12 @@ it('does not persist attacker supplied identifiers that resolve no account', fun
 });
 
 it('blocks both browser and API credential login with retry information', function (string $surface): void {
+    // `Retry-After` is `locked_until - now`, so asserting an exact value races the clock:
+    // a second crossing between locking the account and reading the header yields 119.
+    // Measured on CI run 46449514800, where `PHP 8.5 · prefer-lowest` failed on 119 while
+    // three sibling legs passed the identical code. Freezing the second makes the
+    // arithmetic deterministic without weakening the assertion to a range.
+    $this->freezeSecond();
     $path = $surface === 'api' ? '/api/auth/login' : '/lockout-web-login';
     for ($i = 0; $i < 2; $i++) {
         $this->postJson($path, ['email' => $this->user->email, 'password' => TestCredentials::password('incorrect')])->assertUnprocessable();
@@ -185,6 +191,12 @@ it('blocks both browser and API credential login with retry information', functi
 })->with(['api', 'web']);
 
 it('returns a browser lockout response for an ordinary form submission', function (): void {
+    // `Retry-After` is `locked_until - now`, so asserting an exact value races the clock:
+    // a second crossing between locking the account and reading the header yields 119.
+    // Measured on CI run 46449514800, where `PHP 8.5 · prefer-lowest` failed on 119 while
+    // three sibling legs passed the identical code. Freezing the second makes the
+    // arithmetic deterministic without weakening the assertion to a range.
+    $this->freezeSecond();
     $lockout = app(AccountLockout::class);
     for ($i = 0; $i < 3; $i++) {
         $lockout->recordFailure($this->user, 'web');
@@ -194,6 +206,12 @@ it('returns a browser lockout response for an ordinary form submission', functio
 });
 
 it('rejects pending MFA before consuming its factor proof when the account became locked', function (): void {
+    // `Retry-After` is `locked_until - now`, so asserting an exact value races the clock:
+    // a second crossing between locking the account and reading the header yields 119.
+    // Measured on CI run 46449514800, where `PHP 8.5 · prefer-lowest` failed on 119 while
+    // three sibling legs passed the identical code. Freezing the second makes the
+    // arithmetic deterministic without weakening the assertion to a range.
+    $this->freezeSecond();
     $challenge = bin2hex(random_bytes(32));
     $key = 'authkit:two-factor:challenge:' . hash('sha256', $challenge);
     Cache::put($key, ['user_id' => $this->user->getKey(), 'guard' => 'web'], 300);

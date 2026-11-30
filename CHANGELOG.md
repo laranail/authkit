@@ -66,6 +66,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   added localization and troubleshooting references and corrected stale setup instructions.
 - Aligned contribution guidance and GitHub issue/PR templates with the shared repository conventions.
 
+- Three account-lockout tests asserted an exact `Retry-After: 120`, which is `locked_until - now`
+  and so raced the clock: a second crossing between locking the account and reading the header
+  yields 119. It surfaced on CI run 46449514800, where `PHP 8.5 · prefer-lowest` failed on 119
+  while three sibling legs passed the identical code, and three local runs of the same tree under
+  `prefer-lowest` passed. The tests now freeze the second, so the assertion stays exact instead of
+  being widened to a range. Verified both ways: with 1.1s of real elapsed time injected the test
+  passes frozen and fails unfrozen with CI's exact message.
+
 ## [0.1.2] - 2026-11-25
 
 ### Added
