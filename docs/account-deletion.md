@@ -30,6 +30,9 @@ Before deleting the account, the action:
 
 - Revokes all tokens through every registered AuthKit issuer. Sanctum rows are removed; enabled
   Passport integration revokes access and refresh tokens through its own issuer.
+- Drops the account's lockout counter and, when [suspicious login detection](suspicious-login.md)
+  is enabled, its retained sign-in attempts — both inside the deletion transaction, so a failed
+  deletion leaves neither half removed.
 - Removes passkeys through the account's own relation when it implements `PasskeyUser`. Install
   that model's passkey migration before enabling the capability.
 - Deletes reset tokens from configured password brokers whose provider maps to the same account

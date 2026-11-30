@@ -54,6 +54,11 @@ Request throttling remains keyed on the submitted identifier, IP and guard. Opti
 [account lockout](account-lockout.md) instead follows the resolved account across identifiers and
 login surfaces, and persists independently of throttle windows.
 
+Those two stop an attempt. Optional [suspicious login detection](suspicious-login.md) does the
+opposite: it lets the sign-in through and reports it, scoring each success against the account's
+own history so a password that was guessed rather than known still reaches the account holder's
+inbox. All three are independent, and none of them is on by default.
+
 ### The application owns the username column
 
 Auth Kit resolves whatever user model the application configures and does not own the users table,

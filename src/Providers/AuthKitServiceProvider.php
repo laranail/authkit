@@ -18,6 +18,15 @@ class AuthKitServiceProvider extends PackageServiceProvider
     /** The vendor-scoped middleware alias that requires verified two-factor authentication. */
     public const string TWO_FACTOR_MIDDLEWARE = 'laranail-authkit-two-factor';
 
+    /**
+     * The vendor-scoped middleware alias that authorizes an ability against a named guard.
+     *
+     * A hyphen, never `::`: Laravel takes middleware parameters with `explode(':', $name, 2)`,
+     * the way `throttle:60,1` does, so an alias containing `::` is looked up as the middleware
+     * `laranail` with the parameter `:authkit-can` and is never found.
+     */
+    public const string AUTHORIZE_MIDDLEWARE = 'laranail-authkit-can';
+
     public function configurePackage(Package $package): void
     {
         $package
@@ -41,6 +50,10 @@ class AuthKitServiceProvider extends PackageServiceProvider
             ->publish(
                 paths: ['database/migrations/two-factor' => database_path(path: 'migrations')],
                 tag: 'laranail::authkit-two-factor-migrations',
+            )
+            ->publish(
+                paths: ['database/migrations/suspicious-login' => database_path(path: 'migrations')],
+                tag: 'laranail::authkit-suspicious-login-migrations',
             );
     }
 
@@ -87,6 +100,26 @@ class AuthKitServiceProvider extends PackageServiceProvider
         $this->app->singleton(abstract: Contracts\IdentityProviderRegistryInterface::class, concrete: Services\IdentityProviderRegistry::class);
         $this->app->bind(abstract: Contracts\ListBrowserSessionsInterface::class, concrete: Actions\ListBrowserSessions::class);
         $this->app->bind(abstract: Contracts\LogoutOtherBrowserSessionsInterface::class, concrete: Actions\LogoutOtherBrowserSessions::class);
+
+        // Scoped, not a singleton: it is rebuilt per request, so a long-running worker never
+        // carries one request's resolved check list into the next.
+        $this->app->scoped(Services\LoginRiskAssessor::class, function ($app): Services\LoginRiskAssessor {
+            // The checks are resolved here rather than inside the service, so the service holds
+            // no container and a test can hand it exactly the checks under test.
+            $checks = [];
+            foreach ((array) $app['config']->get('laranail.authkit.suspicious_login.checks', []) as $check) {
+                $checks[] = $app->make($check);
+            }
+
+            return new Services\LoginRiskAssessor(
+                $app->make(\Illuminate\Database\DatabaseManager::class),
+                $app['config'],
+                $app['events'],
+                $app->make(\Illuminate\Contracts\Notifications\Dispatcher::class),
+                $app->make(Services\AccountLockout::class),
+                $checks,
+            );
+        });
     }
 
     public function packageBooted(): void
@@ -113,6 +146,21 @@ class AuthKitServiceProvider extends PackageServiceProvider
             );
         });
 
+        // Registered after the lockout listener above, which throws for a locked account, so a
+        // rejected sign-in is never recorded as a successful one.
+        $this->app['events']->listen(\Illuminate\Auth\Events\Login::class, function (\Illuminate\Auth\Events\Login $event): void {
+            $this->recordLoginRisk($event->user, $event->guard, successful: true);
+        });
+
+        $this->app['events']->listen(\Illuminate\Auth\Events\Failed::class, function (\Illuminate\Auth\Events\Failed $event): void {
+            // The event's $credentials carries the submitted password. Only the resolved user
+            // and the guard are passed on; that payload is read nowhere. An unknown identifier
+            // leaves $user null and there is no account to attribute the failure to.
+            if ($event->user !== null) {
+                $this->recordLoginRisk($event->user, $event->guard, successful: false);
+            }
+        });
+
         $this->loadTranslationsFrom($this->packagePath('lang'), 'laranail/authkit');
 
         // The REST API ships with the core, so an API-only or Filament consumer that installs
@@ -127,6 +175,11 @@ class AuthKitServiceProvider extends PackageServiceProvider
             \Simtabi\Laranail\AuthKit\Http\Middleware\RequireTwoFactorAuthentication::class,
         );
 
+        $router->aliasMiddleware(
+            self::AUTHORIZE_MIDDLEWARE,
+            \Simtabi\Laranail\AuthKit\Http\Middleware\AuthorizeForGuard::class,
+        );
+
         // Deprecated bare alias, kept so routes written against it keep enforcing two-factor.
         // It logs once per process naming the scoped alias above.
         $router->aliasMiddleware(
@@ -134,6 +187,29 @@ class AuthKitServiceProvider extends PackageServiceProvider
             \Simtabi\Laranail\AuthKit\Http\Middleware\DeprecatedTwoFactorAlias::class,
         );
 
+    }
+
+    /**
+     * Request context is read here, in the provider, so the service takes the address and the
+     * client string as arguments and stays free of globals and testable without a request.
+     */
+    private function recordLoginRisk(\Illuminate\Contracts\Auth\Authenticatable $user, ?string $guard, bool $successful): void
+    {
+        $assessor = $this->app->make(Services\LoginRiskAssessor::class);
+
+        if (! $assessor->enabled()) {
+            return;
+        }
+
+        $request = $this->app->make(\Illuminate\Http\Request::class);
+
+        $assessor->record(
+            $user,
+            $guard ?? (string) $this->app['config']->get('laranail.authkit.guard', 'web'),
+            $request->ip(),
+            $request->userAgent(),
+            $successful,
+        );
     }
 
     private function configureFortify(): void

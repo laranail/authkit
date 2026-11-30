@@ -31,4 +31,10 @@ return [
     'recent_authentication_required'         => 'Confirm your password before adding a sign-in method.',
     'link_request_invalid'                   => 'This linking request is no longer valid. Start again.',
     'identity_already_linked'                => 'That account is already connected to a different user.',
+    'login_risk_subject'                     => 'New sign-in to your account',
+    'login_risk_intro'                       => 'We noticed a sign-in to your account that looked different from your usual ones.',
+    'login_risk_reason_new_ip'               => 'It came from a network you have not signed in from before.',
+    'login_risk_reason_new_device'           => 'It came from a browser or app you have not signed in from before.',
+    'login_risk_reason_recent_failures'      => 'Several sign-in attempts failed shortly before it succeeded.',
+    'login_risk_outro'                       => 'If this was you, no action is needed. If it was not, change your password and sign out your other sessions.',
 ];

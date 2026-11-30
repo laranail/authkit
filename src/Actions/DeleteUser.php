@@ -35,6 +35,7 @@ final class DeleteUser implements DeleteUserInterface
         private BrowserSessionService $sessions,
         private EmailChange $emailChanges,
         private \Simtabi\Laranail\AuthKit\Services\AccountLockout $lockout,
+        private \Simtabi\Laranail\AuthKit\Services\LoginRiskAssessor $loginRisk,
     ) {}
 
     public function execute(Model&Authenticatable $user, string $password): void
@@ -85,6 +86,9 @@ final class DeleteUser implements DeleteUserInterface
                 throw new RuntimeException('Account deletion was refused.');
             }
             $this->lockout->forget($current, (string) $this->config->get('laranail.authkit.guard', 'web'));
+            // Retained sign-in history belongs to the account that is going; drop it in the
+            // same transaction, as lockout drops its counter above.
+            $this->loginRisk->forget($current, (string) $this->config->get('laranail.authkit.guard', 'web'));
         });
 
         $this->events->dispatch(new AccountDeleted($user::class, (string) $user->getAuthIdentifier()));
