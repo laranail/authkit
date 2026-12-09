@@ -7,7 +7,7 @@
 
 > Headless Laravel authentication: actions, contracts, result objects and a token-based REST API.
 
-Requires PHP `^8.4.1 || ^8.5` and Laravel `^13.0`. This package is pre-1.0; review
+Requires PHP `^8.5` and Laravel `^13.0`. This package is pre-1.0; review
 [feature scope](docs/feature-scope.md) before choosing the flows to enable.
 
 ## Install

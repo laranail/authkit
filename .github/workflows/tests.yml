@@ -33,8 +33,39 @@ jobs:
       # the suite would test a manifest this package does not ship. Remove this
       # line only once that default is ["*"].
       laravel-versions: '["*"]'
+      # The floor is ^8.5, so 8.5 is the only leg that gates a merge. 8.6 runs in
+      # php-8-6-informational below: Laravel 13 lists PHP 8.3 to 8.5 only.
+      php-versions: '["8.5"]'
       php-extensions: 'dom, curl, libxml, mbstring, sqlite3, pdo_sqlite, zip'
       test-command: 'vendor/bin/pest --colors=never'
+
+  php-8-6-informational:
+    # Informational only: a failure here never blocks a merge. Laravel 13 has not
+    # declared PHP 8.6 support, so a red leg is news about the ecosystem, not a
+    # defect in this package. Make it required once Laravel lists 8.6.
+    name: PHP 8.6 (informational)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    continue-on-error: true
+    env:
+      # @credential-literal-exempt: a secrets expression GitHub resolves at run time, not a literal
+      COMPOSER_AUTH: '{"github-oauth":{"github.com":"${{ secrets.GITHUB_TOKEN }}"}}'
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up PHP 8.6
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.6'
+          extensions: dom, curl, libxml, mbstring, sqlite3, pdo_sqlite, zip
+          tools: composer:v2
+          coverage: none
+
+      - name: Install dependencies
+        run: composer update --prefer-stable --prefer-dist --no-interaction --no-progress --ignore-platform-req=php
+
+      - name: Run tests
+        run: vendor/bin/pest --colors=never --no-coverage
 
   database:
     name: PHP 8.5 · ${{ matrix.name }}
@@ -84,6 +115,7 @@ jobs:
           - ${{ matrix.port }}:${{ matrix.port }}
         options: ${{ matrix.health }}
     env:
+      # @credential-literal-exempt: a secrets expression GitHub resolves at run time, not a literal
       COMPOSER_AUTH: '{"github-oauth":{"github.com":"${{ secrets.GITHUB_TOKEN }}"}}'
     steps:
       - uses: actions/checkout@v7

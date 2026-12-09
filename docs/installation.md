@@ -5,7 +5,7 @@ when you want its browser UI.
 
 ## Requirements
 
-- PHP `^8.4.1 || ^8.5`, Laravel `^13.0`.
+- PHP `^8.5`, Laravel `^13.0`. CI gates on PHP 8.5 and runs PHP 8.6 as an informational leg until Laravel lists it.
 - Fortify `^1.38` and Sanctum `^4.0`, installed through Composer.
 - An Eloquent authenticatable model and its users table, owned by the application.
 - One of four databases: SQLite, MySQL 8.4, MariaDB 11.4 or PostgreSQL 17. These are the four CI

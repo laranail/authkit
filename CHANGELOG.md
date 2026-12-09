@@ -7,6 +7,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed -- BREAKING for a PHP 8.4 consumer
+
+- **PHP `^8.5`**, from `^8.4.1 || ^8.5`. **Breaking for a PHP 8.4 consumer**, who stays on the
+  previous release. CI gates on 8.5 and runs 8.6 as an informational leg, because Laravel 13 lists
+  PHP 8.3 to 8.5 only.
+
 ### Changed -- BREAKING for a subclass that does not override `store()`
 
 - `failedResponse()` and `throttledResponse()` move from `Api\LoginController` to
