@@ -20,6 +20,7 @@ use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Contracts\Auth\StatefulGuard;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Simtabi\Laranail\AuthKit\Support\AccountKey;
+use Simtabi\Laranail\AuthKit\Enums\PolicySetting;
 use Simtabi\Laranail\AuthKit\Enums\SessionVerdict;
 use Simtabi\Laranail\AuthKit\Events\SessionLocked;
 use Simtabi\Laranail\AuthKit\Events\TokensRevoked;
@@ -50,6 +51,7 @@ final class SessionStates implements SessionStatesInterface
         private PasswordConfirmationsInterface $confirmations,
         private AuthFactory $auth,
         private BrowserSessionsInterface $browserSessions,
+        private \Simtabi\Laranail\AuthKit\Contracts\AuthKitSettingsInterface $settings,
     ) {}
 
     public function inspect(Request $request): SessionVerdict
@@ -73,7 +75,7 @@ final class SessionStates implements SessionStatesInterface
             return SessionVerdict::Locked;
         }
 
-        $idle = $this->positive('idle_lock_minutes');
+        $idle = $this->positive(PolicySetting::SessionsIdleLockMinutes);
 
         if ($idle !== null && $now - $state['last_active_at'] >= $idle * 60) {
             $this->markLocked($credential, $now, 'idle');
@@ -137,8 +139,8 @@ final class SessionStates implements SessionStatesInterface
     public function status(Request $request): array
     {
         $credential = $this->credential($request);
-        $idle = $this->positive('idle_lock_minutes');
-        $absolute = $this->positive('absolute_lifetime_minutes');
+        $idle = $this->positive(PolicySetting::SessionsIdleLockMinutes);
+        $absolute = $this->positive(PolicySetting::SessionsAbsoluteLifetimeMinutes);
 
         if ($credential === null) {
             return ['locked' => false, 'idle_lock_minutes' => $idle, 'locks_in' => null, 'expires_in' => null];
@@ -173,7 +175,7 @@ final class SessionStates implements SessionStatesInterface
 
     public function enforceTokenCap(Authenticatable $user): int
     {
-        $max = $this->positive('max_per_account');
+        $max = $this->positive(PolicySetting::SessionsMaxPerAccount);
 
         if ($max === null || ! method_exists($user, 'tokens')) {
             return 0;
@@ -202,7 +204,7 @@ final class SessionStates implements SessionStatesInterface
 
     public function enforceBrowserSessionCap(Authenticatable $user): int
     {
-        $max = $this->positive('max_per_account');
+        $max = $this->positive(PolicySetting::SessionsMaxPerAccount);
 
         // The sign-in under way writes its own row when the request ends, so keep one fewer.
         return $max === null ? 0 : $this->browserSessions->deleteOldestFor($user, max(0, $max - 1));
@@ -313,7 +315,7 @@ final class SessionStates implements SessionStatesInterface
     /** @param array{started_at: int, last_active_at: int, locked_at: int|null} $state */
     private function hasExpired(array $state, int $now): bool
     {
-        $absolute = $this->positive('absolute_lifetime_minutes');
+        $absolute = $this->positive(PolicySetting::SessionsAbsoluteLifetimeMinutes);
 
         return $absolute !== null && $now - $state['started_at'] >= $absolute * 60;
     }
@@ -368,11 +370,11 @@ final class SessionStates implements SessionStatesInterface
     }
 
     /** A positive whole number of minutes (or tokens) from `sessions.*`, or null for off. */
-    private function positive(string $key): ?int
+    private function positive(PolicySetting $setting): ?int
     {
-        $value = $this->config->get("laranail.authkit.sessions.{$key}");
+        $value = $this->settings->integer($setting);
 
-        return is_numeric($value) && (int) $value > 0 ? (int) $value : null;
+        return $value !== null && $value > 0 ? $value : null;
     }
 
     /**

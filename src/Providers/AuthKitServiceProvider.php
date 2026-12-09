@@ -6,6 +6,7 @@ namespace Simtabi\Laranail\AuthKit\Providers;
 
 use Closure;
 use Laravel\Fortify\Fortify;
+use InvalidArgumentException;
 use Laravel\Passkeys\Passkeys;
 use Simtabi\Laranail\AuthKit\Actions;
 use Simtabi\Laranail\AuthKit\Channels;
@@ -147,6 +148,21 @@ class AuthKitServiceProvider extends PackageServiceProvider
         $this->app->bind(Contracts\PasswordConfirmationsInterface::class, Services\PasswordConfirmations::class);
         $this->app->bind(Contracts\PasskeyCeremoniesInterface::class, Services\PasskeyCeremonies::class);
         $this->app->bind(Contracts\SessionStatesInterface::class, Services\SessionStates::class);
+        $this->app->bind(Contracts\AuthKitSettingsInterface::class, Services\AuthKitSettings::class);
+        // Chosen per resolve from `settings.store`, so the value an application's config sets is the
+        // one used. An unknown name throws rather than falling back to the config file unnoticed.
+        $this->app->bind(Contracts\SettingsStoreInterface::class, static function (\Illuminate\Contracts\Foundation\Application $app): Contracts\SettingsStoreInterface {
+            $store = $app->make(ConfigRepository::class)->get('laranail.authkit.settings.store', 'config');
+
+            return match ($store) {
+                'config'            => new Services\NullSettingsStore,
+                'laranail-settings' => $app->make(Services\LaranailSettingsStore::class),
+                default             => throw new InvalidArgumentException(sprintf(
+                    "laranail.authkit.settings.store must be 'config' or 'laranail-settings', got %s. Bind SettingsStoreInterface to use another store.",
+                    var_export($store, true),
+                )),
+            };
+        });
 
         $this->app->bind(abstract: Contracts\ListBrowserSessionsInterface::class, concrete: Actions\ListBrowserSessions::class);
         $this->app->bind(abstract: Contracts\LogoutOtherBrowserSessionsInterface::class, concrete: Actions\LogoutOtherBrowserSessions::class);
@@ -211,6 +227,15 @@ class AuthKitServiceProvider extends PackageServiceProvider
             $sessions->signedIn($this->app->make(\Illuminate\Http\Request::class));
             $sessions->enforceBrowserSessionCap($event->user);
         });
+
+        // A write to a policy value in laranail/settings is announced as a PolicySettingChanged, for
+        // an audit log. Named by string: the package is suggested, and an event that never fires
+        // costs nothing.
+        foreach (['Simtabi\\Laranail\\Settings\\Events\\SettingSaved', 'Simtabi\\Laranail\\Settings\\Events\\SettingForgotten'] as $settingEvent) {
+            $this->app->make(EventDispatcher::class)->listen($settingEvent, function (object $event): void {
+                $this->relayPolicySettingChange($event);
+            });
+        }
 
         $this->app->make(EventDispatcher::class)->listen(\Illuminate\Auth\Events\Failed::class, function (\Illuminate\Auth\Events\Failed $event): void {
             // The event's $credentials carries the submitted password. Only the resolved user
@@ -368,13 +393,39 @@ class AuthKitServiceProvider extends PackageServiceProvider
     private function endpointLimit(string $endpoint, int $maxAttempts, int $decayMinutes): Closure
     {
         return function (\Illuminate\Http\Request $request) use ($endpoint, $maxAttempts, $decayMinutes): \Illuminate\Cache\RateLimiting\Limit {
-            $config = $this->app->make(ConfigRepository::class);
+            $budget = $this->app->make(Contracts\AuthKitSettingsInterface::class)->throttle($endpoint, $maxAttempts, $decayMinutes);
 
-            return \Illuminate\Cache\RateLimiting\Limit::perMinutes(
-                max(1, (int) $config->get("laranail.authkit.throttles.{$endpoint}.decay_minutes", $decayMinutes)),
-                max(1, (int) $config->get("laranail.authkit.throttles.{$endpoint}.max_attempts", $maxAttempts)),
-            )->by((string) ($request->user()?->getAuthIdentifier() ?? $request->ip()));
+            return \Illuminate\Cache\RateLimiting\Limit::perMinutes($budget['decay_minutes'], $budget['max_attempts'])
+                ->by((string) ($request->user()?->getAuthIdentifier() ?? $request->ip()));
         };
+    }
+
+    /**
+     * Announce a laranail/settings write that changed a policy value this package reads.
+     *
+     * Only while `settings.store` reads from laranail/settings, and only for a key the package
+     * would read: a policy setting, or the budget of a throttle the config lists.
+     */
+    private function relayPolicySettingChange(object $event): void
+    {
+        $config = $this->app->make(ConfigRepository::class);
+        $key = property_exists($event, 'key') && is_string($event->key) ? $event->key : '';
+        $prefix = Services\LaranailSettingsStore::prefix($config) . '.';
+
+        if ($config->get('laranail.authkit.settings.store') !== 'laranail-settings' || ! str_starts_with($key, $prefix)) {
+            return;
+        }
+
+        $path = substr($key, strlen($prefix));
+        $throttle = preg_match('/^throttles\.([a-z0-9_]+)\.(?:max_attempts|decay_minutes)$/', $path, $match) === 1
+            && is_array($config->get('laranail.authkit.throttles.' . $match[1]));
+
+        if (\Simtabi\Laranail\AuthKit\Enums\PolicySetting::tryFrom($path) === null && ! $throttle) {
+            return;
+        }
+
+        $scope = property_exists($event, 'scope') && is_string($event->scope) ? $event->scope : '';
+        $this->app->make(EventDispatcher::class)->dispatch(new \Simtabi\Laranail\AuthKit\Events\PolicySettingChanged($path, $scope));
     }
 
     /**

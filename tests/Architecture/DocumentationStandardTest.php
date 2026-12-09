@@ -16,7 +16,7 @@ function docPages(): array
 
     // A floor, not merely "not empty": a glob that stops matching would let every assertion
     // below pass having inspected nothing.
-    expect($pages)->toHaveCount(36);
+    expect($pages)->toHaveCount(37);
 
     return $pages;
 }

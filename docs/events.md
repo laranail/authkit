@@ -22,6 +22,7 @@ passwords, bearer/provider tokens, authorization codes, recovery values or clien
 | `ProfileUpdated` | `userType: string`, `userId: string` | After the profile action completes, including initiation of a pending email change. Field values are excluded. |
 | `RecoveryCodesRegenerated` | `userType: string`, `userId: string` | After replacement recovery codes are stored. No codes are included. |
 | `RecoveryCodeUsed` | `userType: string`, `userId: string`, `remaining: int` | After a recovery code is spent, at a sign-in challenge or a step-up. The code is not included; `remaining` is how many unspent codes are left. |
+| `PolicySettingChanged` | `key: string`, `scope: string` | A policy value authkit reads was saved or removed in laranail/settings, while `settings.store` is `laranail-settings`. Carries the key, never the value. See [policy settings](policy-settings.md). |
 | `SessionLocked` | `userType: string`, `userId: string`, `reason: string` | A token or browser session was locked without signing out: `reason` is `idle` or `request`. See [sessions](sessions.md). |
 | `SessionUnlocked` | `userType: string`, `userId: string` | A locked token or session was unlocked with the password. |
 | `SessionAuthenticated` | `userType: string`, `userId: string`, `guard: string`, `remember: bool` | After `LoginUser` authenticates the guard and regenerates the session; credential checks alone do not emit this. |

@@ -7,6 +7,8 @@ namespace Simtabi\Laranail\AuthKit\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\MassPrunable;
+use Simtabi\Laranail\AuthKit\Enums\PolicySetting;
+use Simtabi\Laranail\AuthKit\Contracts\AuthKitSettingsInterface;
 
 /**
  * The lock and lifetime state of one signed-in token or browser session. Written by
@@ -56,9 +58,9 @@ class SessionState extends Model
     {
         $now = now()->getTimestamp();
         // @facade-call-exempt: Eloquent constructs models directly; resolved per call, never retained.
-        $idle = self::positive(config(key: 'laranail.authkit.sessions.idle_lock_minutes'));
-        // @facade-call-exempt: Eloquent constructs models directly; resolved per call, never retained.
-        $absolute = self::positive(config(key: 'laranail.authkit.sessions.absolute_lifetime_minutes'));
+        $settings = app(AuthKitSettingsInterface::class);
+        $idle = self::positive($settings->integer(PolicySetting::SessionsIdleLockMinutes));
+        $absolute = self::positive($settings->integer(PolicySetting::SessionsAbsoluteLifetimeMinutes));
         $quiet = $now - max($idle ?? 0, self::QUIET_MINUTES) * 60;
 
         return static::query()

@@ -22,6 +22,8 @@ after at most an hour without use and at least once every 24 hours:
 | `sessions.max_per_account` | `null` | Revoke the least recently used tokens, and browsers, beyond this many. |
 | `sessions.connection`, `sessions.table` | `null`, `authkit_session_states` | Where the state is kept. |
 
+The first three can also be changed at runtime from the database; see [policy settings](policy-settings.md).
+
 ## Locking without signing out
 
 A locked token is still a valid token. Every API route behind the `laranail-authkit-unlocked`

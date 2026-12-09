@@ -56,6 +56,8 @@ codes without a constant-time check, is a hole the package can no longer close.
 | `PasswordConfirmationsInterface` | `Services\PasswordConfirmations` | per resolve | [API routes](api-routes.md#password-confirmation) |
 | `OneTimeCodeLimitsInterface` | `Services\OneTimeCodeLimits` | per resolve | [One-time codes](one-time-codes.md) |
 | `OneTimeCodesInterface` | `Services\OneTimeCodes` | per resolve | [One-time codes](one-time-codes.md) |
+| `AuthKitSettingsInterface` | `Services\AuthKitSettings` | per resolve | [Policy settings](policy-settings.md) |
+| `SettingsStoreInterface` | `Services\NullSettingsStore`, or `Services\LaranailSettingsStore` | per resolve, by `settings.store` | [Policy settings](policy-settings.md) |
 | `SessionStatesInterface` | `Services\SessionStates` | per resolve | [Sessions](sessions.md) |
 | `SecurityNoticesInterface` | `Services\SecurityNotices` | per resolve | [Lifecycle events](events.md) |
 | `TurnstileInterface` | `Services\Turnstile` | singleton | [Security](security.md) |

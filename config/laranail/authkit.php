@@ -147,6 +147,16 @@ return [
         'table'                     => 'authkit_session_states',
     ],
 
+    // Where an administrator's policy values come from. `config` uses this file alone.
+    // `laranail-settings` reads overrides from laranail/settings under `<prefix>.<key>`, such as
+    // `authkit.lockout.max_attempts`. Only the keys docs/policy-settings.md lists can be changed
+    // there, and each stored value is clamped to its bounds. An application with its own table
+    // binds `SettingsStoreInterface` instead.
+    'settings' => [
+        'store'  => env('AUTHKIT_SETTINGS_STORE', 'config'),
+        'prefix' => 'authkit',
+    ],
+
     // How long `POST /user/confirm-password` stays fresh for the token (or browser session) that
     // made it. Routes behind the `laranail-authkit-password-confirmed` middleware answer 423 once it
     // has lapsed. Laravel's own `auth.password_timeout` defaults to the same three hours.

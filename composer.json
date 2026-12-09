@@ -35,6 +35,9 @@
         "pestphp/pest": "^4.0",
         "pestphp/pest-plugin-laravel": "^4.0"
     },
+    "suggest": {
+        "laranail/settings": "Change the lockout threshold, throttles, session times and password lengths at runtime: set AUTHKIT_SETTINGS_STORE=laranail-settings."
+    },
     "autoload": {
         "psr-4": {
             "Simtabi\\Laranail\\AuthKit\\": "src/",

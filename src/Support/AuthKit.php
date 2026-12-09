@@ -7,6 +7,7 @@ namespace Simtabi\Laranail\AuthKit\Support;
 use Closure;
 use InvalidArgumentException;
 use Illuminate\Validation\Rules\Password;
+use Simtabi\Laranail\AuthKit\Enums\PolicySetting;
 use Simtabi\Laranail\AuthKit\Rules\TurnstileRule;
 
 class AuthKit
@@ -208,8 +209,7 @@ class AuthKit
     public static function passwordRules(): array
     {
         // @facade-call-exempt: Public static compatibility API resolves current configuration/request at call time, never retaining request state.
-        $passwords = (array) config(key: 'laranail.authkit.passwords', default: []);
-        $policy = $passwords['policy'] ?? 'nist';
+        $policy = config(key: 'laranail.authkit.passwords.policy', default: 'nist');
 
         if ($policy === 'application') {
             return [Password::default()];
@@ -223,14 +223,17 @@ class AuthKit
             ));
         }
 
+        // The lengths and the breach check may come from the settings store; the policy itself may not.
+        // @facade-call-exempt: Public static compatibility API resolves current configuration/request at call time, never retaining request state.
+        $settings = app(\Simtabi\Laranail\AuthKit\Contracts\AuthKitSettingsInterface::class);
         $minimum = self::twoFactorRequired()
-            ? ($passwords['min_length_with_second_factor'] ?? PasswordPolicy::MULTI_FACTOR_MINIMUM)
-            : ($passwords['min_length'] ?? PasswordPolicy::SINGLE_FACTOR_MINIMUM);
+            ? ($settings->integer(PolicySetting::PasswordsMinLengthWithSecondFactor) ?? PasswordPolicy::MULTI_FACTOR_MINIMUM)
+            : ($settings->integer(PolicySetting::PasswordsMinLength) ?? PasswordPolicy::SINGLE_FACTOR_MINIMUM);
 
         return new PasswordPolicy(
-            minLength: (int) $minimum,
-            maxLength: (int) ($passwords['max_length'] ?? PasswordPolicy::ACCEPTED_LENGTH),
-            checkBreached: (bool) ($passwords['check_breached'] ?? true),
+            minLength: $minimum,
+            maxLength: $settings->integer(PolicySetting::PasswordsMaxLength) ?? PasswordPolicy::ACCEPTED_LENGTH,
+            checkBreached: $settings->boolean(PolicySetting::PasswordsCheckBreached, default: true),
         )->rules(
             // @facade-call-exempt: Public static compatibility API resolves current configuration/request at call time, never retaining request state.
             serviceName: (string) config(key: 'app.name', default: ''),

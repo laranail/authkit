@@ -37,6 +37,7 @@ final class AccountLockout implements AccountLockoutInterface
         private Dispatcher $events,
         private Translator $translator,
         private AccountKey $accountKey,
+        private \Simtabi\Laranail\AuthKit\Contracts\AuthKitSettingsInterface $settings,
     ) {}
 
     public function retryAfter(Authenticatable $user, string $guard): int
@@ -160,7 +161,7 @@ final class AccountLockout implements AccountLockoutInterface
             $retry = 0;
             if ($operation === 'failure') {
                 $attempts++;
-                if ($attempts >= max(1, (int) $this->config->get('laranail.authkit.lockout.max_attempts', 100))) {
+                if ($attempts >= max(1, $this->settings->integer(\Simtabi\Laranail\AuthKit\Enums\PolicySetting::LockoutMaxAttempts) ?? 100)) {
                     // NIST SP 800-63B-4 3.2.2: at the limit the password is disabled until it is
                     // bound again, which here is a reset or a change. A duration is the opt-in
                     // departure, a lock that lifts by time and restarts the count.

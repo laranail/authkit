@@ -7,6 +7,22 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added -- policy settings from the database
+
+- The lockout threshold, every API throttle's budget, the three session times and the password
+  lengths and breach check are read per request through `AuthKitSettingsInterface`: the config
+  file's value, unless the settings store holds one, which is clamped to NIST's bounds where NIST
+  sets one (no more than 100 attempts, at least 15 characters alone and 8 beside a second factor,
+  at least 64 accepted). A stored value cannot turn a setting off. `two_factor.required` and every
+  route-shaping key stay config-only.
+- `settings.store` (`AUTHKIT_SETTINGS_STORE`) is `config` by default or `laranail-settings`, which
+  reads `authkit.<key>` from laranail/settings (suggested, not required). Bind
+  `SettingsStoreInterface` to read your own table. A store that cannot be read falls back to the
+  config file and is reported; the doctor command checks it.
+- `PolicySettingChanged` announces a saved or removed policy key in laranail/settings, for an
+  audit log. `AccountLockout` and `SessionStates` gain an `AuthKitSettingsInterface` constructor
+  parameter; both are resolved from the container.
+
 ### Added -- session lock, absolute lifetime and a cap per account
 
 - A signed-in token or browser session can lock without signing out: after
