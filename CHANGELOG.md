@@ -7,7 +7,23 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed -- BREAKING for a subclass that does not override `store()`
+
+- `Api\LoginController`'s `passed()`, `failed()` and `throttled()` dispatch seams now forward to the
+  live handlers, so they answer the same envelope as the shipped routes. They are unreachable
+  through those routes, which is why they had drifted: `failed()` answered a top-level `message`
+  where the live path answers `data.message`, and `throttled()` answered a top-level
+  `retry_after_seconds` plus a `message` the live path never sent. **Callers of the package's own
+  routes see no change.** A consumer subclass that inherits the parent's dispatch does, and
+  UPGRADING.md gives the before and after and the two `protected` methods to override to keep an
+  old shape. The dropped throttled `message` is the one piece of information that goes.
+
 ### Added
+
+- `failedResponse()` and `throttledResponse()` on `Api\LoginController`: one source per envelope,
+  read by both `store()` and the dispatch seam, so the two cannot answer different shapes again.
+- `tests/Feature/LoginEnvelopeTest.php` asserts the seam and the live route agree, rather than
+  asserting one fixed body, so the property is pinned and not just today's shape.
 
 - `tests/Architecture/BaselineAdmissibilityTest.php` refuses twelve PHPStan identifiers in
   `phpstan-baseline.neon` -- the ones meaning the code cannot work as written rather than that a

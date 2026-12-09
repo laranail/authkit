@@ -2,6 +2,42 @@
 
 Breaking changes, and what to do about them. Versions not listed here need no action.
 
+## The API login's dispatch seams answer one envelope
+
+`Api\LoginController` overrides `store()` and answers all four `AuthStatus` cases itself, so the
+parent's `passed()`, `failed()` and `throttled()` seams are unreachable through the shipped routes.
+Nothing reached them, so nothing kept them in step, and they had drifted into answering an older
+envelope. All three now forward to the live handlers.
+
+**This changes nothing for any caller of the shipped routes.** `POST api/auth/login` answered the
+live envelope before this change and answers the same one after it. If you call the package's API,
+there is nothing to do.
+
+**It is a breaking change for a subclass that does not override `store()`**, because the parent
+dispatches to those seams and your consumers were receiving the older bodies:
+
+| Status | Was | Is |
+|---|---|---|
+| Failed | `{"status": "failed", "message": "..."}` | `{"status": "failed", "data": {"message": "..."}}` |
+| Throttled | `{"status": "throttled", "message": "...", "retry_after_seconds": 30}` | `{"status": "throttled", "data": {"retry_after": 30}}` |
+| Passed | a token, with no second-factor gate and no `Cache-Control: no-store` | `apiPassed()`, which gates and sets the header |
+
+Three things to act on if that describes you:
+
+1. **Read `data.message` instead of `message`**, and `data.retry_after` instead of
+   `retry_after_seconds`. The status code is unchanged in both cases (422 and 429).
+2. **The throttled `message` is gone.** The live path never sent one, so unifying meant dropping it
+   rather than adding it to every real response. Build the text client-side from the status, or
+   override `throttledResponse()` to put it back — that method exists so you can.
+3. **The `passed()` change is a security repair, not a preference.** That body minted a token with
+   no two-factor gate, so a subclass reaching it handed a token to an account with a confirmed
+   second factor on the password alone. If you were depending on its shape, you were depending on
+   that hole; `apiPassed()` is what the shipped routes have always used.
+
+To keep an old shape, override `failedResponse()` or `throttledResponse()` — each is `protected`
+and is the single source its seam and `store()` both read. Do not re-override `failed()` or
+`throttled()` to rebuild a body: that is what allowed the drift this change closes.
+
 ## Email and SMS second factors
 
 Nothing changes for an existing installation that uses TOTP only. Both new methods are off by
