@@ -114,6 +114,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- `TwoFactorMigrationTest`'s two constraint assertions take a savepoint for their expected-to-fail
+  inserts **on PostgreSQL only**. MySQL and MariaDB implicitly commit on DDL, so the transaction
+  Laravel still counts is closed by then and the rollback fails with `1305 SAVEPOINT trans2 does not
+  exist`; PostgreSQL keeps the transaction open across DDL and aborts it on a failed statement, so it
+  is the one driver needing the savepoint. The decision is a pure predicate asserted for all four
+  drivers, so a leg can catch a defect on a driver it has no server for.
 - `TwoFactorMigrationTest`'s two constraint assertions now run their expected-to-fail inserts in a
   savepoint. On PostgreSQL a failed statement aborts the whole transaction, so the assertions after
   each one answered `SQLSTATE[25P02]` -- which MySQL and SQLite do not do, so both cases passed on

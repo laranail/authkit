@@ -64,25 +64,56 @@ function relaxTwoFactorMigration(): object
 }
 
 /**
- * Run a statement that is expected to fail, inside a savepoint, and say whether it did.
+ * Run a statement that is expected to fail, and say whether it did, leaving the connection usable.
  *
- * **On PostgreSQL a failed statement aborts the whole transaction**, so every query after it in the
- * same test answers `SQLSTATE[25P02]: current transaction is aborted` -- including the assertions
- * that were the point of the test. MySQL and SQLite tolerate it, which is why a plain
- * `expect(...)->toThrow(QueryException::class)` passed on three of the four drivers and failed only
- * on the fourth, in CI, after the branch was pushed.
+ * Exactly one driver needs help here, and it is the one whose two behaviours combine:
  *
- * A nested `DB::transaction()` is a SAVEPOINT, so the rollback undoes the failed statement and
- * leaves the surrounding transaction usable. This is the "an expected-to-fail statement runs in a
- * savepoint" rule, and this file is why it exists.
+ * - **PostgreSQL** has transactional DDL, so the `Schema::create` above leaves the test's
+ *   transaction open -- and a failed statement then aborts that whole transaction, so every query
+ *   after it answers `SQLSTATE[25P02]: current transaction is aborted`, including the assertions
+ *   that were the point of the test. A `SAVEPOINT` to roll back to is what clears that state.
+ * - **MySQL and MariaDB** implicitly commit on DDL, so by this point the transaction Laravel still
+ *   counts is already closed on the server. Issuing a savepoint there writes it into autocommit,
+ *   where it is discarded at once, and the rollback then fails with
+ *   `SQLSTATE[42000]: 1305 SAVEPOINT trans2 does not exist`. They need no savepoint, because a
+ *   failed statement does not poison anything.
+ * - **SQLite** has transactional DDL and does not abort the transaction on a failed statement, so
+ *   it needs nothing either.
+ *
+ * `DB::transactionLevel()` cannot make this decision on its own: after MySQL's implicit commit it
+ * still reports the transaction Laravel opened, so it reads the same on the driver that needs a
+ * savepoint and the driver that must not have one. The driver name is the discriminator, and the
+ * level is checked only so a savepoint is never issued outside a transaction block.
+ *
+ * Both halves were learned from CI, one run apart: a plain `expect(...)->toThrow()` failed on
+ * PostgreSQL alone, and the savepoint that fixed it failed on MySQL and MariaDB alone.
  */
+function expectedFailureNeedsSavepoint(string $driver, int $transactionLevel): bool
+{
+    return $driver === 'pgsql' && $transactionLevel > 0;
+}
+
 function statementFails(callable $statement): bool
 {
+    $connection = DB::connection();
+    $savepoint = expectedFailureNeedsSavepoint(
+        $connection->getDriverName(),
+        $connection->transactionLevel(),
+    );
+
+    if ($savepoint) {
+        $connection->statement('SAVEPOINT authkit_expected_failure');
+    }
+
     try {
-        DB::transaction($statement);
+        $statement();
 
         return false;
     } catch (Illuminate\Database\QueryException) {
+        if ($savepoint) {
+            $connection->statement('ROLLBACK TO SAVEPOINT authkit_expected_failure');
+        }
+
         return true;
     }
 }
@@ -155,6 +186,55 @@ it('refuses to roll back while a row holds a method the enum cannot store', func
     expect(fn () => $migration->down())->toThrow(RuntimeException::class, '1 row(s) hold another method');
 
     expect(DB::table($table)->where('two_factor_method', 'email')->count())->toBe(1);
+
+    Schema::dropIfExists($table);
+});
+
+it('needs a savepoint on PostgreSQL alone, whatever driver this leg runs', function (): void {
+    // The decision, not the driver this leg happens to run. CI disproved it twice -- once for
+    // omitting the savepoint PostgreSQL needs, once for issuing one MySQL cannot hold -- and
+    // neither run could have been predicted from the leg that was green.
+    expect(expectedFailureNeedsSavepoint('pgsql', 1))->toBeTrue()
+        ->and(expectedFailureNeedsSavepoint('mysql', 1))->toBeFalse()
+        ->and(expectedFailureNeedsSavepoint('mariadb', 1))->toBeFalse()
+        ->and(expectedFailureNeedsSavepoint('sqlite', 1))->toBeFalse()
+        // Never outside a transaction block: PostgreSQL rejects a bare SAVEPOINT.
+        ->and(expectedFailureNeedsSavepoint('pgsql', 0))->toBeFalse();
+});
+
+it('issues no savepoint on a driver that must not hold one', function (): void {
+    $driver = DB::connection()->getDriverName();
+
+    $table = 'authkit_savepoint_probe_users';
+    legacyTwoFactorTable($table);
+
+    // Start listening only now. Collecting from the top of the test catches the savepoints that
+    // LazilyRefreshDatabase's own migration run emits, which have nothing to do with this helper --
+    // and which are invisible when an earlier test in the process already migrated, so the guard
+    // passed or failed depending on what ran before it.
+    $queries = [];
+    DB::listen(function ($query) use (&$queries): void {
+        $queries[] = $query->sql;
+    });
+
+    expect(statementFails(fn () => DB::table($table)->insert(['two_factor_method' => 'email'])))->toBeTrue();
+
+    $savepoints = array_values(array_filter(
+        $queries,
+        static fn (string $sql): bool => str_contains(strtoupper($sql), 'SAVEPOINT'),
+    ));
+
+    // Non-vacuity, and it cannot be the insert: `Connection::run()` calls `logQuery` only after the
+    // statement succeeds, so a query that throws never reaches a listener at all. The first draft
+    // of this guard asserted the log held the failed insert and failed on every driver, which is
+    // the only reason the hole was visible. A query that succeeds is the evidence the log is live.
+    DB::table($table)->count();
+
+    expect($queries)->not->toBeEmpty();
+
+    $driver === 'pgsql'
+        ? expect($savepoints)->toHaveCount(2)
+        : expect($savepoints)->toBeEmpty();
 
     Schema::dropIfExists($table);
 });
