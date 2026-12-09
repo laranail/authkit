@@ -1,0 +1,15 @@
+includes:
+    - vendor/larastan/larastan/extension.neon
+    - phpstan-baseline.neon
+
+parameters:
+    level: 8
+
+    paths:
+        - src
+        - database
+
+    # `config()`, `app()` and the other service-locating helpers are forbidden in src/ by
+    # tests/Architecture/NoFacadeCallsTest.php, which is the guard that matters for them; the
+    # exceptions it allows carry `@facade-call-exempt:` markers and are deliberate.
+    treatPhpDocTypesAsCertain: false

@@ -9,6 +9,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Larastan at level 8 over `src/` and `database/`, with `composer analyse`, a `Static analysis`
+  workflow and `phpstan-baseline.neon`. The baseline ratchets and CI refuses a grown one.
+
 - One-time codes: an identifier-keyed store of expiring codes with a bounded attempt budget,
   moved here from `laranail/otp`, which is withdrawn. A code is stored as HMAC-SHA256 of the
   identifier and the code keyed with `app.key`, is consumed by a single conditional delete so two
@@ -113,6 +116,18 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `throttle` refused the second.
 
 ### Fixed
+
+- Both lock-timeout degradations were dead code. They caught `Illuminate\Cache\LockTimeoutException`,
+  which does not exist -- the class is `Illuminate\Contracts\Cache\LockTimeoutException` -- and a
+  catch on a missing class never matches, so a cache-lock timeout propagated and the two-factor
+  challenge answered 500 instead of refusing the code or returning the processing message.
+- `encryptString()` and `decryptString()` were called through the `Encrypter` contract, which
+  declares neither; they are `StringEncrypter`'s. The service now takes the bound contract and
+  checks for the second at construction, so a non-conforming binding fails with a message naming
+  what is missing rather than erroring at the first enrolment.
+- `deleteToken()` and `validateWithBag()` were called through contracts that declare neither, so a
+  custom password broker or validator would have been a PHP error -- in the deletion's case after
+  rows had already been removed. Both are now guarded.
 
 - Every throttle this package puts on a route now carries a key of its own. A bare `throttle:10,1`
   does not limit the route it is written on: the guest signature is `sha1($domain . '|' . $ip)` and

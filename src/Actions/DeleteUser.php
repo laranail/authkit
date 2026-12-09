@@ -24,6 +24,7 @@ use Simtabi\Laranail\AuthKit\Enums\OneTimeCodePurpose;
 use Simtabi\Laranail\AuthKit\Contracts\DeleteUserInterface;
 use Simtabi\Laranail\AuthKit\Services\BrowserSessionService;
 use Simtabi\Laranail\AuthKit\Contracts\TokenIssuerRegistryInterface;
+use Illuminate\Auth\Passwords\PasswordBroker as ConcretePasswordBroker;
 
 final class DeleteUser implements DeleteUserInterface
 {
@@ -118,7 +119,16 @@ final class DeleteUser implements DeleteUserInterface
                 && $brokerUser->getTable() === $user->getTable()
                 && $brokerUser->getConnection()->getName() === $user->getConnection()->getName()
                 && $brokerUser->getAuthIdentifierName() === $user->getAuthIdentifierName()) {
-                $this->passwords->broker($name)->deleteToken($user);
+                $broker = $this->passwords->broker($name);
+
+                // `deleteToken()` is on the concrete `Illuminate\Auth\Passwords\PasswordBroker`,
+                // not on the `PasswordBroker` contract this factory is typed to return -- the
+                // contract declares only `sendResetLink()` and `reset()`. Laravel's own broker has
+                // it, so the unguarded call worked; a custom broker would have been a PHP error in
+                // the middle of a deletion, after rows had already gone.
+                if ($broker instanceof ConcretePasswordBroker) {
+                    $broker->deleteToken($user);
+                }
             }
         }
     }

@@ -2,6 +2,7 @@
 
 [![Tests](https://github.com/laranail/authkit/actions/workflows/tests.yml/badge.svg)](https://github.com/laranail/authkit/actions/workflows/tests.yml)
 [![Code style](https://github.com/laranail/authkit/actions/workflows/code-style.yml/badge.svg)](https://github.com/laranail/authkit/actions/workflows/code-style.yml)
+[![Static analysis](https://github.com/laranail/authkit/actions/workflows/static-analysis.yml/badge.svg)](https://github.com/laranail/authkit/actions/workflows/static-analysis.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 > Headless Laravel authentication: actions, contracts, result objects and a token-based REST API.

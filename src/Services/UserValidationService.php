@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Simtabi\Laranail\AuthKit\Services;
 
+use Illuminate\Validation\Validator as ConcreteValidator;
 use Illuminate\Contracts\Validation\Factory as ValidationFactory;
 
 /**
@@ -39,7 +40,13 @@ class UserValidationService
         // The bag matters to the caller, not to this service: Fortify's own profile and password
         // screens read named bags, so a shared error bag would render the wrong messages under
         // the wrong form when both appear on one page.
-        if ($errorBag !== null) {
+        // `validateWithBag()` is on the concrete `Illuminate\Validation\Validator`, not on the
+        // `Validator` contract the factory is typed to return; the contract declares `validate()`,
+        // `validated()`, `fails()`, `failed()`, `sometimes()`, `after()` and `errors()`. Laravel's
+        // own validator has it, so this worked -- but a custom validator would have been a PHP
+        // error at the edge of every request this service validates. The fallback keeps the
+        // validation and loses only the bag name, which is a rendering concern.
+        if ($errorBag !== null && $validator instanceof ConcreteValidator) {
             return $validator->validateWithBag(errorBag: $errorBag);
         }
 

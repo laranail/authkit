@@ -8,10 +8,10 @@ use Throwable;
 use BackedEnum;
 use LogicException;
 use Laravel\Fortify\RecoveryCode;
-use Illuminate\Cache\LockTimeoutException;
 use Illuminate\Contracts\Cache\LockProvider;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Simtabi\Laranail\AuthKit\Enums\TwoFactorMethod;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Simtabi\Laranail\AuthKit\Enums\OneTimeCodePurpose;
 use Laravel\Fortify\Contracts\TwoFactorAuthenticationProvider;
 
@@ -20,6 +20,21 @@ final class TwoFactorAuthentication
     /** `RecoveryCode::generate()` emits 21 characters; asserted, not assumed, in RecoveryCodeTest. */
     private const int RECOVERY_CODE_LENGTH = 21;
 
+    /**
+     * This service needs both encryption contracts, and only one of them is bound.
+     *
+     * `decrypt()` is `Encrypter`'s; `encryptString()` and `decryptString()` are `StringEncrypter`'s.
+     * Laravel's own encrypter implements both, which is why typing this as `Encrypter` alone worked
+     * while being wrong: any binding that was not also a `StringEncrypter` failed at the first
+     * enrolment with "call to undefined method", at the point a secret was being stored.
+     *
+     * The container cannot autowire an intersection type, and `EncryptionServiceProvider` binds no
+     * `StringEncrypter`, so the parameter takes the contract that *is* bound and the check happens
+     * here -- once, at construction, with a message naming what is missing, rather than as a
+     * PHP error deep in an enrolment.
+     */
+    private readonly \Illuminate\Contracts\Encryption\Encrypter&\Illuminate\Contracts\Encryption\StringEncrypter $encrypter;
+
     public function __construct(
         private TwoFactorAuthenticationProvider $provider,
         private OneTimeCodes $codes,
@@ -27,9 +42,20 @@ final class TwoFactorAuthentication
         private \Simtabi\Laranail\AuthKit\Actions\SendTwoFactorCode $codeSender,
         private \Illuminate\Contracts\Config\Repository $config,
         private \Illuminate\Contracts\Cache\Repository $cache,
-        private \Illuminate\Contracts\Encryption\Encrypter $encrypter,
+        \Illuminate\Contracts\Encryption\Encrypter $encrypter,
         private \Illuminate\Contracts\Events\Dispatcher $events,
-    ) {}
+    ) {
+        if (! $encrypter instanceof \Illuminate\Contracts\Encryption\StringEncrypter) {
+            throw new LogicException(sprintf(
+                'laranail/authkit needs an encrypter implementing %s to store two-factor secrets; '
+                . '[%s] does not. Laravel\'s own encrypter does.',
+                \Illuminate\Contracts\Encryption\StringEncrypter::class,
+                $encrypter::class,
+            ));
+        }
+
+        $this->encrypter = $encrypter;
+    }
 
     /**
      * Whether this account carries a factor that must be satisfied.
