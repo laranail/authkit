@@ -142,9 +142,11 @@ class AuthKit
      * `TwoFactorAuthentication::enabled()` and nothing else, the way the preset's browser login
      * always has.
      *
-     * The two-factor routes have never been gated on this key, so nothing here reads it now.
-     * Retained because an application may; what it ought to gate is a decision for its owner, not
-     * something to settle by deleting the method.
+     * `routes/api.php` does gate on it: the two-factor route group is wrapped in
+     * `if (AuthKit::twoFactorEnabled())`, so this key decides whether those endpoints exist. What it
+     * must never decide is whether an enrolled factor is required, which is the regression above.
+     * This docblock claimed the opposite -- "the two-factor routes have never been gated on this
+     * key, so nothing here reads it now" -- which was wrong in both halves.
      */
     public static function twoFactorEnabled(): bool
     {

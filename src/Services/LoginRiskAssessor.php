@@ -27,8 +27,10 @@ use Illuminate\Contracts\Notifications\Dispatcher as Notifications;
  *   supports equality, so retaining the originals would buy no capability.
  * - **Nothing leaves the host.** There is no geolocation or reputation lookup, so no sign-in
  *   discloses a user's address to a third party, and the sign-in path makes no network call.
- * - **Lockout owns the account key.** `AccountLockout::keyFor()` is reused rather than
- *   reimplemented, so both features agree on what "the same account" means.
+ * - **One definition of the account key.** `Support\AccountKey` owns it, so every feature agrees
+ *   on what "the same account" means. This read "lockout owns the account key" while it was
+ *   `AccountLockout::keyFor()`; that method is retained and forwards, so the call below is
+ *   unchanged, but the definition no longer belongs to a feature that can be switched off.
  */
 final class LoginRiskAssessor
 {
