@@ -137,6 +137,8 @@ class AuthKitServiceProvider extends PackageServiceProvider
 
     public function packageBooted(): void
     {
+        $this->registerRateLimiters();
+
         // Passkeys, social providers and pending browser MFA may call a session guard directly.
         // Reject those sign-ins too, undoing the guard's staged session/remember-cookie changes.
         $this->app['events']->listen(\Illuminate\Auth\Events\Login::class, function (\Illuminate\Auth\Events\Login $event): void {
@@ -200,6 +202,39 @@ class AuthKitServiceProvider extends PackageServiceProvider
             \Simtabi\Laranail\AuthKit\Http\Middleware\DeprecatedTwoFactorAlias::class,
         );
 
+    }
+
+    /**
+     * Named limiters for the code endpoints, each with its own key.
+     *
+     * **A bare `throttle:5,1` on a route does not limit that route.** For a guest,
+     * `ThrottleRequests::resolveRequestSignature()` is `sha1($route->getDomain() . '|' . $ip)` --
+     * read in the installed framework, 13.44.1 -- with no route and no limit in it. So every guest
+     * route in the group shares one counter, and a route that stacks its own `throttle` on the
+     * group's spends two hits per request against that shared budget.
+     *
+     * Measured while writing this commit's limiter tests, on `POST /two-factor/challenge` with
+     * `api` + `throttle:60,1` + `throttle:5,1`: the second code attempt answered 429. A user who
+     * mistypes a code once could not retry for a minute, and the per-account budget this commit
+     * adds could never be reached, so the guard for it could not pass. The `throttle:5,1` had been
+     * there since the endpoint shipped and read as a sensible limit the whole time.
+     *
+     * `by()` sets the key explicitly, so these counters collide with nothing -- not with each
+     * other, and not with the group's.
+     */
+    private function registerRateLimiters(): void
+    {
+        $limiter = $this->app->make(\Illuminate\Cache\RateLimiter::class);
+
+        $limiter->for('authkit-two-factor-challenge', fn (\Illuminate\Http\Request $request) => \Illuminate\Cache\RateLimiting\Limit::perMinute(
+            max(1, (int) $this->app['config']->get('laranail.authkit.two_factor.challenge_attempts_per_minute', 10)),
+        )->by('authkit:2fa-challenge:' . $request->ip()));
+
+        // Keyed on the account, so one user cannot spend another's allowance behind a shared IP --
+        // and falling back to the address only when there is no authenticated user.
+        $limiter->for('authkit-one-time-code-send', fn (\Illuminate\Http\Request $request) => \Illuminate\Cache\RateLimiting\Limit::perMinute(
+            max(1, (int) $this->app['config']->get('laranail.authkit.one_time_code.sends_per_minute', 5)),
+        )->by('authkit:code-send:' . ($request->user()?->getAuthIdentifier() ?? $request->ip())));
     }
 
     /**

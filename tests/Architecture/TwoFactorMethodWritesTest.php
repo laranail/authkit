@@ -18,7 +18,7 @@ it('writes the two-factor method only through its enum', function (): void {
     );
 
     // Assert the size of what was inspected: a glob that stops matching must fail, not report clean.
-    expect($files)->toHaveCount(132);
+    expect($files)->toHaveCount(133);
 
     $literals = [];
     $writes = 0;
@@ -31,7 +31,12 @@ it('writes the two-factor method only through its enum', function (): void {
 
             $writes++;
 
-            if (! str_contains($line, 'TwoFactorMethod::')) {
+            // The predicate is "the value is not a string literal", not "the line mentions the
+            // enum". The first draft demanded the token, which failed a value computed from the
+            // enum -- `$enrolled->value` in `confirmLocked()` is type-safe and was rejected. A
+            // guard that forces code to be written a particular way rather than correctly ends up
+            // changed to let the code through, which is the wrong half to give way.
+            if (preg_match('/\x27two_factor_method\x27\s*=>\s*\x27/', $line) === 1) {
                 $literals[] = $file->getFilename() . ':' . ($number + 1) . ' ' . trim($line);
             }
         }

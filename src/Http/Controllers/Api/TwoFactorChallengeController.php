@@ -10,6 +10,7 @@ use Illuminate\Cache\LockTimeoutException;
 use Illuminate\Contracts\Cache\LockProvider;
 use Illuminate\Validation\ValidationException;
 use Simtabi\Laranail\AuthKit\Support\UserModelResolver;
+use Simtabi\Laranail\AuthKit\Services\OneTimeCodeLimits;
 use Simtabi\Laranail\AuthKit\Services\TwoFactorAuthentication;
 use Simtabi\Laranail\AuthKit\Contracts\IssueTokenForUserInterface;
 
@@ -24,15 +25,22 @@ final class TwoFactorChallengeController
         Request $request,
         TwoFactorAuthentication $twoFactor,
         IssueTokenForUserInterface $issuer,
+        OneTimeCodeLimits $limits,
     ): JsonResponse {
         $validated = $request->validate([
             'challenge_token' => ['required', 'string', 'size:64'],
-            'code'            => ['required', 'string', 'min:6', 'max:21'],
+            // A bound on the shape, not the method's own rules. This edge cannot know the method:
+            // the user is resolved only after the challenge token is read from the cache below.
+            // The former `min:6|max:21` was a union of the authenticator's six and a recovery
+            // code's twenty-one, and a configured channel length outside that was rejected before
+            // anything looked at it. What bounds guessing is the store's attempt budget, the route
+            // throttle and the per-account limiter -- never a length filter.
+            'code' => ['required', 'string', 'min:1', 'max:64', 'regex:/^[\x21-\x7e]+$/'],
         ]);
 
         $key = 'authkit:two-factor:challenge:' . hash('sha256', $validated['challenge_token']);
 
-        $consume = function () use ($key, $validated, $twoFactor, $issuer): JsonResponse {
+        $consume = function () use ($key, $validated, $twoFactor, $issuer, $limits): JsonResponse {
             $challenge = $this->cache->get($key);
 
             if (! is_array($challenge) || ! isset($challenge['user_id'], $challenge['guard'])) {
@@ -43,13 +51,23 @@ final class TwoFactorChallengeController
             $user = $model::query()->find($challenge['user_id']);
             if ($user !== null) {
                 $this->lockout->assertUnlocked($user, $challenge['guard']);
+                // Keyed on the account, outside the code row. Issuing a new code resets the store's
+                // own attempt counter, so without this a resend would hand out a fresh budget of
+                // guesses without limit -- and the route throttle is per-IP, which does not bound
+                // it either.
+                $limits->assertCanVerify($user);
             }
 
             if ($user === null || ! $twoFactor->verifyChallenge($user, $validated['code'])) {
+                if ($user !== null) {
+                    $limits->recordVerifyFailure($user);
+                }
+
                 throw ValidationException::withMessages(['code' => __('laranail/authkit::messages.invalid_verification_code')]);
             }
 
             $this->cache->forget($key);
+            $limits->clearVerifyFailures($user);
             $token = $issuer->execute(user: $user, name: 'api-login', twoFactorVerified: true);
 
             return response()->json([

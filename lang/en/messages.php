@@ -44,4 +44,7 @@ return [
     'one_time_code_no_channel'               => 'No delivery channel is configured for that method.',
     'one_time_code_no_destination'           => 'Your account has no destination for that method.',
     'one_time_code_transport_failed'         => 'The code could not be sent. Try again in a moment.',
+    'one_time_code_too_many'                 => 'Too many attempts. Try again in :seconds seconds.',
+    'two_factor_method_unavailable'          => 'That two-factor method is not available.',
+    'two_factor_method_sends_no_code'        => 'That two-factor method does not send a code.',
 ];

@@ -45,18 +45,11 @@ final class SendTwoFactorCode
         TwoFactorMethod $method,
         OneTimeCodePurpose $purpose,
     ): string {
+        $this->assertDeliverable($user, $method, $purpose);
+
         $destination = $this->destinationFor($user, $method);
         $channelName = $this->channelFor($method);
         $channel = $this->channels->get($channelName);
-
-        if ($destination === '') {
-            $this->fail($user, $purpose, $method, OneTimeCodeDeliveryFailure::NoDestination);
-        }
-
-        if ($channel === null) {
-            $this->fail($user, $purpose, $method, OneTimeCodeDeliveryFailure::NoChannel);
-        }
-
         $code = $this->codes->generate($this->identity->for($user, $purpose, $method));
         $hint = DestinationMask::for($destination);
 
@@ -87,6 +80,34 @@ final class SendTwoFactorCode
         ));
 
         return $hint;
+    }
+
+    /**
+     * The two preconditions that do not depend on anything being written yet.
+     *
+     * Public and called twice -- here, and by `TwoFactorAuthentication::beginChannel()` before it
+     * writes the method -- because a refused precondition must leave no trace. Without that call,
+     * an SMS enrolment on an application with no phone column wrote `two_factor_method = 'sms'`
+     * and then refused: inert, since `enabled()` needs a confirmation, but `show` reported a method
+     * the account does not have, after a request that failed. A *transport* failure is different
+     * and still leaves the method written -- the send was genuinely attempted, and the enrolment is
+     * retryable.
+     *
+     * Two config reads and one attribute read, so checking twice is cheaper than a second
+     * implementation that could disagree with this one.
+     */
+    public function assertDeliverable(
+        Authenticatable $user,
+        TwoFactorMethod $method,
+        OneTimeCodePurpose $purpose,
+    ): void {
+        if ($this->destinationFor($user, $method) === '') {
+            $this->fail($user, $purpose, $method, OneTimeCodeDeliveryFailure::NoDestination);
+        }
+
+        if ($this->channels->get($this->channelFor($method)) === null) {
+            $this->fail($user, $purpose, $method, OneTimeCodeDeliveryFailure::NoChannel);
+        }
     }
 
     /**

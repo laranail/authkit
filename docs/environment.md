@@ -39,6 +39,8 @@ keys are explained in [Configuration](configuration.md).
 | `AUTHKIT_ONE_TIME_CODE_RESEND_COOLDOWN_SECONDS` |
 | `AUTHKIT_ONE_TIME_CODE_RESEND_DAILY_MAX` |
 | `AUTHKIT_ONE_TIME_CODE_VERIFY_MAX_ATTEMPTS` |
+| `AUTHKIT_ONE_TIME_CODE_SENDS_PER_MINUTE` | `5` | Code sends a minute per account, through the route's named limiter. |
+| `AUTHKIT_TWO_FACTOR_CHALLENGE_ATTEMPTS_PER_MINUTE` | `10` | Challenge submissions a minute per address, through the route's named limiter. |
 | `AUTHKIT_ONE_TIME_CODE_VERIFY_WINDOW_MINUTES` |
 | `AUTHKIT_TOKEN_DRIVER` |
 | `AUTHKIT_TOKEN_EXPIRES_AFTER_MINUTES` |

@@ -107,9 +107,10 @@ return [
     ],
 
     'two_factor' => [
-        'enabled'                      => (bool) env('AUTHKIT_TWO_FACTOR_ENABLED', false),
-        'table'                        => env('AUTHKIT_TWO_FACTOR_TABLE', 'users'),
-        'challenge_expiration_minutes' => (int) env('AUTHKIT_TWO_FACTOR_CHALLENGE_EXPIRATION_MINUTES', 5),
+        'enabled'                       => (bool) env('AUTHKIT_TWO_FACTOR_ENABLED', false),
+        'table'                         => env('AUTHKIT_TWO_FACTOR_TABLE', 'users'),
+        'challenge_expiration_minutes'  => (int) env('AUTHKIT_TWO_FACTOR_CHALLENGE_EXPIRATION_MINUTES', 5),
+        'challenge_attempts_per_minute' => (int) env('AUTHKIT_TWO_FACTOR_CHALLENGE_ATTEMPTS_PER_MINUTE', 10),
 
         /*
          * Where a delivered code goes: the attribute on the user model holding the destination.
@@ -171,7 +172,11 @@ return [
         'resend_cooldown_seconds' => (int) env(key: 'AUTHKIT_ONE_TIME_CODE_RESEND_COOLDOWN_SECONDS', default: 60),
         'resend_daily_max'        => (int) env(key: 'AUTHKIT_ONE_TIME_CODE_RESEND_DAILY_MAX', default: 10),
         'verify_max_attempts'     => (int) env(key: 'AUTHKIT_ONE_TIME_CODE_VERIFY_MAX_ATTEMPTS', default: 10),
-        'verify_window_minutes'   => (int) env(key: 'AUTHKIT_ONE_TIME_CODE_VERIFY_WINDOW_MINUTES', default: 10),
+        // The route limiter's own budget. A bare `throttle:n,1` on a route shares the group's
+        // counter and does not limit the route, so these are named limiters with explicit keys --
+        // see `AuthKitServiceProvider::registerRateLimiters()`.
+        'sends_per_minute'      => (int) env(key: 'AUTHKIT_ONE_TIME_CODE_SENDS_PER_MINUTE', default: 5),
+        'verify_window_minutes' => (int) env(key: 'AUTHKIT_ONE_TIME_CODE_VERIFY_WINDOW_MINUTES', default: 10),
     ],
 
     'one_time_codes' => [

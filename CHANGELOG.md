@@ -49,6 +49,32 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- Enrolment and challenge for a delivered code: `TwoFactorAuthentication::beginChannel()` and
+  `sendCode()`, `POST /user/two-factor` taking an optional `method` (absent still means TOTP, so an
+  existing client is unchanged), and `POST /user/two-factor/code` to resend. `confirm()` now proves
+  the enrolment per method -- a TOTP secret, or a code for the enrolment purpose -- and keeps the
+  method being enrolled rather than overwriting it with `totp`.
+- `Services\OneTimeCodeLimits`: a per-account send cooldown, a rolling-24-hour send cap, and a
+  per-account verification budget. The last is the mitigation for a bypass rather than extra
+  caution: issuing a code deletes the previous row and resets its `attempts`, so a resend handed out
+  a fresh budget of guesses without limit, and the route throttle is per-address and does not bound
+  it. A configured cooldown of `0` still leaves a one-second floor.
+
+### Fixed
+
+- **A bare `throttle:n,1` on a route does not limit that route**, and
+  `POST /two-factor/challenge` had carried one since it shipped. For a guest,
+  `ThrottleRequests::resolveRequestSignature()` is `sha1($domain . '|' . $ip)` -- no route and no
+  limit in it -- so every guest route in the group shares one counter and a route that stacks its
+  own `throttle` on the group's spends two hits per request against that shared budget. Measured on
+  `api` + `throttle:60,1` + `throttle:5,1`: the **second** code attempt answered 429, so a user who
+  mistyped once could not retry for a minute. The two code routes now use named limiters with
+  explicit `by()` keys (`authkit-two-factor-challenge`, `authkit-one-time-code-send`), configurable
+  as `two_factor.challenge_attempts_per_minute` and `one_time_code.sends_per_minute`. Found because
+  the per-account verification budget above could never be reached, so its guard could not pass.
+
+### Added
+
 - One-time-code delivery: `Contracts\OneTimeCodeChannelInterface`,
   `Contracts\OneTimeCodeChannelRegistryInterface` with `Services\OneTimeCodeChannelRegistry` bound
   as a singleton, and `Channels\MailOneTimeCodeChannel` registered as `mail`. The contract returns
@@ -60,6 +86,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `send(string $to, string $message): mixed`, so an adapter over it cannot distinguish success from
   failure -- which is the one thing this contract exists to establish. An application registers its
   own channel against the registry; `docs/one-time-codes.md` shows the shape.
+- `Actions\SendTwoFactorCode::assertDeliverable()`, called by `beginChannel()` before it writes the
+  method: a missing destination or an unregistered channel is a precondition, and a request refused
+  on one now leaves no trace. Previously an SMS enrolment against an application with no phone
+  column wrote `two_factor_method = 'sms'` and then refused -- inert, since `enabled()` needs a
+  confirmation, but `show` reported a method the account does not have after a request that failed.
+  A transport failure still leaves the method written and unconfirmed, which is retryable, because
+  there the send was genuinely attempted.
 - `Actions\SendTwoFactorCode` mints a code for an account, a purpose and a method and sends it,
   returning the masked destination so a caller need not resolve the destination twice. A failed send
   drops the code it had already written: a code the user never received must not sit there looking
