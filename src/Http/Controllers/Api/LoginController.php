@@ -159,31 +159,6 @@ class LoginController extends AbstractAttemptEmailPasswordLoginController
     }
 
     /**
-     * The one source for the failed-login envelope, for `store()` and for `failed()` alike.
-     *
-     * Named rather than inline in the match, so the dispatch seam and the live path cannot answer
-     * different shapes again. That divergence is what this pair of methods existed to demonstrate.
-     */
-    protected function failedResponse(AuthResult $result): JsonResponse
-    {
-        return $this->jsonResponse(
-            status: 'failed',
-            data: ['message' => __('laranail/authkit::messages.invalid_credentials')],
-            code: 422,
-        );
-    }
-
-    /** The one source for the throttled envelope, for `store()` and for `throttled()` alike. */
-    protected function throttledResponse(AuthResult $result): JsonResponse
-    {
-        return $this->jsonResponse(
-            status: 'throttled',
-            data: ['retry_after' => $result->retryAfterSeconds],
-            code: 429,
-        );
-    }
-
-    /**
      * Kept as this controller's own seam, now forwarding: the column is the service's to read.
      *
      * It duplicated `TwoFactorManagementController::show()`'s inline unwrapping and read a property

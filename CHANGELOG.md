@@ -9,6 +9,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed -- BREAKING for a subclass that does not override `store()`
 
+- `failedResponse()` and `throttledResponse()` move from `Api\LoginController` to
+  `AbstractAttemptEmailPasswordLoginController`, beside `lockedResponse()`. Same names, same
+  visibility and same bodies, so an override written against the child still works -- the child had
+  been carrying a copy of shapes the parent also built inline.
+
 - `Api\LoginController`'s `passed()`, `failed()` and `throttled()` dispatch seams now forward to the
   live handlers, so they answer the same envelope as the shipped routes. They are unreachable
   through those routes, which is why they had drifted: `failed()` answered a top-level `message`
@@ -146,6 +151,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `throttle` refused the second.
 
 ### Fixed
+
+- Every throttled 429 now carries `Cache-Control: no-store`, which RFC 6585 section 4 requires of a
+  429 ("MUST NOT be stored by a cache"), and `Retry-After`, which it makes optional but which the
+  locked 429 beside it has always set. Three paths were missing both: the dispatch seam's JSON
+  branch, its `abort()` branch, and the copy `Api\LoginController` carried. They now read one
+  `throttledResponse()` on `AbstractAttemptEmailPasswordLoginController`, so there is a single place
+  for those headers to be set or lost. `Retry-After` carries the same `RateLimiter::availableIn()`
+  value as `data.retry_after`, and a test pins the two to each other.
 
 - `AccountLockout` granted a free login attempt whenever its counter row could not be read. The row
   is created by `insertOrIgnore` in the same transaction, so this needs the table to change

@@ -35,7 +35,13 @@ Three things to act on if that describes you:
    that hole; `apiPassed()` is what the shipped routes have always used.
 
 To keep an old shape, override `failedResponse()` or `throttledResponse()` — each is `protected`
-and is the single source its seam and `store()` both read. Do not re-override `failed()` or
+and is the single source its seam and `store()` both read. They live on
+`AbstractAttemptEmailPasswordLoginController`, beside `lockedResponse()`; an override written
+against `Api\LoginController` before they moved there still works, because the names, visibility and
+signatures are unchanged.
+
+`throttledResponse()` is also where the 429's `Retry-After` and `Cache-Control: no-store` headers are
+set. If you override it, set them too, or re-add them to the response you return. Do not re-override `failed()` or
 `throttled()` to rebuild a body: that is what allowed the drift this change closes.
 
 ## Email and SMS second factors
