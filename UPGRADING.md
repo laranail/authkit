@@ -9,7 +9,9 @@ The floor is now `^8.5`. A PHP 8.4 application stays on the previous release.
 ## Account lockout is on by default
 
 Lockout now ships on, at 100 consecutive password failures per account, the ceiling NIST SP
-800-63B-4 sets. It was off, with a threshold of 5. It needs its own table, and sign-in fails closed
+800-63B-4 sets. It was off, with a threshold of 5 and a 15-minute lock. At the threshold the password
+is now disabled until it is reset or changed, as NIST requires: time alone no longer lifts a lock.
+It needs its own table, and sign-in fails closed
 until the table exists, so publish and run the migration **before** deploying this release:
 
 ```bash
@@ -18,10 +20,26 @@ php artisan migrate
 ```
 
 An application that already published it needs nothing more. To defer, set
-`AUTHKIT_LOCKOUT_ENABLED=false`. An application that turned the policy on and relied on the old
-threshold of 5 now locks at 100; set `AUTHKIT_LOCKOUT_MAX_ATTEMPTS=5` to keep 5. JSON clients must
-handle `429` with `status: locked`. A test suite that signs users in needs the table too; see
-[testing](docs/testing.md#account-lockout-in-your-own-suite).
+`AUTHKIT_LOCKOUT_ENABLED=false`.
+
+- **A published `config/laranail/authkit.php` keeps its own `lockout` block.** Laravel merges a
+  package's defaults one top-level key deep, so a copy published before this release still reads
+  `enabled` false, 5 attempts and 15 minutes. Update that block, or delete it to take the shipped one.
+- **A timed lock is still available.** `AUTHKIT_LOCKOUT_DURATION_MINUTES` is now unset by default,
+  meaning no expiry. An `.env` that sets it, as the old docs showed, keeps a timed lock; remove it to
+  follow NIST. An application that relied on the old threshold of 5 sets
+  `AUTHKIT_LOCKOUT_MAX_ATTEMPTS=5`.
+- **`data.retry_after` can be null.** JSON clients must handle `429` with `status: locked`; a lock
+  with no expiry answers `retry_after: null` and no `Retry-After` header. `AccountLockout::retryAfter()`
+  returns `AccountLockout::UNTIL_RESET` for it, which is above zero, so a `> 0` check still refuses.
+- **A reset flow of your own must lift the lock.** `ResetUserPassword` and `UpdateUserPassword` do it
+  themselves. Code that saves a new password another way calls
+  `$lockout->clear($user, 'web', 'password_reset')` afterwards.
+- **`UpdateUserPassword`'s constructor gains `AccountLockout`**, as `ResetUserPassword`'s does (see
+  [A password reset signs every other browser out](#a-password-reset-signs-every-other-browser-out));
+  a subclass that calls `parent::__construct()` passes it.
+- A test suite that signs users in needs the table too; see
+  [testing](docs/testing.md#account-lockout-in-your-own-suite).
 
 ## Verification results must be used
 
@@ -54,8 +72,8 @@ Three things may need action:
 
 `ResetUserPassword` now deletes the account's rows from the sessions table, as a password change
 already did for every session but the current one. Set `AUTHKIT_PASSWORD_RESET_ENDS_SESSIONS=false`
-to keep them. Its constructor gains `BrowserSessionService` and the config repository; a subclass
-that calls `parent::__construct()` must pass both.
+to keep them. Its constructor gains `BrowserSessionService`, the config repository and
+`AccountLockout`; a subclass that calls `parent::__construct()` must pass all three.
 
 ## Security notices are sent by default
 

@@ -37,8 +37,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `laranail::authkit-lockout-migrations` and migrate before upgrading, or set
   `AUTHKIT_LOCKOUT_ENABLED=false`. Sign-in fails closed without the table, as it already did for any
   database failure, and the error now names the table, the tag and the switch instead of surfacing
-  a bare "no such table". A lock still expires after 15 minutes and starts a new count, where NIST
-  disables the password until it is bound again; `docs/standards.md` names the departure.
+  a bare "no such table".
+- **A lock lasts until the password is reset or changed**, as NIST SP 800-63B-4 section 3.2.2
+  requires; it lasted 15 minutes and restarted the count. `ResetUserPassword` and
+  `UpdateUserPassword` lift it (`AccountUnlocked` reasons `password_reset` and `password_changed`),
+  and a lock keeps the terms it was made under when the settings change. `duration_minutes` is now
+  `null` by default; a number restores the timed lock as an opt-in departure. A lock with no expiry
+  answers `data.retry_after: null` and no `Retry-After`, `retryAfter()` returns
+  `AccountLockout::UNTIL_RESET`, and `AccountLockout::clear()` takes an optional `$reason`. Both
+  password actions' constructors gain `AccountLockout`.
 
 ### Changed -- BREAKING: new passwords follow NIST SP 800-63B-4
 

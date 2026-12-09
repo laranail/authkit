@@ -147,7 +147,8 @@ class AuthKitServiceProvider extends PackageServiceProvider
         // Passkeys, social providers and pending browser MFA may call a session guard directly.
         // Reject those sign-ins too, undoing the guard's staged session/remember-cookie changes.
         $this->app->make(EventDispatcher::class)->listen(\Illuminate\Auth\Events\Login::class, function (\Illuminate\Auth\Events\Login $event): void {
-            $remaining = $this->app->make(Services\AccountLockout::class)->retryAfter($event->user, $event->guard);
+            $lockout = $this->app->make(Services\AccountLockout::class);
+            $remaining = $lockout->retryAfter($event->user, $event->guard);
             if ($remaining === 0) {
                 return;
             }
@@ -160,10 +161,7 @@ class AuthKitServiceProvider extends PackageServiceProvider
                 }
             }
             $this->app->make(EventDispatcher::class)->dispatch(new \Simtabi\Laranail\AuthKit\Events\AuthenticationFailed($event->guard, 'locked'));
-            throw new \Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException(
-                $remaining,
-                __('laranail/authkit::messages.account_locked', ['seconds' => $remaining]),
-            );
+            throw $lockout->lockedException($remaining);
         });
 
         // Registered after the lockout listener above, which throws for a locked account, so a

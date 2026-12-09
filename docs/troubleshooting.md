@@ -68,8 +68,10 @@ one, so a custom `laranail.authkit.lockout.table` shows there.
 ## A code attempt returns 429 sooner than the configured limit
 
 Read the message. `Too Many Attempts.` is Laravel's route limiter; `Too many attempts. Try again in
-N seconds.` is Auth Kit's per-account budget; `This account is temporarily locked…` is
-[account lockout](account-lockout.md). Three different mechanisms with three different remedies.
+N seconds.` is Auth Kit's per-account budget; `This account is temporarily locked…` or `This
+account is locked after too many failed sign-in attempts…` is [account lockout](account-lockout.md).
+Three different mechanisms with three different remedies; the second lockout message lifts only
+with a password reset or change.
 
 If it is the route limiter and the count looks half what you configured, a stacked `throttle` is
 likely: see the note in [API routes](api-routes.md).

@@ -7,6 +7,7 @@ namespace Simtabi\Laranail\AuthKit\Actions;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Laravel\Fortify\Contracts\UpdatesUserPasswords;
+use Simtabi\Laranail\AuthKit\Services\AccountLockout;
 use Simtabi\Laranail\AuthKit\Services\BrowserSessionService;
 use Simtabi\Laranail\AuthKit\Services\UserValidationService;
 use Simtabi\Laranail\AuthKit\Http\Requests\UpdatePasswordRequest;
@@ -22,6 +23,7 @@ class UpdateUserPassword implements UpdatesUserPasswords
         private \Illuminate\Http\Request $request,
         private BrowserSessionService $sessions,
         private \Illuminate\Contracts\Events\Dispatcher $events,
+        private AccountLockout $lockout,
     ) {}
 
     /**
@@ -68,6 +70,10 @@ class UpdateUserPassword implements UpdatesUserPasswords
             user: $user,
             currentSessionId: $this->request->hasSession() ? $this->request->session()->getId() : null,
         );
+
+        // A signed-in holder who proves the current password binds a new one, which lifts a lock
+        // that disabled the old one (NIST SP 800-63B-4 3.2.2), as a reset does.
+        $this->lockout->clear($user, $guard, 'password_changed');
 
         $this->events->dispatch(new \Simtabi\Laranail\AuthKit\Events\PasswordUpdated($user::class, (string) $user->getAuthIdentifier(), 'update'));
     }

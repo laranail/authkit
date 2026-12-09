@@ -28,8 +28,10 @@ The routes are registered when `laranail.authkit.api.enabled` is true; their def
 ### Account lockout
 
 Account lockout is on by default and enforced across login and new token issuance.
-JSON login returns `429`, `status: locked`, `data.retry_after` and `Retry-After`; this differs from
-request throttling. See [account lockout](account-lockout.md) for expiry and authorized clearing.
+JSON login returns `429` and `status: locked`; this differs from request throttling. A lock that
+lasts until a password reset answers `data.retry_after: null` and no `Retry-After`; a timed lock
+answers both with its seconds. See [account lockout](account-lockout.md) for recovery and authorized
+clearing.
 
 ### Verified email change
 

@@ -22,7 +22,7 @@ Laravel's `mergeConfigFrom` merge is shallow.
 | `identity_linking.intent_ttl_minutes` | `10` | Lifetime of a single-use link attempt. |
 | `lockout.enabled` | `true` | Durable account lockout. Needs its migration: sign-in fails closed without the table. |
 | `lockout.max_attempts` | `100` | Consecutive failed credential lookups before account lockout; NIST SP 800-63B-4's ceiling. |
-| `lockout.duration_minutes` | `15` | Active lock lifetime; attempts do not extend it. |
+| `lockout.duration_minutes` | `null` | Unset: a lock lasts until the password is reset or changed (NIST). A number makes the lock lift after that many minutes, a departure. |
 | `lockout.connection` | `null` | Shared database connection for lockout records. |
 | `lockout.table` | `authkit_account_lockouts` | Lockout table, configured before migration. |
 | `suspicious_login.enabled` | `false` | Score each successful sign-in, after installing its migration. |

@@ -83,17 +83,22 @@ abstract class AbstractAttemptEmailPasswordLoginController extends AbstractAuthC
             return $this->lockedResponse($result);
         }
 
-        abort(429, __('laranail/authkit::messages.account_locked', ['seconds' => $result->retryAfterSeconds]), [
+        abort(429, $this->lockedMessage($result), $this->lockedUntilReset($result) ? [] : [
             'Retry-After' => (string) $result->retryAfterSeconds,
         ]);
     }
 
     protected function lockedResponse(AuthResult $result): \Illuminate\Http\JsonResponse
     {
-        return $this->jsonResponse(status: 'locked', data: [
-            'message'     => __('laranail/authkit::messages.account_locked', ['seconds' => $result->retryAfterSeconds]),
-            'retry_after' => $result->retryAfterSeconds,
-        ], code: 429)->header('Retry-After', (string) $result->retryAfterSeconds)->header('Cache-Control', 'no-store');
+        $untilReset = $this->lockedUntilReset($result);
+
+        $response = $this->jsonResponse(status: 'locked', data: [
+            'message' => $this->lockedMessage($result),
+            // Null when only a password reset lifts the lock: there is no time to wait for.
+            'retry_after' => $untilReset ? null : $result->retryAfterSeconds,
+        ], code: 429)->header('Cache-Control', 'no-store');
+
+        return $untilReset ? $response : $response->header('Retry-After', (string) $result->retryAfterSeconds);
     }
 
     protected function throttled(Request $request, AuthResult $result): mixed
@@ -143,5 +148,17 @@ abstract class AbstractAttemptEmailPasswordLoginController extends AbstractAuthC
             code: 429,
         )->header('Retry-After', (string) $result->retryAfterSeconds)
             ->header('Cache-Control', 'no-store');
+    }
+
+    private function lockedUntilReset(AuthResult $result): bool
+    {
+        return $result->retryAfterSeconds === \Simtabi\Laranail\AuthKit\Services\AccountLockout::UNTIL_RESET;
+    }
+
+    private function lockedMessage(AuthResult $result): string
+    {
+        return $this->lockedUntilReset($result)
+            ? __('laranail/authkit::messages.account_locked_until_reset')
+            : __('laranail/authkit::messages.account_locked', ['seconds' => $result->retryAfterSeconds]);
     }
 }

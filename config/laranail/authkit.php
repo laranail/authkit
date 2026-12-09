@@ -45,14 +45,17 @@ return [
     ],
 
     // On by default, at NIST SP 800-63B-4's ceiling of 100 consecutive failed attempts on one
-    // account; a lower number is allowed. It needs its own table, so publish
+    // account; a lower number is allowed. At the limit the password is disabled until it is reset
+    // or changed, as NIST requires. Setting `duration_minutes` makes the lock lift after that many
+    // minutes and restart the count instead, a departure from NIST that limits how long someone
+    // who knows an address can keep its holder out. It needs its own table, so publish
     // `laranail::authkit-lockout-migrations` and migrate before upgrading, or set
     // AUTHKIT_LOCKOUT_ENABLED=false until you have. With the policy on and the table missing,
     // sign-in fails closed with an error that names this fix.
     'lockout' => [
         'enabled'          => (bool) env('AUTHKIT_LOCKOUT_ENABLED', true),
         'max_attempts'     => (int) env('AUTHKIT_LOCKOUT_MAX_ATTEMPTS', 100),
-        'duration_minutes' => (int) env('AUTHKIT_LOCKOUT_DURATION_MINUTES', 15),
+        'duration_minutes' => is_numeric(env('AUTHKIT_LOCKOUT_DURATION_MINUTES')) ? (int) env('AUTHKIT_LOCKOUT_DURATION_MINUTES') : null,
         'connection'       => null,
         'table'            => 'authkit_account_lockouts',
     ],

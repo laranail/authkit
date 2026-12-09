@@ -6,6 +6,7 @@ namespace Simtabi\Laranail\AuthKit\Actions;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Contracts\Auth\Authenticatable;
+use Simtabi\Laranail\AuthKit\Services\AccountLockout;
 use Simtabi\Laranail\AuthKit\Services\BrowserSessionService;
 use Simtabi\Laranail\AuthKit\Services\UserValidationService;
 use Simtabi\Laranail\AuthKit\Http\Requests\ResetPasswordRequest;
@@ -21,6 +22,7 @@ class ResetUserPassword implements FortifyResetUserPassword
         private \Illuminate\Contracts\Events\Dispatcher $events,
         private BrowserSessionService $sessions,
         private \Illuminate\Contracts\Config\Repository $config,
+        private AccountLockout $lockout,
     ) {}
 
     /**
@@ -51,6 +53,11 @@ class ResetUserPassword implements FortifyResetUserPassword
         if ((bool) $this->config->get('laranail.authkit.passwords.end_sessions_on_reset', true)) {
             $this->sessions->deleteOthersFor(user: $user, currentSessionId: null);
         }
+
+        // NIST SP 800-63B-4 3.2.2: a password disabled at the failure limit stays so until it is
+        // bound again, and a reset is that binding. The guard only scopes a non-Eloquent account;
+        // an Eloquent one is keyed by its table and id under every guard.
+        $this->lockout->clear($user, (string) $this->config->get('laranail.authkit.guard', 'web'), 'password_reset');
 
         $this->events->dispatch(new \Simtabi\Laranail\AuthKit\Events\PasswordUpdated($user::class, (string) $user->getAuthIdentifier(), 'reset'));
     }
