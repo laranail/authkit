@@ -44,15 +44,31 @@ it('links every documentation page from the README index', function (): void {
     }
 });
 
+/** Top-level headings in a page. A `# ` line inside a fenced block is a shell or env comment. */
+function docTopLevelHeadingCount(string $markdown): int
+{
+    $fenced = false;
+    $headings = 0;
+    foreach (explode("\n", $markdown) as $line) {
+        if (str_starts_with($line, '```')) {
+            $fenced = ! $fenced;
+        } elseif (! $fenced && str_starts_with($line, '# ')) {
+            $headings++;
+        }
+    }
+
+    return $headings;
+}
+
 it('gives every documentation page exactly one top-level heading', function (): void {
     foreach (docPages() as $page) {
-        $h1 = array_filter(
-            explode("\n", file_get_contents($page)),
-            fn (string $line): bool => str_starts_with($line, '# '),
-        );
-
-        expect($h1)->toHaveCount(1, basename($page) . ' must have exactly one H1');
+        expect(docTopLevelHeadingCount(file_get_contents($page)))->toBe(1, basename($page) . ' must have exactly one H1');
     }
+});
+
+it('reads a comment in a fenced block as code, and a second heading outside one as a heading', function (): void {
+    expect(docTopLevelHeadingCount("# Title\n\n```env\n# a comment\nKEY=value\n```\n"))->toBe(1)
+        ->and(docTopLevelHeadingCount("# Title\n\n# Second\n"))->toBe(2);
 });
 
 it('documents every environment variable the config reads, and reads every one it documents', function (): void {
