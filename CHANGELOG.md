@@ -9,6 +9,23 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- One-time codes: an identifier-keyed store of expiring codes with a bounded attempt budget,
+  moved here from `laranail/otp`, which is withdrawn. A code is stored as HMAC-SHA256 of the
+  identifier and the code keyed with `app.key`, is consumed by a single conditional delete so two
+  concurrent requests cannot both succeed with it, and is deleted once `max_attempts` wrong
+  guesses have been reserved against it. `Services\OneTimeCodes` is autowired and reads every
+  setting at call time; the `laranail/otp` version bound five constructor scalars as a singleton,
+  so a setting changed afterwards was ignored. Publish the table with
+  `--tag=laranail::authkit-one-time-code-migrations`.
+
+  Nothing issues a code yet: this is the primitive, with no delivery channel and no caller in the
+  core. See [one-time codes](docs/one-time-codes.md), and `UPGRADING.md` for the name mapping.
+
+  The four settings under `laranail.authkit.one_time_codes` are deliberately **not** cast, which
+  is the one departure from the shipped config's style: the service validates them, and a cast
+  would coerce `AUTHKIT_ONE_TIME_CODES_LENGTH=8abc` to `8` and make that check decorative. That
+  validation is also lazy -- an invalid value is reported by the first call that needs it, not at
+  construction.
 - Opt-in suspicious login detection: each successful sign-in is scored against the account's own
   history by a configurable set of checks, dispatching `SuspiciousLoginDetected` and optionally
   emailing the account holder once the score reaches the threshold. Three checks ship — a new

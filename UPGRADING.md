@@ -2,6 +2,46 @@
 
 Breaking changes, and what to do about them. Versions not listed here need no action.
 
+## Coming from `laranail/otp`
+
+`laranail/otp` is withdrawn, and its code store ships here. There is **no** compatibility package
+and no forwarding alias: the bare `Otp` facade and the `otp` container key are not recreated,
+because either hands back the collision a vendor-scoped name exists to prevent.
+
+| `laranail/otp` | `laranail/authkit` |
+|---|---|
+| `Simtabi\Laranail\Otp\Services\OtpService` | `Simtabi\Laranail\AuthKit\Services\OneTimeCodes` |
+| `Simtabi\Laranail\Otp\Models\Otp` | `Simtabi\Laranail\AuthKit\Models\OneTimeCode` |
+| `Simtabi\Laranail\Otp\Facades\Otp` | none — inject or resolve `OneTimeCodes` |
+| `app('laranail.otp')`, `app('otp')` | `app(OneTimeCodes::class)` |
+| `getOtpValidationRules()` | `validationRules()` |
+| `config('laranail.otp.length')` | `config('laranail.authkit.one_time_codes.length')` |
+| `config('laranail.otp.validity')` | `config('laranail.authkit.one_time_codes.validity_minutes')` |
+| `config('laranail.otp.characters')` | `config('laranail.authkit.one_time_codes.characters')` |
+| `config('laranail.otp.max_attempts')` | `config('laranail.authkit.one_time_codes.max_attempts')` |
+| `OTP_LENGTH`, `OTP_VALIDITY`, `OTP_CHARACTERS`, `OTP_MAX_ATTEMPTS` | `AUTHKIT_ONE_TIME_CODES_LENGTH`, `…_VALIDITY_MINUTES`, `…_CHARACTERS`, `…_MAX_ATTEMPTS` |
+| the `otps` table | `authkit_one_time_codes`, or set `one_time_codes.table` to `otps` |
+
+`generate()` and `validate()` are unchanged in signature and behaviour, and a stored hash computed
+by `laranail/otp` still validates here: the HMAC inputs and the `app.key` keying are identical. So
+an application with a populated `otps` table migrates by setting
+
+```php
+'one_time_codes' => ['table' => 'otps'],
+```
+
+in its published `config/laranail/authkit.php`, and does not move the rows. Do not publish the
+one-time-code migration in that case — the table already exists.
+
+Two behaviour differences to know about:
+
+- **Settings are read per call, not captured once.** `laranail/otp` resolved all five values when
+  the singleton was first built, so a setting changed afterwards had no effect. A test or an
+  application that relied on changing one and re-resolving the service no longer needs to.
+- **Invalid settings are reported later.** The checks moved onto the service with the settings, so
+  a non-positive length or an empty character set raises `InvalidArgumentException` from the first
+  call that needs it rather than at construction.
+
 ## Explicit service dependencies
 
 Actions, HTTP controllers and Turnstile rules now receive their service contracts through
