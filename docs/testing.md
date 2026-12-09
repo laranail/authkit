@@ -69,6 +69,39 @@ Adding Larastan found five real defects, and they were fixed rather than baselin
 Four of the five are the same shape: this package types against Laravel's contracts, which is
 correct, and called methods only the concrete classes declare.
 
+## The baseline cannot absorb a defect
+
+`--generate-baseline` records whatever is true when it runs. That is the point of it, and it is also
+the hazard: a defect introduced minutes earlier is written in beside the legitimate entries and
+becomes indistinguishable from them.
+
+This is not hypothetical. A file-wide rewrite once left `$user` undefined inside
+`LoginController::passed()`. PHP 8 treats that as a warning evaluating to `null`, so the method
+silently passed null -- the exact defect the change existed to remove -- the whole suite stayed
+green, and the regeneration wrote the finding into the baseline, where it would have been carried
+forward indefinitely.
+
+So the baseline is not a free-form exemption list. `tests/Architecture/BaselineAdmissibilityTest.php`
+refuses twelve identifiers outright:
+
+```
+variable.undefined        variable.uninitialized   class.notFound         function.notFound
+method.notFound           staticMethod.notFound    constant.notFound      classConstant.notFound
+deadCode.unreachable      instanceof.alwaysFalse   booleanNot.alwaysTrue  booleanNot.alwaysFalse
+```
+
+Each means *this code cannot work as written*, as against *this type is imprecise*, which is what a
+baseline is for. `property.notFound` is deliberately **not** on the list: its one entry is
+`OneTimeCode::$token`, an Eloquent attribute Larastan cannot see on the model.
+
+The guard asserts the file exists, is non-empty and holds more than twenty entries before it checks
+anything, so a moved or emptied baseline fails rather than passing vacuously. It was proven red three
+ways: with the real `variable.undefined` entry that was absorbed, with the `class.notFound` from the
+dead `LockTimeoutException` catch, and with an emptied file.
+
+**Read a regenerated baseline before trusting it.** The guard catches the twelve worst identifiers;
+it cannot tell you that an `argument.type` entry appeared because the code got worse.
+
 ## An expected-to-fail statement runs in a savepoint
 
 On PostgreSQL a failed statement aborts the **whole** transaction, so every query after it answers

@@ -50,6 +50,21 @@ class LoginController extends AbstractAttemptEmailPasswordLoginController
         };
     }
 
+    /**
+     * The one caller of `passed()` that exists, so its behaviour can be pinned.
+     *
+     * `passed()` is protected and unreachable through this controller's routes, which is how an
+     * undefined variable inside it survived a suite run. A test cannot reach it without either
+     * reflection, which passes even when the signature changes, or a seam. This is the seam, and it
+     * is the narrowest one: it forwards and nothing more.
+     *
+     * @internal Not part of the package's API. Present so `ApiLoginDispatchTest` can reach `passed()`.
+     */
+    public function passedForTest(Request $request, AuthResult $result): JsonResponse
+    {
+        return $this->passed(request: $request, result: $result);
+    }
+
     protected function guard(): string
     {
         return AuthKit::guard();
@@ -91,19 +106,39 @@ class LoginController extends AbstractAttemptEmailPasswordLoginController
         ])->header('Cache-Control', 'no-store');
     }
 
+    /**
+     * The parent's dispatch seam, which this controller's own `store()` never routes to.
+     *
+     * `store()` is overridden here and answers all four statuses itself, so this method is
+     * unreachable through the shipped routes -- which is why an undefined variable inside it once
+     * survived a full suite run. It is kept because a consumer subclass that does not override
+     * `store()` reaches it through the parent, and that is exactly the caller who must not be
+     * handed the body this method used to have: it minted a token unconditionally, with no
+     * two-factor gate and no `Cache-Control: no-store`, so an account with a confirmed factor
+     * would have been issued a token on the password alone.
+     *
+     * It now forwards to `apiPassed()`, the live handler, so reaching it is safe rather than a
+     * hole. `ApiLoginDispatchTest` pins that.
+     *
+     * @deprecated Since the API login dispatches in `store()`. Override `apiPassed()` instead.
+     *             Not removed: a subclass may still reach it through the parent.
+     */
     protected function passed(Request $request, AuthResult $result): JsonResponse
     {
-        $tokenResult = $this->issuer->execute(
-            user: $result->authenticated(),
-            name: 'api-login',
-        );
-
-        return response()->json([
-            'token' => $tokenResult->token,
-            'user'  => $tokenResult->user,
-        ]);
+        return $this->apiPassed(result: $result);
     }
 
+    /**
+     * The parent's dispatch seam, unreachable here for the same reason as `passed()`.
+     *
+     * Its body is deliberately left alone. It answers `{"status", "message"}` while the live path in
+     * `store()` answers `jsonResponse()`'s `{"status", "data": {"message"}}` envelope, so the two
+     * shapes differ -- and a consumer subclass reaching this one through the parent depends on the
+     * shape it already returns. Unifying them would be a breaking change dressed as a tidy-up, so
+     * it is a decision to take rather than a repair to make.
+     *
+     * @deprecated Since the API login dispatches in `store()`. Not removed, and not unified: see above.
+     */
     protected function failed(Request $request, AuthResult $result): JsonResponse
     {
         return response()->json([
@@ -112,6 +147,14 @@ class LoginController extends AbstractAttemptEmailPasswordLoginController
         ], 422);
     }
 
+    /**
+     * The parent's dispatch seam, unreachable here, and diverging further than `failed()` does.
+     *
+     * It answers `retry_after_seconds` at the top level; the live path answers `data.retry_after`.
+     * Left as it is, for the reason given on `failed()`.
+     *
+     * @deprecated Since the API login dispatches in `store()`. Not removed, and not unified.
+     */
     protected function throttled(Request $request, AuthResult $result): JsonResponse
     {
         return response()->json([

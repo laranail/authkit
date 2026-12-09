@@ -9,6 +9,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- `tests/Architecture/BaselineAdmissibilityTest.php` refuses twelve PHPStan identifiers in
+  `phpstan-baseline.neon` -- the ones meaning the code cannot work as written rather than that a
+  type is imprecise -- so regenerating the baseline can no longer absorb a real defect.
+- `tests/Feature/ApiLoginDispatchTest.php` covers the parent's dispatch seam, which no test reached.
+
 - `TwoFactorAuthentication::methodFor()`, one home for reading the `two_factor_method` column, which
   three classes each unwrapped themselves.
 - `AuthResult::authenticated()`, the user of a passed result, refusing on any other.
@@ -120,6 +125,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `throttle` refused the second.
 
 ### Fixed
+
+- `Api\LoginController::passed()` minted a token with no two-factor gate and no
+  `Cache-Control: no-store`. It is unreachable through this package's own routes -- `store()` is
+  overridden and answers every status itself -- but a consumer subclass that does not override
+  `store()` reaches it through the parent, and would have been handed a token for an account with a
+  confirmed second factor. It now forwards to `apiPassed()`. `failed()` and `throttled()` are
+  unreachable for the same reason and keep their bodies: each answers a different envelope from the
+  live path, and changing a shape a subclass depends on is a breaking change rather than a repair.
 
 - `LoginController::passed()` built its token request from a nullable user, and no test exercises
   that method, so nothing surfaced it. It now reads `AuthResult::authenticated()`, which is total on
