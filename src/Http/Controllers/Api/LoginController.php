@@ -45,8 +45,8 @@ class LoginController extends AbstractAttemptEmailPasswordLoginController
         return match ($result->status) {
             AuthStatus::Locked    => $this->lockedResponse($result),
             AuthStatus::Passed    => $this->apiPassed(result: $result),
-            AuthStatus::Failed    => $this->jsonResponse(status: 'failed', data: ['message' => __('laranail/authkit::messages.invalid_credentials')], code: 422),
-            AuthStatus::Throttled => $this->jsonResponse(status: 'throttled', data: ['retry_after' => $result->retryAfterSeconds], code: 429),
+            AuthStatus::Failed    => $this->failedResponse($result),
+            AuthStatus::Throttled => $this->throttledResponse($result),
         };
     }
 
@@ -120,8 +120,8 @@ class LoginController extends AbstractAttemptEmailPasswordLoginController
      * It now forwards to `apiPassed()`, the live handler, so reaching it is safe rather than a
      * hole. `ApiLoginDispatchTest` pins that.
      *
-     * @deprecated Since the API login dispatches in `store()`. Override `apiPassed()` instead.
-     *             Not removed: a subclass may still reach it through the parent.
+     * All three dispatch seams now forward to the live handlers, so none of them is deprecated any
+     * more: the tag was there because they answered shapes the live path did not.
      */
     protected function passed(Request $request, AuthResult $result): JsonResponse
     {
@@ -131,37 +131,56 @@ class LoginController extends AbstractAttemptEmailPasswordLoginController
     /**
      * The parent's dispatch seam, unreachable here for the same reason as `passed()`.
      *
-     * Its body is deliberately left alone. It answers `{"status", "message"}` while the live path in
-     * `store()` answers `jsonResponse()`'s `{"status", "data": {"message"}}` envelope, so the two
-     * shapes differ -- and a consumer subclass reaching this one through the parent depends on the
-     * shape it already returns. Unifying them would be a breaking change dressed as a tidy-up, so
-     * it is a decision to take rather than a repair to make.
+     * It answered `{"status", "message"}` where the live path answers `jsonResponse()`'s
+     * `{"status", "data": {"message"}}`. Both now come from `failedResponse()`, so a consumer
+     * subclass reaching this through the parent gets the same body the shipped routes return.
      *
-     * @deprecated Since the API login dispatches in `store()`. Not removed, and not unified: see above.
+     * This is a breaking change for anyone who was reading the old top-level `message`, and it is
+     * a deliberate one -- see UPGRADING.md.
      */
     protected function failed(Request $request, AuthResult $result): JsonResponse
     {
-        return response()->json([
-            'status'  => 'failed',
-            'message' => __('laranail/authkit::messages.invalid_credentials'),
-        ], 422);
+        return $this->failedResponse($result);
     }
 
     /**
-     * The parent's dispatch seam, unreachable here, and diverging further than `failed()` does.
+     * The parent's dispatch seam, unreachable here, and the one that diverged furthest.
      *
-     * It answers `retry_after_seconds` at the top level; the live path answers `data.retry_after`.
-     * Left as it is, for the reason given on `failed()`.
+     * It answered a top-level `retry_after_seconds` and a `message` the live path never sent; the
+     * live path answers `data.retry_after`. Both now come from `throttledResponse()`.
      *
-     * @deprecated Since the API login dispatches in `store()`. Not removed, and not unified.
+     * The dropped `message` is the part worth noticing: no caller of the shipped routes has ever
+     * received it, because this method is unreachable through them. Only a subclass reaching the
+     * parent saw it, and that is the break UPGRADING.md describes.
      */
     protected function throttled(Request $request, AuthResult $result): JsonResponse
     {
-        return response()->json([
-            'status'              => 'throttled',
-            'message'             => __('laranail/authkit::messages.too_many_attempts'),
-            'retry_after_seconds' => $result->retryAfterSeconds,
-        ], 429);
+        return $this->throttledResponse($result);
+    }
+
+    /**
+     * The one source for the failed-login envelope, for `store()` and for `failed()` alike.
+     *
+     * Named rather than inline in the match, so the dispatch seam and the live path cannot answer
+     * different shapes again. That divergence is what this pair of methods existed to demonstrate.
+     */
+    protected function failedResponse(AuthResult $result): JsonResponse
+    {
+        return $this->jsonResponse(
+            status: 'failed',
+            data: ['message' => __('laranail/authkit::messages.invalid_credentials')],
+            code: 422,
+        );
+    }
+
+    /** The one source for the throttled envelope, for `store()` and for `throttled()` alike. */
+    protected function throttledResponse(AuthResult $result): JsonResponse
+    {
+        return $this->jsonResponse(
+            status: 'throttled',
+            data: ['retry_after' => $result->retryAfterSeconds],
+            code: 429,
+        );
     }
 
     /**
