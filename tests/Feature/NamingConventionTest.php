@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Foundation\AliasLoader;
 use Illuminate\Support\ServiceProvider;
+use Simtabi\Laranail\AuthKit\Services\OneTimeCodes;
 use Simtabi\Laranail\AuthKit\Providers\AuthKitServiceProvider;
 use Simtabi\Laranail\AuthKit\Http\Middleware\DeprecatedTwoFactorAlias;
 use Simtabi\Laranail\AuthKit\Http\Middleware\RequireTwoFactorAuthentication;
@@ -32,9 +34,24 @@ it('keeps its configuration under the laranail namespace', function (): void {
 });
 
 it('registers no bare top-level configuration key', function (): void {
-    foreach (['auth-kit', 'authkit'] as $bare) {
+    foreach (['auth-kit', 'authkit', 'one_time_codes', 'otp'] as $bare) {
         expect(config($bare))->toBeNull();
     }
+});
+
+/**
+ * laranail/otp is withdrawn, not forwarded. The owner's decision, 2026-12-08: no compatibility
+ * package, and the bare `Otp` facade alias and `otp` container key are not recreated here --
+ * either would hand back exactly the collision a vendor-scoped name exists to prevent.
+ */
+it('ships no laranail/otp compatibility shim', function (): void {
+    expect(config('laranail.authkit.one_time_codes'))->toBeArray()
+        ->and(config('laranail.otp'))->toBeNull()
+        ->and(app()->bound('laranail.otp'))->toBeFalse()
+        ->and(app()->bound('otp'))->toBeFalse()
+        ->and(array_key_exists('Otp', AliasLoader::getInstance()->getAliases()))->toBeFalse()
+        ->and(file_exists(dirname(__DIR__, 2) . '/src/Facades/Otp.php'))->toBeFalse()
+        ->and(app(OneTimeCodes::class))->toBeInstanceOf(OneTimeCodes::class);
 });
 
 it('registers the two-factor middleware under the vendor-scoped alias', function (): void {
