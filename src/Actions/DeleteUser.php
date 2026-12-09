@@ -41,6 +41,7 @@ final class DeleteUser implements DeleteUserInterface
         private \Simtabi\Laranail\AuthKit\Contracts\LoginRiskAssessorInterface $loginRisk,
         private \Simtabi\Laranail\AuthKit\Contracts\OneTimeCodesInterface $codes,
         private \Simtabi\Laranail\AuthKit\Services\OneTimeCodeIdentity $identity,
+        private \Simtabi\Laranail\AuthKit\Contracts\SessionStatesInterface $sessionStates,
     ) {}
 
     public function execute(Model&Authenticatable $user, string $password): void
@@ -94,6 +95,8 @@ final class DeleteUser implements DeleteUserInterface
             // Retained sign-in history belongs to the account that is going; drop it in the
             // same transaction, as lockout drops its counter above.
             $this->loginRisk->forget($current, (string) $this->config->get('laranail.authkit.guard', 'web'));
+            // And the lock and lifetime state of each of its tokens and browsers.
+            $this->sessionStates->forget($current);
             // So do any codes outstanding for it, across every purpose and both channels: a live
             // code outlives the row it proves possession of otherwise.
             foreach (OneTimeCodePurpose::cases() as $purpose) {

@@ -128,6 +128,23 @@ return [
         'session_management'    => ['max_attempts' => 6, 'decay_minutes' => 1],
         'passkey_login'         => ['max_attempts' => 10, 'decay_minutes' => 1],
         'passkey_management'    => ['max_attempts' => 10, 'decay_minutes' => 1],
+        'session_lock'          => ['max_attempts' => 6, 'decay_minutes' => 1],
+    ],
+
+    // What happens to a signed-in token or browser session after sign-in. Every value is off (`null`)
+    // until set. NIST SP 800-63B-4 asks AAL2 to reauthenticate after at most an hour without use and
+    // at least once every 24 hours: `idle_lock_minutes` 60 and `absolute_lifetime_minutes` 1440.
+    //
+    // A lock does not sign out: routes behind `laranail-authkit-unlocked` answer 423 until
+    // `POST /user/unlock` is sent the password. `max_per_account` caps the tokens an account holds,
+    // and with the `database` session driver its browsers too, by revoking the least recently used.
+    // State lives in its own table, created by `migrate`, so clearing the cache unlocks nothing.
+    'sessions' => [
+        'idle_lock_minutes'         => is_numeric(env('AUTHKIT_SESSIONS_IDLE_LOCK_MINUTES')) ? (int) env('AUTHKIT_SESSIONS_IDLE_LOCK_MINUTES') : null,
+        'absolute_lifetime_minutes' => is_numeric(env('AUTHKIT_SESSIONS_ABSOLUTE_LIFETIME_MINUTES')) ? (int) env('AUTHKIT_SESSIONS_ABSOLUTE_LIFETIME_MINUTES') : null,
+        'max_per_account'           => is_numeric(env('AUTHKIT_SESSIONS_MAX_PER_ACCOUNT')) ? (int) env('AUTHKIT_SESSIONS_MAX_PER_ACCOUNT') : null,
+        'connection'                => null,
+        'table'                     => 'authkit_session_states',
     ],
 
     // How long `POST /user/confirm-password` stays fresh for the token (or browser session) that

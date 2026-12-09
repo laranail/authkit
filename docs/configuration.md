@@ -38,8 +38,12 @@ Laravel's `mergeConfigFrom` merge is shallow.
 | `suspicious_login.checks` | three shipped checks | Classes implementing `LoginRiskCheckInterface`. |
 | `rate_limit.max_attempts` | `5` | Credential failures allowed per throttle key. |
 | `rate_limit.decay_minutes` | `1` | Credential-throttle window. Independent of account lockout. |
-| `throttles.<endpoint>.max_attempts` | `10` or `6` | Requests per window for one API endpoint, per account or, for a guest, per address. Endpoints: `register`, `login`, `password_email`, `password_reset`, `verification_send`, `verification_verify`, `two_factor_management`, `account_deletion`, `email_change`, `password_confirmation`, `token_management`, `session_management`, `passkey_login`, `passkey_management`. See [API routes](api-routes.md#throttles). |
+| `throttles.<endpoint>.max_attempts` | `10` or `6` | Requests per window for one API endpoint, per account or, for a guest, per address. Endpoints: `register`, `login`, `password_email`, `password_reset`, `verification_send`, `verification_verify`, `two_factor_management`, `account_deletion`, `email_change`, `password_confirmation`, `token_management`, `session_management`, `passkey_login`, `passkey_management`, `session_lock`. See [API routes](api-routes.md#throttles). |
 | `throttles.<endpoint>.decay_minutes` | `1` | That endpoint's window. |
+| `sessions.idle_lock_minutes` | `null` | Lock a token or session after this many idle minutes, without signing out. See [sessions](sessions.md). |
+| `sessions.absolute_lifetime_minutes` | `null` | End a token or session this long after sign-in. |
+| `sessions.max_per_account` | `null` | Revoke the least recently used tokens (and, with the database session driver, browsers) beyond this many. |
+| `sessions.connection`, `sessions.table` | `null`, `authkit_session_states` | Where session state is kept. |
 | `password_confirmation.timeout_seconds` | `10800` | How long `POST /user/confirm-password` stays fresh for the token or session that made it. See [API routes](api-routes.md#password-confirmation). |
 
 See [Account lockout](account-lockout.md), [Login](login.md) and [Identity linking](identity-linking.md) for validation and session rules.

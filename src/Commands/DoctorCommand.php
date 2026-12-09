@@ -54,6 +54,8 @@ final class DoctorCommand extends Command
         }
 
         $this->checkConfiguredTable($config, $db, 'one_time_codes', 'One-time code table');
+        // Every account route checks it, whether or not a session setting is on.
+        $this->checkConfiguredTable($config, $db, 'sessions', 'Session state table');
 
         $this->warnUnless('Session driver', $config->get('session.driver') === 'database', sprintf(
             'The session driver is [%s], so the API lists no browser sessions and answers supported: false. Use the database driver to list them.',

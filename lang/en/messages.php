@@ -24,6 +24,8 @@ return [
     'challenge_processing'                   => 'The challenge is already being processed.',
     'incorrect_password'                     => 'The password is incorrect.',
     'password_confirmation_required'         => 'Confirm your password to continue.',
+    'session_locked'                         => 'This session is locked. Enter your password to unlock it.',
+    'session_expired'                        => 'This session has ended. Sign in again.',
     'passkey_ceremony_expired'               => 'That passkey request has expired. Start again.',
     'passkey_not_accepted'                   => 'That passkey could not be verified.',
     'two_factor_already_enabled'             => 'Two-factor authentication is already enabled.',

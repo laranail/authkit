@@ -16,7 +16,7 @@ function docPages(): array
 
     // A floor, not merely "not empty": a glob that stops matching would let every assertion
     // below pass having inspected nothing.
-    expect($pages)->toHaveCount(35);
+    expect($pages)->toHaveCount(36);
 
     return $pages;
 }
@@ -125,7 +125,7 @@ it('tells the reader about every migration the provider publishes', function ():
     );
 
     $tags = array_unique($tags[1]);
-    expect($tags)->toHaveCount(5);
+    expect($tags)->toHaveCount(6);
 
     $installation = file_get_contents($root . '/docs/installation.md');
     foreach ($tags as $tag) {

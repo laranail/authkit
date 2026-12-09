@@ -57,6 +57,7 @@ copy does nothing. See [API tokens](api-tokens.md).
 | `authkit_one_time_codes` | [One-time codes](one-time-codes.md): emailed or texted second factors and passwordless sign-in |
 | `passkeys` | [Passkeys](passkeys.md) |
 | `authkit_login_attempts` | [Suspicious login detection](suspicious-login.md) |
+| `authkit_session_states` | [Session lock, lifetime and limits](sessions.md), off until configured |
 | `two_factor_*` columns on `users` | [Two-factor authentication](two-factor-authentication.md) |
 | `personal_access_tokens` | Sanctum tokens, only when the application has none |
 
@@ -76,10 +77,11 @@ php artisan vendor:publish --tag=laranail::authkit-passkey-migrations
 php artisan vendor:publish --tag=laranail::authkit-two-factor-migrations
 php artisan vendor:publish --tag=laranail::authkit-suspicious-login-migrations
 php artisan vendor:publish --tag=laranail::authkit-one-time-code-migrations
+php artisan vendor:publish --tag=laranail::authkit-session-migrations
 php artisan migrate
 ```
 
-Account lockout is on by default and fails sign-in closed until its table exists. Sanctum's table
+Account lockout is on by default and fails sign-in closed until its table exists; the account routes fail closed the same way until the session-state table exists. Sanctum's table
 then comes from `php artisan install:api` or `vendor:publish --tag=sanctum-migrations`.
 
 A published copy keeps the shipped file name, and the migrator records migrations by name, so

@@ -60,7 +60,7 @@ Route::prefix(AuthKit::apiPrefix())
             ->name('two-factor.challenge');
 
         if (AuthKit::twoFactorEnabled()) {
-            Route::middleware([AuthKit::apiTokenMiddleware(), 'throttle:laranail-authkit-two-factor-management'])->group(function (): void {
+            Route::middleware([AuthKit::apiTokenMiddleware(), AuthKit::unlockedMiddleware(), 'throttle:laranail-authkit-two-factor-management'])->group(function (): void {
                 Route::get('/user/two-factor', [Api\TwoFactorManagementController::class, 'show'])->name('user-two-factor.show');
                 Route::post('/user/two-factor', [Api\TwoFactorManagementController::class, 'begin'])->name('user-two-factor.begin');
                 Route::post('/user/two-factor/confirm', [Api\TwoFactorManagementController::class, 'confirm'])->name('user-two-factor.confirm');
@@ -90,7 +90,7 @@ Route::prefix(AuthKit::apiPrefix())
             ->middleware(AuthKit::apiTokenMiddleware())
             ->name('user.show');
 
-        Route::middleware([AuthKit::apiTokenMiddleware(), 'throttle:laranail-authkit-password-confirmation'])->group(function (): void {
+        Route::middleware([AuthKit::apiTokenMiddleware(), AuthKit::unlockedMiddleware(), 'throttle:laranail-authkit-password-confirmation'])->group(function (): void {
             Route::get('/user/confirm-password', [Api\ConfirmPasswordController::class, 'show'])->name('user-confirm-password.show');
             Route::post('/user/confirm-password', [Api\ConfirmPasswordController::class, 'store'])->name('user-confirm-password.store');
         });
@@ -140,6 +140,14 @@ Route::prefix(AuthKit::apiPrefix())
             });
         }
 
+        // Lock without signing out. Not behind the unlocked middleware: a locked client must be
+        // able to ask whether it is locked, and to unlock.
+        Route::middleware([AuthKit::apiTokenMiddleware(), 'throttle:laranail-authkit-session-lock'])->group(function (): void {
+            Route::get('/user/lock', [Api\SessionLockController::class, 'show'])->name('user-lock.show');
+            Route::post('/user/lock', [Api\SessionLockController::class, 'store'])->name('user-lock.store');
+            Route::post('/user/unlock', [Api\SessionLockController::class, 'unlock'])->name('user-lock.unlock');
+        });
+
         Route::post('/logout', Api\LogoutController::class)
             ->middleware(AuthKit::apiTokenMiddleware())
             ->name('logout');
@@ -150,11 +158,11 @@ Route::prefix(AuthKit::apiPrefix())
 
         if (AuthKit::hasFeature('email-verification')) {
             Route::post('/email/verification-notification', [Api\EmailVerificationNotificationController::class, 'store'])
-                ->middleware([AuthKit::apiTokenMiddleware(), 'throttle:laranail-authkit-verification-send'])
+                ->middleware([AuthKit::apiTokenMiddleware(), AuthKit::unlockedMiddleware(), 'throttle:laranail-authkit-verification-send'])
                 ->name('verification.send');
 
             Route::get('/email/verify/{id}/{hash}', Api\VerifyEmailController::class)
-                ->middleware([AuthKit::apiTokenMiddleware(), 'signed', 'throttle:laranail-authkit-verification-verify'])
+                ->middleware([AuthKit::apiTokenMiddleware(), AuthKit::unlockedMiddleware(), 'signed', 'throttle:laranail-authkit-verification-verify'])
                 ->name('verification.verify');
         }
 

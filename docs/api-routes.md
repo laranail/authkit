@@ -43,6 +43,18 @@ The routes are registered when `laranail.authkit.api.enabled` is true; their def
 another driver keeps its tokens elsewhere. Revoking tokens dispatches `TokensRevoked` with scope
 `one` or `others`.
 
+### Session lock
+
+Lock a token without signing it out, read the lock, and unlock it with the password. While locked,
+every route behind `laranail-authkit-unlocked` answers `423 session_locked`; past the absolute
+lifetime, `401 session_expired`. See [session lock, lifetime and limits](sessions.md).
+
+| Method and path | Result |
+| --- | --- |
+| `GET /api/auth/user/lock` | `locked`, `idle_lock_minutes`, `locks_in`, `expires_in`. |
+| `POST /api/auth/user/lock` | Locks this token now. |
+| `POST /api/auth/user/unlock` | Unlocks it with `password`; a wrong one counts toward account lockout. |
+
 ### Passwordless sign-in
 
 Off unless `passwordless.enabled` is on. Both are guest routes, and neither says whether an account
@@ -155,6 +167,7 @@ api group's own `throttle:60,1`. Budgets live in `laranail.authkit.throttles`:
 | `laranail-authkit-session-management` | `/user/sessions*` | `throttles.session_management` | 6 a minute |
 | `laranail-authkit-passkey-login` | `/passkeys/login*` | `throttles.passkey_login` | 10 a minute |
 | `laranail-authkit-passkey-management` | `/user/passkeys*` | `throttles.passkey_management` | 10 a minute |
+| `laranail-authkit-session-lock` | `/user/lock`, `/user/unlock` | `throttles.session_lock` | 6 a minute |
 | `laranail-authkit-two-factor-challenge` | `POST /two-factor/challenge` | `two_factor.challenge_attempts_per_minute` | 10 a minute, per address |
 | `laranail-authkit-passwordless` | `POST /passwordless/start`, `/verify` | `passwordless.attempts_per_minute` | 5 a minute, per address |
 | `laranail-authkit-one-time-code-send` | `POST /user/two-factor/code` | `one_time_code.sends_per_minute` | 5 a minute |

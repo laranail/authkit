@@ -55,8 +55,8 @@ it('hands every migration directory to the migrator', function (): void {
     $files = glob(dirname(__DIR__, 2) . '/database/migrations/*/*.php');
 
     // Non-vacuity, and a ceiling: a directory added later must be loaded too, or this fails.
-    expect($directories)->toHaveCount(6)
-        ->and($files)->toHaveCount(7)
+    expect($directories)->toHaveCount(7)
+        ->and($files)->toHaveCount(8)
         ->and(authKitMigrationPaths())->toEqualCanonicalizing(array_map('realpath', $directories));
 });
 

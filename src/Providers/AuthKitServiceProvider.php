@@ -26,6 +26,9 @@ class AuthKitServiceProvider extends PackageServiceProvider
     /** Refuses a credential that has not confirmed its password within `password_confirmation.timeout_seconds`. */
     public const string PASSWORD_CONFIRMED_MIDDLEWARE = 'laranail-authkit-password-confirmed';
 
+    /** Refuses a locked or expired token or browser session; see `sessions.*`. */
+    public const string UNLOCKED_MIDDLEWARE = 'laranail-authkit-unlocked';
+
     /**
      * The vendor-scoped middleware alias that authorizes an ability against a named guard.
      *
@@ -67,6 +70,10 @@ class AuthKitServiceProvider extends PackageServiceProvider
             ->publish(
                 paths: ['database/migrations/one-time-codes' => database_path(path: 'migrations')],
                 tag: 'laranail::authkit-one-time-code-migrations',
+            )
+            ->publish(
+                paths: ['database/migrations/sessions' => database_path(path: 'migrations')],
+                tag: 'laranail::authkit-session-migrations',
             );
     }
 
@@ -139,6 +146,7 @@ class AuthKitServiceProvider extends PackageServiceProvider
         $this->app->bind(Contracts\UserPresenterInterface::class, Services\UserPresenter::class);
         $this->app->bind(Contracts\PasswordConfirmationsInterface::class, Services\PasswordConfirmations::class);
         $this->app->bind(Contracts\PasskeyCeremoniesInterface::class, Services\PasskeyCeremonies::class);
+        $this->app->bind(Contracts\SessionStatesInterface::class, Services\SessionStates::class);
 
         $this->app->bind(abstract: Contracts\ListBrowserSessionsInterface::class, concrete: Actions\ListBrowserSessions::class);
         $this->app->bind(abstract: Contracts\LogoutOtherBrowserSessionsInterface::class, concrete: Actions\LogoutOtherBrowserSessions::class);
@@ -195,6 +203,15 @@ class AuthKitServiceProvider extends PackageServiceProvider
             $this->recordLoginRisk($event->user, $event->guard, successful: true);
         });
 
+        // A browser sign-in makes room under `sessions.max_per_account` by ending the account's
+        // least recently active browsers. Tokens are capped where they are issued.
+        $this->app->make(EventDispatcher::class)->listen(\Illuminate\Auth\Events\Login::class, function (\Illuminate\Auth\Events\Login $event): void {
+            $sessions = $this->app->make(Contracts\SessionStatesInterface::class);
+            // A browser's lock and lifetime start afresh at every sign-in.
+            $sessions->signedIn($this->app->make(\Illuminate\Http\Request::class));
+            $sessions->enforceBrowserSessionCap($event->user);
+        });
+
         $this->app->make(EventDispatcher::class)->listen(\Illuminate\Auth\Events\Failed::class, function (\Illuminate\Auth\Events\Failed $event): void {
             // The event's $credentials carries the submitted password. Only the resolved user
             // and the guard are passed on; that payload is read nowhere. An unknown identifier
@@ -220,6 +237,11 @@ class AuthKitServiceProvider extends PackageServiceProvider
         $router->aliasMiddleware(
             self::TWO_FACTOR_MIDDLEWARE,
             \Simtabi\Laranail\AuthKit\Http\Middleware\RequireTwoFactorAuthentication::class,
+        );
+
+        $router->aliasMiddleware(
+            self::UNLOCKED_MIDDLEWARE,
+            \Simtabi\Laranail\AuthKit\Http\Middleware\RequireUnlockedSession::class,
         );
 
         $router->aliasMiddleware(
@@ -257,6 +279,7 @@ class AuthKitServiceProvider extends PackageServiceProvider
             $this->packagePath('database/migrations/lockout'),
             $this->packagePath('database/migrations/one-time-codes'),
             $this->packagePath('database/migrations/passkeys'),
+            $this->packagePath('database/migrations/sessions'),
             $this->packagePath('database/migrations/suspicious-login'),
             $this->packagePath('database/migrations/two-factor'),
             $this->packagePath('database/migrations/tokens'),
@@ -308,6 +331,7 @@ class AuthKitServiceProvider extends PackageServiceProvider
         $limiter->for('laranail-authkit-session-management', $this->endpointLimit('session_management', 6, 1));
         $limiter->for('laranail-authkit-passkey-login', $this->endpointLimit('passkey_login', 10, 1));
         $limiter->for('laranail-authkit-passkey-management', $this->endpointLimit('passkey_management', 10, 1));
+        $limiter->for('laranail-authkit-session-lock', $this->endpointLimit('session_lock', 6, 1));
 
         $twoFactorChallenge = fn (\Illuminate\Http\Request $request) => \Illuminate\Cache\RateLimiting\Limit::perMinute(
             max(1, (int) $this->app->make(ConfigRepository::class)->get('laranail.authkit.two_factor.challenge_attempts_per_minute', 10)),

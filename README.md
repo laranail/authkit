@@ -106,6 +106,7 @@ The documentation lives in this repository under [`docs/`](docs/).
 - [Account lockout](docs/account-lockout.md) · [Account deletion](docs/account-deletion.md)
 - [Suspicious login detection](docs/suspicious-login.md) · [Route authorization](docs/route-authorization.md)
 - [Profile management](docs/profile-management.md) · [Email verification](docs/email-verification.md)
+- [Session lock, lifetime and limits](docs/sessions.md) — lock without signing out, an absolute lifetime, a cap per account
 - [Browser sessions](docs/browser-sessions.md) · [API routes](docs/api-routes.md) · [API tokens](docs/api-tokens.md)
 - [Two-factor authentication](docs/two-factor-authentication.md) · [One-time codes](docs/one-time-codes.md)
 - [Sign in with a one-time code](docs/passwordless-login.md) — an opt-in password alternative that never satisfies a second factor.

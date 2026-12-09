@@ -61,7 +61,7 @@ function registeredApiEndpoints(): array
 function documentedApiEndpoints(): array
 {
     $files = glob(dirname(__DIR__, 2) . '/docs/*.md') ?: [];
-    expect(count($files))->toBeGreaterThanOrEqual(35);
+    expect(count($files))->toBeGreaterThanOrEqual(36);
 
     $prefix = preg_quote('/' . trim(AuthKit::apiPrefix(), '/'), '#');
     $endpoints = [];

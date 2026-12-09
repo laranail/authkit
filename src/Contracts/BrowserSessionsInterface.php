@@ -41,4 +41,11 @@ interface BrowserSessionsInterface
      * @return int the number of rows removed
      */
     public function deleteOthersFor(Authenticatable $user, ?string $currentSessionId = null): int;
+
+    /**
+     * Delete all but a user's `$keep` most recently active session rows.
+     *
+     * @return int the number of rows removed
+     */
+    public function deleteOldestFor(Authenticatable $user, int $keep): int;
 }

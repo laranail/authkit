@@ -184,9 +184,17 @@ class AuthKit
      */
     public static function accountMiddleware(): array
     {
+        // Always present, and decided per request, so a session setting changed at runtime takes
+        // effect without rebuilding the routes.
         return self::twoFactorRequired()
-            ? [self::apiTokenMiddleware(), \Simtabi\Laranail\AuthKit\Providers\AuthKitServiceProvider::TWO_FACTOR_MIDDLEWARE]
-            : [self::apiTokenMiddleware()];
+            ? [self::apiTokenMiddleware(), \Simtabi\Laranail\AuthKit\Providers\AuthKitServiceProvider::TWO_FACTOR_MIDDLEWARE, self::unlockedMiddleware()]
+            : [self::apiTokenMiddleware(), self::unlockedMiddleware()];
+    }
+
+    /** The middleware that refuses a locked or expired token or browser session. */
+    public static function unlockedMiddleware(): string
+    {
+        return \Simtabi\Laranail\AuthKit\Providers\AuthKitServiceProvider::UNLOCKED_MIDDLEWARE;
     }
 
     /**

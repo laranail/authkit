@@ -7,6 +7,30 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added -- session lock, absolute lifetime and a cap per account
+
+- A signed-in token or browser session can lock without signing out: after
+  `sessions.idle_lock_minutes` without a request (`AUTHKIT_SESSIONS_IDLE_LOCK_MINUTES`), or on
+  `POST /user/lock`. Routes behind the new `laranail-authkit-unlocked` middleware then answer `423
+  session_locked` until `POST /user/unlock` is sent the password; a wrong one counts toward account
+  lockout. `GET /user/lock` reports the state. Every token-authenticated API route carries the
+  middleware except `GET /user`, logout and the lock routes, held by
+  `UnlockedMiddlewareCoverageTest`.
+- `sessions.absolute_lifetime_minutes` ends a token or session that long after sign-in (`401
+  session_expired`); a browser is signed out through its guard, so remember-me cannot restart it.
+- `sessions.max_per_account` revokes the least recently used tokens beyond the cap (`TokensRevoked`
+  scope `evicted`), and with the `database` session driver the oldest browsers too.
+- All three are off until set. State lives in `authkit_session_states`, created by `migrate`
+  (publish tag `laranail::authkit-session-migrations`), holding digests only; clearing the cache
+  unlocks nothing. Events `SessionLocked` and `SessionUnlocked`; seam `SessionStatesInterface`;
+  limiter `laranail-authkit-session-lock`. The doctor command checks the table.
+- A browser's state starts afresh at every sign-in, so its lifetime counts from sign-in and no lock
+  carries over to another account in the same browser. `Models\SessionState` is `MassPrunable`
+  for `model:prune`; a pruned row comes back as locked as it was, because a new row counts from
+  the credential's issue or sign-in.
+- `BrowserSessionsInterface` gains `deleteOldestFor()`. An application implementing that interface
+  itself adds the method.
+
 ### Added -- `laranail::authkit.doctor`, and a guard on the API's documentation
 
 - `php artisan laranail::authkit.doctor` checks the application key, the user model (Sanctum tokens,

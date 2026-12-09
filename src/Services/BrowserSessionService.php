@@ -91,6 +91,29 @@ class BrowserSessionService implements BrowserSessionsInterface
         return $query->delete();
     }
 
+    /**
+     * Delete all but a user's `$keep` most recently active session rows, for a cap on how many
+     * browsers an account may have signed in at once.
+     *
+     * @return int the number of rows removed
+     */
+    public function deleteOldestFor(Authenticatable $user, int $keep): int
+    {
+        if (! $this->isSupported()) {
+            return 0;
+        }
+
+        // Sliced here rather than with OFFSET, which some drivers accept only beside a LIMIT.
+        $oldest = array_slice($this->query()
+            ->where('user_id', $user->getAuthIdentifier())
+            ->orderByDesc('last_activity')
+            ->orderByDesc('id')
+            ->pluck('id')
+            ->all(), max(0, $keep));
+
+        return $oldest === [] ? 0 : $this->query()->whereIn('id', $oldest)->delete();
+    }
+
     private function query(): Builder
     {
         return $this->db

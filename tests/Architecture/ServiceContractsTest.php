@@ -24,6 +24,7 @@ const DECORATABLE_SERVICES = [
     Services\UserPresenter::class,
     Services\PasswordConfirmations::class,
     Services\PasskeyCeremonies::class,
+    Services\SessionStates::class,
 ];
 
 /** @return list<string> every named type in a parameter, property or return declaration */

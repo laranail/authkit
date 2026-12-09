@@ -21,6 +21,7 @@ class TokenIssuerRegistry implements TokenIssuerRegistryInterface
         private \Illuminate\Contracts\Config\Repository $config,
         private \Illuminate\Contracts\Events\Dispatcher $events,
         private AccountLockoutInterface $lockout,
+        private \Simtabi\Laranail\AuthKit\Contracts\SessionStatesInterface $sessions,
     ) {}
 
     public function register(string $driver, TokenIssuerInterface $issuer): void
@@ -39,6 +40,9 @@ class TokenIssuerRegistry implements TokenIssuerRegistryInterface
         $driver = (string) $this->config->get('laranail.authkit.tokens.driver', 'sanctum');
         $result = $this->selectedIssuer()->issue($user, $name, $abilities, $expiresAt, $twoFactorVerified);
         $this->events->dispatch(new \Simtabi\Laranail\AuthKit\Events\TokenIssued($user::class, (string) $user->getAuthIdentifier(), $driver));
+
+        // Over `sessions.max_per_account`, the least recently used tokens make way for this one.
+        $this->sessions->enforceTokenCap($user);
 
         return $result;
     }
