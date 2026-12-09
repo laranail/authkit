@@ -16,9 +16,11 @@ use Illuminate\Validation\ValidationException;
 use Illuminate\Contracts\Auth\CanResetPassword;
 use Illuminate\Contracts\Translation\Translator;
 use Simtabi\Laranail\AuthKit\Services\EmailChange;
+use Simtabi\Laranail\AuthKit\Enums\TwoFactorMethod;
 use Simtabi\Laranail\AuthKit\Events\AccountDeleted;
 use Illuminate\Contracts\Auth\PasswordBrokerFactory;
 use Simtabi\Laranail\AuthKit\Events\AccountDeleting;
+use Simtabi\Laranail\AuthKit\Enums\OneTimeCodePurpose;
 use Simtabi\Laranail\AuthKit\Contracts\DeleteUserInterface;
 use Simtabi\Laranail\AuthKit\Services\BrowserSessionService;
 use Simtabi\Laranail\AuthKit\Contracts\TokenIssuerRegistryInterface;
@@ -36,6 +38,8 @@ final class DeleteUser implements DeleteUserInterface
         private EmailChange $emailChanges,
         private \Simtabi\Laranail\AuthKit\Services\AccountLockout $lockout,
         private \Simtabi\Laranail\AuthKit\Services\LoginRiskAssessor $loginRisk,
+        private \Simtabi\Laranail\AuthKit\Services\OneTimeCodes $codes,
+        private \Simtabi\Laranail\AuthKit\Services\OneTimeCodeIdentity $identity,
     ) {}
 
     public function execute(Model&Authenticatable $user, string $password): void
@@ -89,6 +93,13 @@ final class DeleteUser implements DeleteUserInterface
             // Retained sign-in history belongs to the account that is going; drop it in the
             // same transaction, as lockout drops its counter above.
             $this->loginRisk->forget($current, (string) $this->config->get('laranail.authkit.guard', 'web'));
+            // So do any codes outstanding for it, across every purpose and both channels: a live
+            // code outlives the row it proves possession of otherwise.
+            foreach (OneTimeCodePurpose::cases() as $purpose) {
+                foreach ([TwoFactorMethod::EMAIL, TwoFactorMethod::SMS] as $method) {
+                    $this->codes->forget($this->identity->for($current, $purpose, $method));
+                }
+            }
         });
 
         $this->events->dispatch(new AccountDeleted($user::class, (string) $user->getAuthIdentifier()));

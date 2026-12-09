@@ -7,6 +7,7 @@ namespace Simtabi\Laranail\AuthKit\Providers;
 use Laravel\Fortify\Fortify;
 use Laravel\Passkeys\Passkeys;
 use Simtabi\Laranail\AuthKit\Actions;
+use Simtabi\Laranail\AuthKit\Channels;
 use Simtabi\Laranail\AuthKit\Services;
 use Simtabi\Laranail\AuthKit\Contracts;
 use Simtabi\Laranail\Package\Tools\Package;
@@ -102,6 +103,14 @@ class AuthKitServiceProvider extends PackageServiceProvider
         // provider does so against the same instance, and a fresh one per resolution would drop
         // whatever registered before it.
         $this->app->singleton(abstract: Contracts\IdentityProviderRegistryInterface::class, concrete: Services\IdentityProviderRegistry::class);
+        // The code channels accumulate the same way, so the registry is a singleton for the same
+        // reason. Mail is registered here; anything else is the application's or a sibling's to add.
+        $this->app->singleton(Contracts\OneTimeCodeChannelRegistryInterface::class, function (): Services\OneTimeCodeChannelRegistry {
+            $registry = $this->app->make(Services\OneTimeCodeChannelRegistry::class);
+            $registry->register('mail', $this->app->make(Channels\MailOneTimeCodeChannel::class));
+
+            return $registry;
+        });
         $this->app->bind(abstract: Contracts\ListBrowserSessionsInterface::class, concrete: Actions\ListBrowserSessions::class);
         $this->app->bind(abstract: Contracts\LogoutOtherBrowserSessionsInterface::class, concrete: Actions\LogoutOtherBrowserSessions::class);
 

@@ -49,6 +49,41 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- One-time-code delivery: `Contracts\OneTimeCodeChannelInterface`,
+  `Contracts\OneTimeCodeChannelRegistryInterface` with `Services\OneTimeCodeChannelRegistry` bound
+  as a singleton, and `Channels\MailOneTimeCodeChannel` registered as `mail`. The contract returns
+  `void` and **throws** on failure, deliberately against the house precedent: `laranail/notifications`'
+  own channel contract mandates failing soft through a boolean, which here would leave AuthKit
+  holding a code that was never sent and a caller unable to tell.
+
+  **No SMS channel ships.** `laranail/sms`' driver contract is
+  `send(string $to, string $message): mixed`, so an adapter over it cannot distinguish success from
+  failure -- which is the one thing this contract exists to establish. An application registers its
+  own channel against the registry; `docs/one-time-codes.md` shows the shape.
+- `Actions\SendTwoFactorCode` mints a code for an account, a purpose and a method and sends it,
+  returning the masked destination so a caller need not resolve the destination twice. A failed send
+  drops the code it had already written: a code the user never received must not sit there looking
+  live. It dispatches `OneTimeCodeSent` or `OneTimeCodeDeliveryFailed`, whose `reason` is a
+  classified value from `Enums\OneTimeCodeDeliveryFailure` and never a transport's own message,
+  which can quote the address it failed to reach.
+- `Services\OneTimeCodeIdentity` binds a code to an account, a purpose and a method, keyed with
+  `app.key`. Three properties follow, each guarded: a code minted for one step cannot be presented
+  at another (all twelve ordered pairs of purposes), a code for one account cannot be accepted for
+  another -- including the same id in a second table -- and no address or phone number is an input,
+  so the code table holds no contact data at all. Rotating `app.key` invalidates every outstanding
+  code, the same fail-closed behaviour a TOTP secret already has.
+- `Support\DestinationMask`, so the "where did it go" hint has one implementation rather than one
+  per response that renders it. It never returns a non-empty destination unchanged and splits on
+  character boundaries, not bytes.
+- `OneTimeCodes::forget()`, with its two callers: disabling a factor, and deleting an account.
+  Without it a code minted moments before a disable is still live after a re-enrol inside its
+  window, and a deleted account's codes outlive the row they prove possession of. It checks the
+  table rather than catching the failure, because `DeleteUser` runs in a transaction and a failed
+  statement aborts the whole transaction on PostgreSQL.
+- `two_factor.destinations.*` and `two_factor.channels.*`, and a `one_time_code` block holding the
+  resend cooldown, the daily cap and a **per-account** verification budget. That last one is not
+  belt-and-braces: issuing a new code resets the store's own `attempts`, so five wrong guesses, a
+  resend and five more would otherwise bypass it without limit.
 - `TwoFactorMethod` gains `EMAIL` and `SMS`, and `TwoFactorAuthentication::enabled()` is an
   exhaustive match over it that **reads no configuration at all**. `two_factor.enabled` gates the
   enrolment and challenge endpoints and `two_factor.methods.*` gates what may be enrolled; neither

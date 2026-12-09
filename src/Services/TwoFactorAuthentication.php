@@ -12,6 +12,7 @@ use Illuminate\Cache\LockTimeoutException;
 use Illuminate\Contracts\Cache\LockProvider;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Simtabi\Laranail\AuthKit\Enums\TwoFactorMethod;
+use Simtabi\Laranail\AuthKit\Enums\OneTimeCodePurpose;
 use Laravel\Fortify\Contracts\TwoFactorAuthenticationProvider;
 
 final class TwoFactorAuthentication
@@ -22,6 +23,7 @@ final class TwoFactorAuthentication
     public function __construct(
         private TwoFactorAuthenticationProvider $provider,
         private OneTimeCodes $codes,
+        private OneTimeCodeIdentity $identity,
         private \Illuminate\Contracts\Config\Repository $config,
         private \Illuminate\Contracts\Cache\Repository $cache,
         private \Illuminate\Contracts\Encryption\Encrypter $encrypter,
@@ -184,6 +186,15 @@ final class TwoFactorAuthentication
             'two_factor_recovery_codes' => null,
             'two_factor_confirmed_at'   => null,
         ]);
+
+        // Drop every outstanding code for this account, across purposes and both channels.
+        // Without this, a code minted moments before a disable is still live after a re-enrol
+        // inside its validity window -- a proof issued against a factor that no longer exists.
+        foreach (OneTimeCodePurpose::cases() as $purpose) {
+            foreach ([TwoFactorMethod::EMAIL, TwoFactorMethod::SMS] as $method) {
+                $this->codes->forget($this->identity->for($user, $purpose, $method));
+            }
+        }
 
         if ($wasEnabled) {
             $this->events->dispatch(new \Simtabi\Laranail\AuthKit\Events\TwoFactorDisabled($user::class, (string) $user->getAuthIdentifier()));

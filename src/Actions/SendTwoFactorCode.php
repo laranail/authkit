@@ -1,0 +1,142 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Simtabi\Laranail\AuthKit\Actions;
+
+use Illuminate\Contracts\Config\Repository;
+use Illuminate\Contracts\Events\Dispatcher;
+use Illuminate\Contracts\Auth\Authenticatable;
+use Simtabi\Laranail\AuthKit\Enums\TwoFactorMethod;
+use Simtabi\Laranail\AuthKit\Services\OneTimeCodes;
+use Simtabi\Laranail\AuthKit\Events\OneTimeCodeSent;
+use Simtabi\Laranail\AuthKit\Support\DestinationMask;
+use Simtabi\Laranail\AuthKit\Enums\OneTimeCodePurpose;
+use Simtabi\Laranail\AuthKit\Services\OneTimeCodeIdentity;
+use Simtabi\Laranail\AuthKit\Enums\OneTimeCodeDeliveryFailure;
+use Simtabi\Laranail\AuthKit\Events\OneTimeCodeDeliveryFailed;
+use Simtabi\Laranail\AuthKit\Exceptions\OneTimeCodeDeliveryException;
+use Simtabi\Laranail\AuthKit\Contracts\OneTimeCodeChannelRegistryInterface;
+
+/**
+ * Mints a code for one account, step and method, and sends it.
+ *
+ * Extracted rather than left in `TwoFactorAuthentication` for all three of the stated reasons: it
+ * is a distinct operation with its own failure mode (delivery), its collaborators have to be
+ * injected for it to be testable at all, and it has three callers -- enrolment, the login challenge
+ * and a step-up.
+ *
+ * It returns the masked destination so a caller can say where the code went without resolving the
+ * destination a second time, and throws `OneTimeCodeDeliveryException` on every failure, so no
+ * caller can proceed believing a code was delivered.
+ */
+final class SendTwoFactorCode
+{
+    public function __construct(
+        private Repository $config,
+        private Dispatcher $events,
+        private OneTimeCodes $codes,
+        private OneTimeCodeIdentity $identity,
+        private OneTimeCodeChannelRegistryInterface $channels,
+    ) {}
+
+    public function execute(
+        Authenticatable $user,
+        TwoFactorMethod $method,
+        OneTimeCodePurpose $purpose,
+    ): string {
+        $destination = $this->destinationFor($user, $method);
+        $channelName = $this->channelFor($method);
+        $channel = $this->channels->get($channelName);
+
+        if ($destination === '') {
+            $this->fail($user, $purpose, $method, OneTimeCodeDeliveryFailure::NoDestination);
+        }
+
+        if ($channel === null) {
+            $this->fail($user, $purpose, $method, OneTimeCodeDeliveryFailure::NoChannel);
+        }
+
+        $code = $this->codes->generate($this->identity->for($user, $purpose, $method));
+        $hint = DestinationMask::for($destination);
+
+        try {
+            $channel->send(
+                $user,
+                $destination,
+                $code->token,
+                (int) $this->config->get('laranail.authkit.one_time_codes.validity_minutes', 10),
+                $purpose,
+            );
+        } catch (OneTimeCodeDeliveryException $exception) {
+            // The code is dropped: leaving it live would let a second attempt that does deliver
+            // land inside the first one's window with a different code already issued.
+            $this->codes->forget($this->identity->for($user, $purpose, $method));
+            $this->dispatchFailure($user, $purpose, $method, $exception->failure->value);
+
+            throw $exception;
+        }
+
+        $this->events->dispatch(new OneTimeCodeSent(
+            $user::class,
+            (string) $user->getAuthIdentifier(),
+            $purpose->value,
+            $method->value,
+            $channelName,
+            $hint,
+        ));
+
+        return $hint;
+    }
+
+    /**
+     * The attribute holding the destination is the application's to name, and the application owns
+     * the column: this package does not own the users table, so it ships no migration for either.
+     * That is the same reasoning `login.identifiers` already states for its own columns.
+     */
+    private function destinationFor(Authenticatable $user, TwoFactorMethod $method): string
+    {
+        $attribute = (string) $this->config->get(
+            'laranail.authkit.two_factor.destinations.' . $method->value,
+            $method === TwoFactorMethod::SMS ? 'phone' : 'email',
+        );
+
+        $value = method_exists($user, 'getAttribute') ? $user->getAttribute($attribute) : null;
+
+        return is_scalar($value) ? trim((string) $value) : '';
+    }
+
+    private function channelFor(TwoFactorMethod $method): string
+    {
+        return (string) $this->config->get(
+            'laranail.authkit.two_factor.channels.' . $method->value,
+            $method === TwoFactorMethod::SMS ? 'sms' : 'mail',
+        );
+    }
+
+    private function fail(
+        Authenticatable $user,
+        OneTimeCodePurpose $purpose,
+        TwoFactorMethod $method,
+        OneTimeCodeDeliveryFailure $failure,
+    ): never {
+        $this->dispatchFailure($user, $purpose, $method, $failure->value);
+
+        throw OneTimeCodeDeliveryException::because($failure);
+    }
+
+    private function dispatchFailure(
+        Authenticatable $user,
+        OneTimeCodePurpose $purpose,
+        TwoFactorMethod $method,
+        string $reason,
+    ): void {
+        $this->events->dispatch(new OneTimeCodeDeliveryFailed(
+            $user::class,
+            (string) $user->getAuthIdentifier(),
+            $purpose->value,
+            $method->value,
+            $reason,
+        ));
+    }
+}

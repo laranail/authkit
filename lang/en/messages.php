@@ -37,4 +37,11 @@ return [
     'login_risk_reason_new_device'           => 'It came from a browser or app you have not signed in from before.',
     'login_risk_reason_recent_failures'      => 'Several sign-in attempts failed shortly before it succeeded.',
     'login_risk_outro'                       => 'If this was you, no action is needed. If it was not, change your password and sign out your other sessions.',
+    'one_time_code_subject'                  => 'Your verification code',
+    'one_time_code_intro'                    => 'Use this code to finish what you started:',
+    'one_time_code_expiry'                   => 'It expires in :minutes minutes and can be used once.',
+    'one_time_code_outro'                    => 'If you did not ask for a code, you can ignore this message.',
+    'one_time_code_no_channel'               => 'No delivery channel is configured for that method.',
+    'one_time_code_no_destination'           => 'Your account has no destination for that method.',
+    'one_time_code_transport_failed'         => 'The code could not be sent. Try again in a moment.',
 ];

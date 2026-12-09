@@ -109,6 +109,28 @@ final class OneTimeCodes
         ];
     }
 
+    /**
+     * Drop any code held for an identifier, without consuming one.
+     *
+     * Called where an outstanding code must not outlive the thing it was issued against: disabling
+     * the factor, deleting the account, and a delivery that failed after the row was written.
+     *
+     * The table is checked rather than the failure caught. The migration is publish-only, so an
+     * application that never enabled a code feature does not have the table -- and `DeleteUser`
+     * runs inside a transaction, where a failed statement aborts the whole transaction on
+     * PostgreSQL, so catching afterwards would take the account deletion down with it.
+     */
+    public function forget(string $identifier): void
+    {
+        $model = new OneTimeCode;
+
+        if (! $model->getConnection()->getSchemaBuilder()->hasTable($model->getTable())) {
+            return;
+        }
+
+        OneTimeCode::query()->where(column: 'identifier', operator: '=', value: $identifier)->delete();
+    }
+
     private function deleteExhausted(string $identifier, int $maxAttempts): void
     {
         OneTimeCode::query()

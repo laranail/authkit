@@ -110,6 +110,28 @@ return [
         'enabled'                      => (bool) env('AUTHKIT_TWO_FACTOR_ENABLED', false),
         'table'                        => env('AUTHKIT_TWO_FACTOR_TABLE', 'users'),
         'challenge_expiration_minutes' => (int) env('AUTHKIT_TWO_FACTOR_CHALLENGE_EXPIRATION_MINUTES', 5),
+
+        /*
+         * Where a delivered code goes: the attribute on the user model holding the destination.
+         *
+         * The application owns those columns, their validation and their uniqueness, the way it
+         * owns the login identifiers above -- this package does not own the users table, so it
+         * ships no migration for either. An account with no destination cannot enrol that method.
+         */
+        'destinations' => [
+            'email' => env('AUTHKIT_TWO_FACTOR_DESTINATION_EMAIL', 'email'),
+            'sms'   => env('AUTHKIT_TWO_FACTOR_DESTINATION_SMS', 'phone'),
+        ],
+
+        /*
+         * Which registered channel delivers each method's code. `mail` ships with the package;
+         * `sms` is registered only when a driver is installed, and an unregistered channel refuses
+         * the send rather than letting a login proceed as if a code had gone out.
+         */
+        'channels' => [
+            'email' => env('AUTHKIT_TWO_FACTOR_CHANNEL_EMAIL', 'mail'),
+            'sms'   => env('AUTHKIT_TWO_FACTOR_CHANNEL_SMS', 'sms'),
+        ],
     ],
 
     /*
@@ -134,6 +156,23 @@ return [
     | table with `'table' => 'otps'` instead of migrating the rows.
     |
     */
+
+    /*
+     * How often a code may be asked for, and how many guesses an account gets across codes.
+     *
+     * Two budgets, because they stop different things. The store's own `max_attempts` bounds
+     * guesses against one code -- but issuing a new code starts a fresh count, so five wrong
+     * guesses, a resend, and five more is an unbounded bypass of it. `verify_max_attempts` is
+     * keyed on the account rather than the code row, so a resend does not reset it. The cooldown
+     * and the daily cap exist for a different harm: making a victim's phone ring on the
+     * application's bill.
+     */
+    'one_time_code' => [
+        'resend_cooldown_seconds' => (int) env(key: 'AUTHKIT_ONE_TIME_CODE_RESEND_COOLDOWN_SECONDS', default: 60),
+        'resend_daily_max'        => (int) env(key: 'AUTHKIT_ONE_TIME_CODE_RESEND_DAILY_MAX', default: 10),
+        'verify_max_attempts'     => (int) env(key: 'AUTHKIT_ONE_TIME_CODE_VERIFY_MAX_ATTEMPTS', default: 10),
+        'verify_window_minutes'   => (int) env(key: 'AUTHKIT_ONE_TIME_CODE_VERIFY_WINDOW_MINUTES', default: 10),
+    ],
 
     'one_time_codes' => [
         'length'           => env(key: 'AUTHKIT_ONE_TIME_CODES_LENGTH', default: 6),
