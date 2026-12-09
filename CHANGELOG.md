@@ -49,6 +49,25 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Breaking for an existing install.** The two-factor migration creates `two_factor_method` as
+  `string(20)` rather than `enum('none', 'totp')`, and a second migration under the same
+  `laranail::authkit-two-factor-migrations` tag relaxes an existing enum column in place. Republish
+  the tag and migrate. `$table->enum()` compiles to a native `ENUM` on MySQL and MariaDB and to a
+  `varchar` plus a `CHECK` on PostgreSQL and SQLite, so adding a method meant altering the
+  application's own users table three different ways -- and on PostgreSQL `enum(...)->change()`
+  fails outright, because `compileChange()` interpolates `varchar(255) check (...)` into
+  `alter column ... type ...`. Verified against the installed framework's own grammars rather than
+  assumed.
+
+  The enforcement given up was already absent in practice: the suite had run the whole two-factor
+  surface against a plain string column since it was written, because the package's migration path
+  cannot be loaded beside Fortify's. `Enums\TwoFactorMethod` is now the only allow-list, and an
+  architecture test requires every write of the column to name a case rather than a literal. On
+  MySQL and MariaDB the relax migration is a table copy under a metadata lock; the per-driver costs
+  and the rollback refusal are in `UPGRADING.md`.
+- `docs/installation.md` names the supported databases for the first time: SQLite, MySQL 8.4,
+  MariaDB 11.4 and PostgreSQL 17, which is what CI runs. A migration now refuses any other driver by
+  name rather than guessing at its SQL.
 - `TwoFactorAuthentication` names each proof it checks: `beginTotp()` for TOTP enrolment,
   `verifyChallenge()` for a factor at the login challenge, and `verifyStepUp()` for a factor
   authorizing a privileged change (disabling the factor, rotating recovery codes). The enrolment

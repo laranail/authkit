@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Database\Schema\Blueprint;
 
@@ -33,6 +34,103 @@ it('adds and removes the two-factor fields on the configured user table', functi
         'two_factor_recovery_codes',
         'two_factor_confirmed_at',
     ]))->toBeFalse();
+
+    Schema::dropIfExists($table);
+});
+
+/**
+ * G8. The legacy shape is built here on purpose: a fresh install gets a plain string from the
+ * create migration, so the relax migration is a no-op against it and a test that drove it that way
+ * would pass without ever meeting a constraint.
+ */
+function legacyTwoFactorTable(string $table): void
+{
+    Schema::create($table, function (Blueprint $blueprint): void {
+        $blueprint->id();
+        $blueprint->enum('two_factor_method', ['none', 'totp'])->default('none');
+    });
+
+    // Non-vacuity: a driver this package does not support, or a missing column, must fail here
+    // rather than let every expectation below pass trivially.
+    expect(DB::connection()->getDriverName())->toBeIn(['sqlite', 'mysql', 'mariadb', 'pgsql'])
+        ->and(Schema::hasColumn($table, 'two_factor_method'))->toBeTrue();
+
+    config()->set('laranail.authkit.two_factor.table', $table);
+}
+
+function relaxTwoFactorMigration(): object
+{
+    return require dirname(__DIR__, 2) . '/database/migrations/two-factor/2026_12_09_000000_relax_two_factor_method_column_on_users_table.php';
+}
+
+it('relaxes a legacy enum column so a method added later can be stored', function (): void {
+    $table = 'authkit_relax_migration_users';
+    legacyTwoFactorTable($table);
+
+    // The constraint is real before the migration, whichever mechanism this driver used for it.
+    expect(fn () => DB::table($table)->insert(['two_factor_method' => 'email']))
+        ->toThrow(Illuminate\Database\QueryException::class);
+
+    relaxTwoFactorMigration()->up();
+
+    DB::table($table)->insert(['two_factor_method' => 'email']);
+
+    expect(DB::table($table)->where('two_factor_method', 'email')->count())->toBe(1)
+        ->and(DB::table($table)->where('two_factor_method', 'email')->value('two_factor_method'))->toBe('email');
+
+    Schema::dropIfExists($table);
+});
+
+it('is a no-op against a column that is already a string', function (): void {
+    $table = 'authkit_relax_idempotent_users';
+
+    Schema::create($table, function (Blueprint $blueprint): void {
+        $blueprint->id();
+        $blueprint->string('two_factor_method', 20)->default('none');
+    });
+
+    config()->set('laranail.authkit.two_factor.table', $table);
+
+    $migration = relaxTwoFactorMigration();
+    $migration->up();
+    $migration->up();
+
+    DB::table($table)->insert(['two_factor_method' => 'email']);
+
+    expect(DB::table($table)->count())->toBe(1);
+
+    Schema::dropIfExists($table);
+});
+
+it('restores the constraint on rollback', function (): void {
+    $table = 'authkit_relax_rollback_users';
+    legacyTwoFactorTable($table);
+
+    $migration = relaxTwoFactorMigration();
+    $migration->up();
+    DB::table($table)->insert(['two_factor_method' => 'totp']);
+
+    $migration->down();
+
+    expect(fn () => DB::table($table)->insert(['two_factor_method' => 'email']))
+        ->toThrow(Illuminate\Database\QueryException::class)
+        ->and(DB::table($table)->where('two_factor_method', 'totp')->count())->toBe(1);
+
+    Schema::dropIfExists($table);
+});
+
+it('refuses to roll back while a row holds a method the enum cannot store', function (): void {
+    $table = 'authkit_relax_refusal_users';
+    legacyTwoFactorTable($table);
+
+    $migration = relaxTwoFactorMigration();
+    $migration->up();
+    DB::table($table)->insert(['two_factor_method' => 'email']);
+
+    // Truncating the column would silently disable a factor the account had enrolled.
+    expect(fn () => $migration->down())->toThrow(RuntimeException::class, '1 row(s) hold another method');
+
+    expect(DB::table($table)->where('two_factor_method', 'email')->count())->toBe(1);
 
     Schema::dropIfExists($table);
 });

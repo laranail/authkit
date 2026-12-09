@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 use Workbench\App\Models\User;
 use PragmaRX\Google2FA\Google2FA;
-use Illuminate\Support\Facades\Schema;
-use Illuminate\Database\Schema\Blueprint;
 use Simtabi\Laranail\Package\Tools\Testing\TestCredentials;
 use Simtabi\Laranail\AuthKit\Services\TwoFactorAuthentication;
 
@@ -42,10 +40,6 @@ trait TwoFactorFlagOff
 uses(TwoFactorFlagOff::class);
 
 beforeEach(function (): void {
-    Schema::table('users', function (Blueprint $table): void {
-        $table->string('two_factor_method')->default('none');
-    });
-
     $this->password = TestCredentials::password();
     $this->user = User::factory()->create(['password' => bcrypt($this->password)]);
 

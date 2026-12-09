@@ -2,6 +2,48 @@
 
 Breaking changes, and what to do about them. Versions not listed here need no action.
 
+## `two_factor_method` is a string, not an enum
+
+The column the two-factor migration creates changes from `enum('none', 'totp')` to
+`string(20)` with a default of `none`, and a second migration relaxes an existing enum column in
+place. Publish the tag again and migrate:
+
+```bash
+php artisan vendor:publish --tag=laranail::authkit-two-factor-migrations
+php artisan migrate
+```
+
+**Why.** `$table->enum()` compiles to a native `ENUM` on MySQL and MariaDB and to a `varchar` plus a
+`CHECK` constraint on PostgreSQL and SQLite, so adding a method meant altering the application's own
+users table through three different mechanisms — and on PostgreSQL one of them does not work at all.
+`compileChange()` interpolates the column's type into `alter column … type …`, and for an enum that
+type string is `varchar(255) check (…)`; PostgreSQL accepts a type and an optional `USING` there,
+never a `CHECK`, so it fails on a syntax error. Even had it not, nothing dropped the existing
+constraint, so the new method would still have been refused at runtime with a green migration behind
+it.
+
+Nothing is lost by the change. The enforcement given up was already absent on three of the four
+supported drivers in practice: the package's suite had run the whole two-factor surface against a
+plain string column since it was written, and every write goes through `Enums\TwoFactorMethod`,
+which an architecture test now requires.
+
+**The cost, per driver:**
+
+| Driver | What the relax migration does | Cost |
+|---|---|---|
+| MySQL, MariaDB | `ENUM` → `VARCHAR(20)`, which crosses type families | `ALGORITHM=COPY`: a full table copy under a metadata lock |
+| PostgreSQL | drops the `CHECK` constraints naming the column, by the name the catalog reports | catalog-only, instant |
+| SQLite | rebuilds the table, which Laravel does for any `change()` there | proportional to table size |
+
+Run it in a maintenance window on MySQL or MariaDB, or through `gh-ost` or
+`pt-online-schema-change`. It detects the enum and is a no-op without one, so running it twice is
+safe and a fresh install needs nothing.
+
+**Rolling back refuses rather than truncating.** If any row holds a method the two-value enum cannot
+store, `down()` throws and names the count. Disable those factors first; silently emptying the
+column would disable a factor an account had enrolled, which is authentication state and not a
+migration's to destroy.
+
 ## Coming from `laranail/otp`
 
 `laranail/otp` is withdrawn, and its code store ships here. There is **no** compatibility package

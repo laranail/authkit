@@ -6,8 +6,6 @@ use Workbench\App\Models\User;
 use Illuminate\Cache\Repository;
 use Illuminate\Contracts\Cache\Store;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Schema;
-use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Contracts\Cache\LockProvider;
 use Simtabi\Laranail\Package\Tools\Testing\TestCredentials;
 use Simtabi\Laranail\AuthKit\Services\TwoFactorAuthentication;
@@ -25,10 +23,6 @@ trait TwoFactorEnabledEnvironment
 uses(TwoFactorEnabledEnvironment::class);
 
 beforeEach(function (): void {
-    Schema::table('users', function (Blueprint $table): void {
-        $table->string('two_factor_method')->default('none');
-    });
-
     $this->user = User::factory()->create();
 });
 

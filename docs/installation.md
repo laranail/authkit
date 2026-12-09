@@ -8,6 +8,9 @@ when you want its browser UI.
 - PHP `^8.4.1 || ^8.5`, Laravel `^13.0`.
 - Fortify `^1.38` and Sanctum `^4.0`, installed through Composer.
 - An Eloquent authenticatable model and its users table, owned by the application.
+- One of four databases: SQLite, MySQL 8.4, MariaDB 11.4 or PostgreSQL 17. These are the four CI
+  runs the package's own migrations up and down against on every change; a migration refuses any
+  other driver by name rather than guessing at its SQL.
 
 ## Point Composer at the repositories
 
@@ -57,6 +60,15 @@ php artisan vendor:publish --tag=laranail::authkit-suspicious-login-migrations
 php artisan vendor:publish --tag=laranail::authkit-one-time-code-migrations
 php artisan migrate
 ```
+
+> **Upgrading an existing install:** the two-factor migration set gained a second file that
+> relaxes `two_factor_method` from a two-value enum to a plain string, so a method added later can
+> be stored without altering the column again. On MySQL and MariaDB that crosses type families and
+> runs as `ALGORITHM=COPY` — a full table copy of the application's users table under a metadata
+> lock. Run it in a maintenance window, or through `gh-ost` or `pt-online-schema-change`.
+> PostgreSQL only drops a check constraint, which is instant; SQLite rebuilds the table. A fresh
+> install is unaffected: the create migration already ships a string, so the second file is a
+> no-op. See [UPGRADING.md](../UPGRADING.md).
 
 Configure the model and browser client in [Passkeys](passkeys.md), or enable and configure
 [Two-factor authentication](two-factor-authentication.md), [account lockout](account-lockout.md)
