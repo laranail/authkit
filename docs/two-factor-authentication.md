@@ -2,6 +2,10 @@
 
 Auth Kit supports TOTP through standard `otpauth` enrollment URIs. Authenticator apps such as 1Password and Google Authenticator can scan the setup QR code or accept the displayed secret manually.
 
+This is the time-based code an authenticator app derives from a shared secret — nothing is sent
+to the user. For a code the server issues and the application delivers, see
+[one-time codes](one-time-codes.md).
+
 ## Enable
 
 Publish the migration and run it:

@@ -55,6 +55,24 @@ routes, and remove application UI that calls them. `social-login` is the shared 
 identifier used by compatible social-login releases; check that package's installed version and
 [configuration](https://github.com/laranail/authkit-social-login/blob/main/docs/configuration.md).
 
+## One-time codes
+
+A code the application delivers and the user types back, not TOTP. See
+[one-time codes](one-time-codes.md).
+
+| Key | Default | Purpose |
+| --- | --- | --- |
+| `one_time_codes.length` | `6` | Characters per code. |
+| `one_time_codes.validity_minutes` | `10` | How long an issued code stays acceptable. |
+| `one_time_codes.characters` | `0123456789` | The alphabet codes are drawn from; multibyte is supported. |
+| `one_time_codes.max_attempts` | `5` | Wrong guesses allowed against one code before it is deleted. |
+| `one_time_codes.connection` | `null` | Connection holding the table; the default when null. |
+| `one_time_codes.table` | `authkit_one_time_codes` | Set to `otps` to adopt a `laranail/otp` table in place. |
+
+Unlike every other block in this file, these four values are **not cast**, so the service can
+reject a malformed one rather than silently coercing it. The limit is per code: issuing a new code
+starts a fresh count, so the application still owns how often a code may be requested.
+
 ## Tokens and API routes
 
 | Key | Default | Purpose |

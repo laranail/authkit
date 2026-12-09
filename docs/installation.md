@@ -60,9 +60,11 @@ php artisan migrate
 
 Configure the model and browser client in [Passkeys](passkeys.md), or enable and configure
 [Two-factor authentication](two-factor-authentication.md), [account lockout](account-lockout.md)
-or [suspicious login detection](suspicious-login.md). Publishing a migration alone does not
-configure any of them: each is off until its own `enabled` key is set, and the two that write on
-the login path — lockout and suspicious login — must have their table in place first. Password
+or [suspicious login detection](suspicious-login.md). The one-time-code table backs any feature
+that sends a code to a user, and nothing issues one until a feature asks for it — see
+[one-time codes](one-time-codes.md). Publishing a migration alone does not configure any of them:
+each is off until its own `enabled` key is set, and the two that write on the login path — lockout
+and suspicious login — must have their table in place first. Password
 reset and verification also need working mail delivery.
 
 ## Verify

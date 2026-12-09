@@ -15,6 +15,7 @@ providers and OAuth server integration are separate packages.
 | Suspicious login detection | Opt-in risk scoring of each successful sign-in against the account's own history, with an event and an optional email. Stores keyed digests only, and ships no geolocation or address-reputation driver, so the sign-in path makes no network call. See [suspicious login detection](suspicious-login.md). |
 | Route authorization | Laravel's `can:` middleware is the supported idiom. AuthKit adds `laranail-authkit-can` only for the multi-guard case `can:` cannot express, where the ability must be checked against a named guard rather than the default one. See [route authorization](route-authorization.md). |
 | Account deletion | Authenticated, password-confirmed API deletion and core authentication cleanup, with hooks for application/optional-package data; see [account deletion](account-deletion.md). |
+| One-time codes | A code the server issues and the application delivers, stored as an HMAC keyed with `APP_KEY`, expiring, with a bounded attempt budget. A primitive, not a feature: the core ships the store and no delivery channel, and nothing issues a code until a feature asks for one. See [one-time codes](one-time-codes.md). |
 | Magic links | Deferred from 1.0. |
 | Audit extension | Public lifecycle events, container contracts and Laravel/Fortify events; see [Events](events.md). |
 

@@ -60,6 +60,12 @@ The sibling packages exist only if these are real. Each is a container-bound con
 first sibling is written. A sub-package that has to edit the core to do its job is not extending
 the core, it is forking it.
 
+**`Services\OneTimeCodes` is deliberately not one of them.** It is `final`, autowired, and bound
+behind no contract, because nothing outside this package swaps the code store and one
+implementation behind an interface is a finding rather than a design — the same reasoning that
+leaves `Services\TwoFactorAuthentication` concrete. The fact that would reverse it is a consumer
+needing a cache-backed rather than database-backed store.
+
 Social-provider account linking and verified-email checks are implemented by
 [`laranail/authkit-social-login`](https://github.com/laranail/authkit-social-login). The core exposes
 the provider contract and registry that package uses; it does not implement Socialite flows.
