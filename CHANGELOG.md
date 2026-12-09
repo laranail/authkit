@@ -17,6 +17,26 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   without authentication. The package ships no lockfile, so a conflict is the one control that
   reaches an application whose own lock still pins them.
 
+### Changed -- BREAKING: new passwords follow NIST SP 800-63B-4
+
+- **A password policy by default** (AKR-AK-004). Registration, reset and change validated against
+  `Password::default()` -- 8 characters, nothing else -- unless the application set one. They now
+  apply `docs/passwords.md`: 15 characters at least (8 once `two_factor.required` is on), 64 at most,
+  no composition rules, and refusal of the bundled common-password list, repetition, the account's
+  own details, breached passwords (Have I Been Pwned's range API, failing open), and anything bcrypt
+  would silently truncate. `AUTHKIT_PASSWORD_POLICY=application` restores the application's own
+  `Password::defaults()`. New: `Support\PasswordPolicy`, `Rules\NotCommonPassword`,
+  `Rules\PasswordFitsHasher`, `AuthKit::passwordRules()`, and the `passwords` config block.
+- **A password reset signs every other browser out** (AKR-AK-005), as a change already did. A reset
+  is how someone takes an account back, so a session surviving it is the intruder's.
+  `ResetUserPassword`'s constructor gains `BrowserSessionService` and the config repository.
+  `AUTHKIT_PASSWORD_RESET_ENDS_SESSIONS=false` keeps the old behaviour.
+- **`two_factor.required`**, off by default (AKR-AK-008): every account must hold a second factor
+  (NIST AAL2). It turns two-factor on, guards the package's account routes with the two-factor
+  middleware through the new `AuthKit::accountMiddleware()`, and lowers the password minimum to 8.
+  The middleware's JSON 403 now carries a `status` (`two_factor_enrolment_required` or
+  `mfa_required`) beside its message; a browser still gets the framework's 403.
+
 ### Changed -- BREAKING for a PHP 8.4 consumer
 
 - **PHP `^8.5`**, from `^8.4.1 || ^8.5`. **Breaking for a PHP 8.4 consumer**, who stays on the
@@ -167,6 +187,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `throttle` refused the second.
 
 ### Fixed
+
+- **`PUT api/auth/user/password` can change a password** (AKR-AK-007). It never could: the
+  current-password rule asked the configured `web` guard, which holds nobody on a bearer-token
+  request, so every change answered 422 "does not match", and no test drove the route.
+  `UpdateUserPassword` now checks the guard that authenticated the request -- `sanctum` on the API,
+  and the right guard on a second web guard too -- and deletes the account's other session rows on
+  every path, not only when a session guard signed the request in.
+
+- **Two reset tests passed whatever the action did** (AKR-AK-006). Each wrapped the call in
+  `try`/`catch` and asserted only inside the `catch`, so a reset that never threw ran no assertion.
+  Both now fail unless validation refuses the password.
 
 - **API sign-ins are risk-scored** (AKR-AK-001). The browser path records through Laravel's `Login`
   and `Failed` events; the API mints tokens without logging a guard in, so neither fired, and only

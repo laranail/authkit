@@ -113,18 +113,18 @@ Route::prefix(AuthKit::apiPrefix())
 
         if (AuthKit::hasFeature('update-passwords')) {
             Route::put('/user/password', [Api\UpdatePasswordController::class, 'update'])
-                ->middleware(AuthKit::apiTokenMiddleware())
+                ->middleware(AuthKit::accountMiddleware())
                 ->name('user-password.update');
         }
 
         if (AuthKit::hasFeature('delete-account')) {
             Route::delete('/user', Api\DeleteAccountController::class)
-                ->middleware([AuthKit::apiTokenMiddleware(), 'throttle:6,1,authkit-account-deletion:'])
+                ->middleware([...AuthKit::accountMiddleware(), 'throttle:6,1,authkit-account-deletion:'])
                 ->name('user.destroy');
         }
 
         if (AuthKit::hasFeature('update-profile-information')) {
-            Route::middleware([AuthKit::apiTokenMiddleware(), 'throttle:6,1,authkit-email-change:'])->group(function (): void {
+            Route::middleware([...AuthKit::accountMiddleware(), 'throttle:6,1,authkit-email-change:'])->group(function (): void {
                 Route::get('/user/email-change', [Api\EmailChangeController::class, 'show'])->name('user-email-change.show');
                 Route::post('/user/email-change', [Api\EmailChangeController::class, 'store'])->name('user-email-change.store');
                 Route::match(['get', 'post'], '/user/email-change/verify', [Api\EmailChangeController::class, 'verify'])->name('user-email-change.verify');
@@ -137,7 +137,7 @@ Route::prefix(AuthKit::apiPrefix())
             // here and then spend it again there. `tests/Architecture/RouteThrottleTest.php`
             // carries this as its one declared key share, with this reason.
             Route::put('/user/profile-information', [Api\UpdateProfileInformationController::class, 'update'])
-                ->middleware([AuthKit::apiTokenMiddleware(), 'throttle:6,1,authkit-email-change:'])
+                ->middleware([...AuthKit::accountMiddleware(), 'throttle:6,1,authkit-email-change:'])
                 ->name('user-profile-information.update');
         }
     });

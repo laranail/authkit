@@ -6,6 +6,7 @@ namespace Simtabi\Laranail\AuthKit\Actions;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Contracts\Auth\Authenticatable;
+use Simtabi\Laranail\AuthKit\Services\BrowserSessionService;
 use Simtabi\Laranail\AuthKit\Services\UserValidationService;
 use Simtabi\Laranail\AuthKit\Http\Requests\ResetPasswordRequest;
 use Simtabi\Laranail\AuthKit\Contracts\TokenIssuerRegistryInterface;
@@ -18,6 +19,8 @@ class ResetUserPassword implements FortifyResetUserPassword
         private UserValidationService $validation,
         private TokenIssuerRegistryInterface $issuers,
         private \Illuminate\Contracts\Events\Dispatcher $events,
+        private BrowserSessionService $sessions,
+        private \Illuminate\Contracts\Config\Repository $config,
     ) {}
 
     /**
@@ -39,6 +42,16 @@ class ResetUserPassword implements FortifyResetUserPassword
         ])->save();
 
         $this->issuers->revokeAll($user);
+
+        // A reset is how someone takes an account back, so a session that survives it is the one
+        // they are taking it back from. The person resetting is signed out (it is a guest route),
+        // so every row is removed, not every row but one. Clearing remember_token above stops the
+        // "remember me" cookies; a session on a driver without rows ends on its next request only
+        // under the auth.session middleware, which docs/passwords.md says.
+        if ((bool) $this->config->get('laranail.authkit.passwords.end_sessions_on_reset', true)) {
+            $this->sessions->deleteOthersFor(user: $user, currentSessionId: null);
+        }
+
         $this->events->dispatch(new \Simtabi\Laranail\AuthKit\Events\PasswordUpdated($user::class, (string) $user->getAuthIdentifier(), 'reset'));
     }
 }

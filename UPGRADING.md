@@ -2,6 +2,35 @@
 
 Breaking changes, and what to do about them. Versions not listed here need no action.
 
+## PHP 8.5
+
+The floor is now `^8.5`. A PHP 8.4 application stays on the previous release.
+
+## New passwords follow NIST SP 800-63B-4
+
+Registration, reset and password change now validate against `docs/passwords.md`'s policy instead
+of `Password::default()`: at least 15 characters, at most 64, no composition rules, and refusal of
+common, repetitive and breached passwords and of the account's own details. **Existing passwords keep
+working**; only a password being set is checked.
+
+Three things may need action:
+
+- **An application with its own `Password::defaults()`** keeps it with one line:
+  `AUTHKIT_PASSWORD_POLICY=application`.
+- **Outbound requests.** The breach check calls `api.pwnedpasswords.com` with five characters of the
+  password's SHA-1 hash. Where the server cannot reach it, set `AUTHKIT_PASSWORD_CHECK_BREACHED=false`;
+  an unreachable service never blocks a sign-up either way.
+- **Tests that register users with short passwords** now fail validation. Generate 15 characters or
+  more, and fake the breach API (`Http::fake(['api.pwnedpasswords.com/*' => Http::response('')])`) so
+  the suite never reaches the network.
+
+## A password reset signs every other browser out
+
+`ResetUserPassword` now deletes the account's rows from the sessions table, as a password change
+already did for every session but the current one. Set `AUTHKIT_PASSWORD_RESET_ENDS_SESSIONS=false`
+to keep them. Its constructor gains `BrowserSessionService` and the config repository; a subclass
+that calls `parent::__construct()` must pass both.
+
 ## Vulnerable passkey libraries are refused
 
 `composer.json` now conflicts with `web-auth/webauthn-lib` below 5.3.18, `spomky-labs/pki-framework`

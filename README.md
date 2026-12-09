@@ -99,6 +99,7 @@ The documentation lives in this repository under [`docs/`](docs/).
 ### Reference
 
 - [Login](docs/login.md) · [Registration](docs/registration.md) · [Logout](docs/logout.md)
+- [Passwords](docs/passwords.md) — the NIST SP 800-63B-4 policy every new password is checked against
 - [Password reset](docs/password-reset.md) · [Password updates](docs/password-updates.md)
 - [Account lockout](docs/account-lockout.md) · [Account deletion](docs/account-deletion.md)
 - [Suspicious login detection](docs/suspicious-login.md) · [Route authorization](docs/route-authorization.md)

@@ -106,8 +106,43 @@ return [
         ],
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Passwords
+    |--------------------------------------------------------------------------
+    |
+    | `nist` applies NIST SP 800-63B-4 section 3.1.1.2: at least 15 characters while a password can
+    | be an account's only factor, 8 once `two_factor.required` makes it always one of two; at
+    | least 64 accepted; no composition rules; the bundled common-password list, repetition and the
+    | account's own details refused; and, by default, a Have I Been Pwned range check. `application`
+    | hands every rule to the application's own `Password::defaults()` instead -- the one-line way
+    | out for an application that already sets a policy of its own. docs/passwords.md has the why.
+    |
+    | `end_sessions_on_reset` signs every other browser out when a password is reset. A reset is
+    | how someone takes an account back, so a session that survives it is the intruder's.
+    |
+    */
+
+    'passwords' => [
+        'policy'                        => env(key: 'AUTHKIT_PASSWORD_POLICY', default: 'nist'),
+        'min_length'                    => (int) env(key: 'AUTHKIT_PASSWORD_MIN_LENGTH', default: 15),
+        'min_length_with_second_factor' => (int) env(key: 'AUTHKIT_PASSWORD_MIN_LENGTH_WITH_SECOND_FACTOR', default: 8),
+        'max_length'                    => (int) env(key: 'AUTHKIT_PASSWORD_MAX_LENGTH', default: 64),
+        'check_breached'                => (bool) env(key: 'AUTHKIT_PASSWORD_CHECK_BREACHED', default: true),
+        'end_sessions_on_reset'         => (bool) env(key: 'AUTHKIT_PASSWORD_RESET_ENDS_SESSIONS', default: true),
+    ],
+
     'two_factor' => [
-        'enabled'                       => (bool) env('AUTHKIT_TWO_FACTOR_ENABLED', false),
+        'enabled' => (bool) env('AUTHKIT_TWO_FACTOR_ENABLED', false),
+
+        /*
+         * Every account must hold a second factor (NIST AAL2). Turns two-factor on, puts the
+         * package's own account routes behind the two-factor middleware -- so a password-only
+         * session can enrol and do nothing else -- and lowers the password minimum to
+         * `passwords.min_length_with_second_factor`. Which level an application needs is its own
+         * risk decision; docs/standards.md maps each setting to AAL1 and AAL2.
+         */
+        'required'                      => (bool) env('AUTHKIT_TWO_FACTOR_REQUIRED', false),
         'table'                         => env('AUTHKIT_TWO_FACTOR_TABLE', 'users'),
         'challenge_expiration_minutes'  => (int) env('AUTHKIT_TWO_FACTOR_CHALLENGE_EXPIRATION_MINUTES', 5),
         'challenge_attempts_per_minute' => (int) env('AUTHKIT_TWO_FACTOR_CHALLENGE_ATTEMPTS_PER_MINUTE', 10),
