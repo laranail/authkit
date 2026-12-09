@@ -7,6 +7,16 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Security
+
+- **Passkey dependencies below their fixed versions are refused** (AKR-AK-003). `composer.json`
+  conflicts with `web-auth/webauthn-lib <5.3.18` (an x5c sent as a CBOR map bypassed attestation
+  chain validation), `spomky-labs/pki-framework <1.6.4` (twelve advisories, most a few kilobytes of
+  input costing seconds or unbounded work) and `spomky-labs/cbor-php <3.4.3` (memory exhaustion in
+  `decode()`). Passkey registration parses attestation a client supplies, so these were reachable
+  without authentication. The package ships no lockfile, so a conflict is the one control that
+  reaches an application whose own lock still pins them.
+
 ### Changed -- BREAKING for a PHP 8.4 consumer
 
 - **PHP `^8.5`**, from `^8.4.1 || ^8.5`. **Breaking for a PHP 8.4 consumer**, who stays on the

@@ -23,6 +23,11 @@
         "laravel/sanctum": "^4.0",
         "laranail/package-tools": "^0.1.13"
     },
+    "conflict": {
+        "spomky-labs/cbor-php": "<3.4.3",
+        "spomky-labs/pki-framework": "<1.6.4",
+        "web-auth/webauthn-lib": "<5.3.18"
+    },
     "require-dev": {
         "larastan/larastan": "^3.0",
         "laravel/pint": "^1.0",

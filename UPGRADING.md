@@ -2,6 +2,14 @@
 
 Breaking changes, and what to do about them. Versions not listed here need no action.
 
+## Vulnerable passkey libraries are refused
+
+`composer.json` now conflicts with `web-auth/webauthn-lib` below 5.3.18, `spomky-labs/pki-framework`
+below 1.6.4 and `spomky-labs/cbor-php` below 3.4.3, which arrive through `laravel/fortify` and
+`laravel/passkeys`. An application whose lockfile pins an older one gets a resolution error on
+`composer update`; run `composer update web-auth/webauthn-lib spomky-labs/pki-framework
+spomky-labs/cbor-php`.
+
 ## The API login's dispatch seams answer one envelope
 
 `Api\LoginController` overrides `store()` and answers all four `AuthStatus` cases itself, so the
