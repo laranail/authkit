@@ -63,13 +63,36 @@ function relaxTwoFactorMigration(): object
     return require dirname(__DIR__, 2) . '/database/migrations/two-factor/2026_12_09_000000_relax_two_factor_method_column_on_users_table.php';
 }
 
+/**
+ * Run a statement that is expected to fail, inside a savepoint, and say whether it did.
+ *
+ * **On PostgreSQL a failed statement aborts the whole transaction**, so every query after it in the
+ * same test answers `SQLSTATE[25P02]: current transaction is aborted` -- including the assertions
+ * that were the point of the test. MySQL and SQLite tolerate it, which is why a plain
+ * `expect(...)->toThrow(QueryException::class)` passed on three of the four drivers and failed only
+ * on the fourth, in CI, after the branch was pushed.
+ *
+ * A nested `DB::transaction()` is a SAVEPOINT, so the rollback undoes the failed statement and
+ * leaves the surrounding transaction usable. This is the "an expected-to-fail statement runs in a
+ * savepoint" rule, and this file is why it exists.
+ */
+function statementFails(callable $statement): bool
+{
+    try {
+        DB::transaction($statement);
+
+        return false;
+    } catch (Illuminate\Database\QueryException) {
+        return true;
+    }
+}
+
 it('relaxes a legacy enum column so a method added later can be stored', function (): void {
     $table = 'authkit_relax_migration_users';
     legacyTwoFactorTable($table);
 
     // The constraint is real before the migration, whichever mechanism this driver used for it.
-    expect(fn () => DB::table($table)->insert(['two_factor_method' => 'email']))
-        ->toThrow(Illuminate\Database\QueryException::class);
+    expect(statementFails(fn () => DB::table($table)->insert(['two_factor_method' => 'email'])))->toBeTrue();
 
     relaxTwoFactorMigration()->up();
 
@@ -112,8 +135,9 @@ it('restores the constraint on rollback', function (): void {
 
     $migration->down();
 
-    expect(fn () => DB::table($table)->insert(['two_factor_method' => 'email']))
-        ->toThrow(Illuminate\Database\QueryException::class)
+    expect(statementFails(fn () => DB::table($table)->insert(['two_factor_method' => 'email'])))->toBeTrue()
+        // Reachable only because the failure above was contained: this very assertion is what
+        // answered 25P02 on PostgreSQL before the savepoint went in.
         ->and(DB::table($table)->where('two_factor_method', 'totp')->count())->toBe(1);
 
     Schema::dropIfExists($table);

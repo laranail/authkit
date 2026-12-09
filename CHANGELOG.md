@@ -114,6 +114,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- `TwoFactorMigrationTest`'s two constraint assertions now run their expected-to-fail inserts in a
+  savepoint. On PostgreSQL a failed statement aborts the whole transaction, so the assertions after
+  each one answered `SQLSTATE[25P02]` -- which MySQL and SQLite do not do, so both cases passed on
+  three of the four matrix drivers and failed only on the PostgreSQL leg in CI. The migration itself
+  was not at fault; `docs/testing.md` records the trap.
+
+### Fixed
+
 - **A bare `throttle:n,1` on a route does not limit that route**, and
   `POST /two-factor/challenge` had carried one since it shipped. For a guest,
   `ThrottleRequests::resolveRequestSignature()` is `sha1($domain . '|' . $ip)` -- no route and no

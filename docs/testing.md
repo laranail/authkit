@@ -16,6 +16,31 @@ alongside PHP/dependency combinations. Coverage is disabled and server-database 
 sequentially. No local database server installation is required. `composer test` currently enables
 parallel mode; use the explicit command above to reproduce the CI invocation.
 
+## An expected-to-fail statement runs in a savepoint
+
+On PostgreSQL a failed statement aborts the **whole** transaction, so every query after it answers
+`SQLSTATE[25P02]: current transaction is aborted` -- including the assertions that were the point of
+the test. MySQL and SQLite tolerate it, so a plain `expect(...)->toThrow(QueryException::class)`
+followed by more queries passes on three of the four matrix drivers and fails only on the fourth.
+
+A nested `DB::transaction()` is a `SAVEPOINT`, and rolling back to it clears the error state:
+
+```php
+function statementFails(callable $statement): bool
+{
+    try {
+        DB::transaction($statement);
+
+        return false;
+    } catch (Illuminate\Database\QueryException) {
+        return true;
+    }
+}
+```
+
+`tests/Feature/TwoFactorMigrationTest.php` is the worked example. Both of its constraint assertions
+were written the plain way, passed locally, and failed in CI on the PostgreSQL leg alone.
+
 ## The rate limiter lives in the cache, which the database refresh does not reset
 
 A test that exercises a limit must flush the cache itself. `LazilyRefreshDatabase` rolls the
