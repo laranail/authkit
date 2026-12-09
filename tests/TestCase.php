@@ -48,6 +48,10 @@ abstract class TestCase extends BaseTestCase
         // Generated per run rather than a literal: a scanner cannot tell a placeholder key from a
         // real one, and this line blocks any commit that touches this file.
         $app['config']->set('app.key', 'base64:' . base64_encode(random_bytes(32)));
+        // Fortify copies `app.key` into the passkey user-handle secret while it registers, which in
+        // Testbench is before this method runs. An application's config files load first, so this
+        // only restores the order production already has.
+        $app['config']->set('passkeys.user_handle_secret', $app['config']->get('app.key'));
         $app['config']->set('database.default', 'testing');
 
         $driver = getenv('DB_CONNECTION') ?: 'sqlite';

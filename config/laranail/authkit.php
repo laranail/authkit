@@ -126,6 +126,8 @@ return [
         'password_confirmation' => ['max_attempts' => 6, 'decay_minutes' => 1],
         'token_management'      => ['max_attempts' => 10, 'decay_minutes' => 1],
         'session_management'    => ['max_attempts' => 6, 'decay_minutes' => 1],
+        'passkey_login'         => ['max_attempts' => 10, 'decay_minutes' => 1],
+        'passkey_management'    => ['max_attempts' => 10, 'decay_minutes' => 1],
     ],
 
     // How long `POST /user/confirm-password` stays fresh for the token (or browser session) that

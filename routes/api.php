@@ -114,6 +114,32 @@ Route::prefix(AuthKit::apiPrefix())
             Route::delete('/user/sessions/others', [Api\BrowserSessionController::class, 'destroyOthers'])->name('user-sessions.destroy-others');
         });
 
+        if (AuthKit::hasFeature('passkeys')) {
+            // Fortify registers the browser's passkey routes; these are the token client's. Options
+            // are a POST because they create server state: the ceremony a client completes next.
+            Route::middleware('throttle:laranail-authkit-passkey-login')->group(function (): void {
+                Route::post('/passkeys/login/options', [Api\PasskeyLoginController::class, 'options'])->name('passkeys-login.options');
+                Route::post('/passkeys/login', [Api\PasskeyLoginController::class, 'store'])->name('passkeys-login.store');
+            });
+
+            Route::middleware([...AuthKit::accountMiddleware(), 'throttle:laranail-authkit-passkey-management'])->group(function (): void {
+                Route::get('/user/passkeys', [Api\PasskeyController::class, 'index'])->name('user-passkeys.index');
+                Route::post('/user/passkeys/options', [Api\PasskeyController::class, 'options'])
+                    ->middleware(Simtabi\Laranail\AuthKit\Providers\AuthKitServiceProvider::PASSWORD_CONFIRMED_MIDDLEWARE)
+                    ->name('user-passkeys.options');
+                Route::post('/user/passkeys', [Api\PasskeyController::class, 'store'])
+                    ->middleware(Simtabi\Laranail\AuthKit\Providers\AuthKitServiceProvider::PASSWORD_CONFIRMED_MIDDLEWARE)
+                    ->name('user-passkeys.store');
+                Route::patch('/user/passkeys/{passkey}', [Api\PasskeyController::class, 'update'])
+                    ->whereNumber('passkey')
+                    ->name('user-passkeys.update');
+                Route::delete('/user/passkeys/{passkey}', [Api\PasskeyController::class, 'destroy'])
+                    ->whereNumber('passkey')
+                    ->middleware(Simtabi\Laranail\AuthKit\Providers\AuthKitServiceProvider::PASSWORD_CONFIRMED_MIDDLEWARE)
+                    ->name('user-passkeys.destroy');
+            });
+        }
+
         Route::post('/logout', Api\LogoutController::class)
             ->middleware(AuthKit::apiTokenMiddleware())
             ->name('logout');

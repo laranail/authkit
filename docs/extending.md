@@ -52,6 +52,8 @@ codes without a constant-time check, is a hole the package can no longer close.
 | `BrowserSessionsInterface` | `Services\BrowserSessionService` | per resolve | [Browser sessions](browser-sessions.md) |
 | `EmailChangeInterface` | `Services\EmailChange` | per resolve | [Profile management](profile-management.md) |
 | `LoginRiskAssessorInterface` | `Services\LoginRiskAssessor` | per request (`scoped`) | [Suspicious login detection](suspicious-login.md) |
+| `PasskeyCeremoniesInterface` | `Services\PasskeyCeremonies` | per resolve | [Passkeys](passkeys.md#over-the-token-api) |
+| `PasswordConfirmationsInterface` | `Services\PasswordConfirmations` | per resolve | [API routes](api-routes.md#password-confirmation) |
 | `OneTimeCodeLimitsInterface` | `Services\OneTimeCodeLimits` | per resolve | [One-time codes](one-time-codes.md) |
 | `OneTimeCodesInterface` | `Services\OneTimeCodes` | per resolve | [One-time codes](one-time-codes.md) |
 | `SecurityNoticesInterface` | `Services\SecurityNotices` | per resolve | [Lifecycle events](events.md) |

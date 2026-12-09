@@ -38,7 +38,7 @@ Laravel's `mergeConfigFrom` merge is shallow.
 | `suspicious_login.checks` | three shipped checks | Classes implementing `LoginRiskCheckInterface`. |
 | `rate_limit.max_attempts` | `5` | Credential failures allowed per throttle key. |
 | `rate_limit.decay_minutes` | `1` | Credential-throttle window. Independent of account lockout. |
-| `throttles.<endpoint>.max_attempts` | `10` or `6` | Requests per window for one API endpoint, per account or, for a guest, per address. Endpoints: `register`, `login`, `password_email`, `password_reset`, `verification_send`, `verification_verify`, `two_factor_management`, `account_deletion`, `email_change`, `password_confirmation`, `token_management`, `session_management`. See [API routes](api-routes.md#throttles). |
+| `throttles.<endpoint>.max_attempts` | `10` or `6` | Requests per window for one API endpoint, per account or, for a guest, per address. Endpoints: `register`, `login`, `password_email`, `password_reset`, `verification_send`, `verification_verify`, `two_factor_management`, `account_deletion`, `email_change`, `password_confirmation`, `token_management`, `session_management`, `passkey_login`, `passkey_management`. See [API routes](api-routes.md#throttles). |
 | `throttles.<endpoint>.decay_minutes` | `1` | That endpoint's window. |
 | `password_confirmation.timeout_seconds` | `10800` | How long `POST /user/confirm-password` stays fresh for the token or session that made it. See [API routes](api-routes.md#password-confirmation). |
 

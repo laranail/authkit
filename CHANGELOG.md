@@ -7,6 +7,20 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added -- passkeys over the token API
+
+- `POST /passkeys/login/options` and `POST /passkeys/login` sign a token client in with a passkey,
+  and `GET`/`POST /user/passkeys`, `POST /user/passkeys/options`, `PATCH` and `DELETE
+  /user/passkeys/{id}` manage the account's passkeys. Registering and removing need a fresh password
+  confirmation. Registered when `passkeys` is among the features.
+- A token client has no session to hold a ceremony's options, so they are kept in the cache under a
+  single-use `ceremony_token`; a registration's is bound to the account that began it.
+  `PasskeyCeremoniesInterface` is the seam.
+- The token a passkey sign-in returns carries `two-factor:verified`: the options require user
+  verification, which makes a passkey multi-factor on its own (NIST SP 800-63B-4, AAL2).
+- Two named limiters, `laranail-authkit-passkey-login` and `-passkey-management`, budgeted under
+  `throttles.*`.
+
 ### Added -- account, token, session and password-confirmation endpoints
 
 - `GET /user` returns the signed-in account through the user presenter.

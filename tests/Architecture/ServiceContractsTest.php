@@ -23,6 +23,7 @@ const DECORATABLE_SERVICES = [
     Services\UserValidationService::class,
     Services\UserPresenter::class,
     Services\PasswordConfirmations::class,
+    Services\PasskeyCeremonies::class,
 ];
 
 /** @return list<string> every named type in a parameter, property or return declaration */

@@ -137,6 +137,7 @@ class AuthKitServiceProvider extends PackageServiceProvider
         $this->app->bind(Contracts\UserValidationInterface::class, Services\UserValidationService::class);
         $this->app->bind(Contracts\UserPresenterInterface::class, Services\UserPresenter::class);
         $this->app->bind(Contracts\PasswordConfirmationsInterface::class, Services\PasswordConfirmations::class);
+        $this->app->bind(Contracts\PasskeyCeremoniesInterface::class, Services\PasskeyCeremonies::class);
 
         $this->app->bind(abstract: Contracts\ListBrowserSessionsInterface::class, concrete: Actions\ListBrowserSessions::class);
         $this->app->bind(abstract: Contracts\LogoutOtherBrowserSessionsInterface::class, concrete: Actions\LogoutOtherBrowserSessions::class);
@@ -304,6 +305,8 @@ class AuthKitServiceProvider extends PackageServiceProvider
         $limiter->for('laranail-authkit-password-confirmation', $this->endpointLimit('password_confirmation', 6, 1));
         $limiter->for('laranail-authkit-token-management', $this->endpointLimit('token_management', 10, 1));
         $limiter->for('laranail-authkit-session-management', $this->endpointLimit('session_management', 6, 1));
+        $limiter->for('laranail-authkit-passkey-login', $this->endpointLimit('passkey_login', 10, 1));
+        $limiter->for('laranail-authkit-passkey-management', $this->endpointLimit('passkey_management', 10, 1));
 
         $twoFactorChallenge = fn (\Illuminate\Http\Request $request) => \Illuminate\Cache\RateLimiting\Limit::perMinute(
             max(1, (int) $this->app->make(ConfigRepository::class)->get('laranail.authkit.two_factor.challenge_attempts_per_minute', 10)),

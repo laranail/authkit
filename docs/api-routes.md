@@ -43,6 +43,14 @@ The routes are registered when `laranail.authkit.api.enabled` is true; their def
 another driver keeps its tokens elsewhere. Revoking tokens dispatches `TokensRevoked` with scope
 `one` or `others`.
 
+### Passkeys
+
+With `passkeys` in `laranail.authkit.fortify.features`, the API registers the passkey ceremonies for
+a token client: `POST /passkeys/login/options` and `POST /passkeys/login` to sign in, and
+`/user/passkeys` to list, register, rename and remove. Registering and removing need a fresh
+[password confirmation](#password-confirmation). See [passkeys over the token API](passkeys.md#over-the-token-api)
+for bodies and results.
+
 ### Password confirmation
 
 A browser confirms its password into its session, as Laravel's `password.confirm` does. A token
@@ -135,6 +143,8 @@ api group's own `throttle:60,1`. Budgets live in `laranail.authkit.throttles`:
 | `laranail-authkit-password-confirmation` | `/user/confirm-password` | `throttles.password_confirmation` | 6 a minute |
 | `laranail-authkit-token-management` | `/user/tokens*` | `throttles.token_management` | 10 a minute |
 | `laranail-authkit-session-management` | `/user/sessions*` | `throttles.session_management` | 6 a minute |
+| `laranail-authkit-passkey-login` | `/passkeys/login*` | `throttles.passkey_login` | 10 a minute |
+| `laranail-authkit-passkey-management` | `/user/passkeys*` | `throttles.passkey_management` | 10 a minute |
 | `laranail-authkit-two-factor-challenge` | `POST /two-factor/challenge` | `two_factor.challenge_attempts_per_minute` | 10 a minute, per address |
 | `laranail-authkit-passwordless` | `POST /passwordless/start`, `/verify` | `passwordless.attempts_per_minute` | 5 a minute, per address |
 | `laranail-authkit-one-time-code-send` | `POST /user/two-factor/code` | `one_time_code.sends_per_minute` | 5 a minute |
