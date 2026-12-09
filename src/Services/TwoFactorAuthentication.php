@@ -16,19 +16,75 @@ use Laravel\Fortify\Contracts\TwoFactorAuthenticationProvider;
 
 final class TwoFactorAuthentication
 {
+    /** `RecoveryCode::generate()` emits 21 characters; asserted, not assumed, in RecoveryCodeTest. */
+    private const int RECOVERY_CODE_LENGTH = 21;
+
     public function __construct(
         private TwoFactorAuthenticationProvider $provider,
+        private OneTimeCodes $codes,
         private \Illuminate\Contracts\Config\Repository $config,
         private \Illuminate\Contracts\Cache\Repository $cache,
         private \Illuminate\Contracts\Encryption\Encrypter $encrypter,
         private \Illuminate\Contracts\Events\Dispatcher $events,
     ) {}
 
+    /**
+     * Whether this account carries a factor that must be satisfied.
+     *
+     * It reads no configuration, and that is the point. `two_factor.enabled` gates the enrolment
+     * and challenge endpoints; `two_factor.methods.*` gates which methods may be enrolled. Neither
+     * may waive a factor the account has already enrolled, because a flag that can is a flag that
+     * turns an enrolled second factor off for everyone -- which this method did until the API login
+     * stopped consulting it. A registry lookup here ("is a channel still registered?") is the same
+     * bug wearing a different mask: if a destination or channel goes away, the account is reachable
+     * by recovery code only, which is locked out rather than waved through, and that is correct.
+     *
+     * A stored value that is not a case returns false, so an unknown or corrupt method fails closed.
+     */
     public function enabled(Authenticatable $user): bool
     {
-        return $this->value($user, 'two_factor_method') === TwoFactorMethod::TOTP->value
-            && $this->value($user, 'two_factor_secret') !== null
-            && $this->value($user, 'two_factor_confirmed_at') !== null;
+        $confirmed = $this->value($user, 'two_factor_confirmed_at') !== null;
+
+        return match (TwoFactorMethod::tryFrom((string) $this->value($user, 'two_factor_method'))) {
+            TwoFactorMethod::TOTP                        => $confirmed && $this->value($user, 'two_factor_secret') !== null,
+            TwoFactorMethod::EMAIL, TwoFactorMethod::SMS => $confirmed,
+            TwoFactorMethod::NONE, null                  => false,
+        };
+    }
+
+    /**
+     * The rules a submitted code must satisfy for this account's own method.
+     *
+     * Derived from the generator rather than written out, so the two cannot drift: a channel code's
+     * length is configuration, and hardcoding `size:6` beside a configured length of 8 rejects every
+     * code the package issues.
+     */
+    public function codeRulesFor(Authenticatable $user): array
+    {
+        return match (TwoFactorMethod::tryFrom((string) $this->value($user, 'two_factor_method'))) {
+            TwoFactorMethod::EMAIL, TwoFactorMethod::SMS => $this->codes->validationRules(),
+            default                                      => ['required', 'string', 'size:6', 'regex:/^\d{6}$/'],
+        };
+    }
+
+    /**
+     * The rules a proof must satisfy where a recovery code is accepted too: a challenge, a step-up.
+     *
+     * A bound, not a shape, because the two alternatives have no common form -- six digits or a
+     * 21-character recovery code. The bound is computed from both, so a configured channel length
+     * outside that range widens it instead of being refused.
+     */
+    public function proofRulesFor(Authenticatable $user): array
+    {
+        $lengths = [self::RECOVERY_CODE_LENGTH];
+
+        foreach ($this->codeRulesFor($user) as $rule) {
+            if (is_string($rule) && preg_match('/^(?:size|min|max):(\d+)$/', $rule, $matches) === 1) {
+                $lengths[] = (int) $matches[1];
+            }
+        }
+
+        return ['required', 'string', 'min:' . min($lengths), 'max:' . max($lengths)];
     }
 
     /**
@@ -208,6 +264,17 @@ final class TwoFactorAuthentication
             return true;
         }
 
+        return match (TwoFactorMethod::tryFrom((string) $this->value($user, 'two_factor_method'))) {
+            // Unreachable today: nothing enrols a channel until the delivery contract lands, and
+            // `enabled()` already refused anything unconfirmed. Stated rather than left to a failed
+            // decrypt of a null secret, which is what this would otherwise do.
+            TwoFactorMethod::EMAIL, TwoFactorMethod::SMS => false,
+            default                                      => $this->verifyTotp($user, $code),
+        };
+    }
+
+    private function verifyTotp(Authenticatable $user, string $code): bool
+    {
         $secret = $this->decrypt((string) $this->value($user, 'two_factor_secret'));
 
         return $secret !== null && $this->provider->verify($secret, $code);

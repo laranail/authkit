@@ -49,6 +49,22 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- `TwoFactorMethod` gains `EMAIL` and `SMS`, and `TwoFactorAuthentication::enabled()` is an
+  exhaustive match over it that **reads no configuration at all**. `two_factor.enabled` gates the
+  enrolment and challenge endpoints and `two_factor.methods.*` gates what may be enrolled; neither
+  may waive a factor an account has already enrolled, which is the regression the API login's
+  condition already documents. A registry lookup there would be the same bug wearing a new mask: if
+  a destination or channel goes away the account is reachable by recovery code only, which is locked
+  out rather than waved through. A stored method that is not a case reads as no factor, so a direct
+  write of an unknown value fails closed.
+
+  Nothing enrols a channel yet: this adds the methods, not the delivery.
+- `codeRulesFor()` and `proofRulesFor()` replace written-out code rules in the two-factor
+  controllers. The first is the account's own method -- six digits for an authenticator, the
+  one-time-code store's own rules for a channel, so a configured length of 8 cannot be rejected by a
+  hardcoded `size:6`. The second is the bound where a recovery code is accepted as well, computed
+  from both lengths rather than written as `min:6|max:21`, which is what it still produces for an
+  authenticator.
 - **Breaking for an existing install.** The two-factor migration creates `two_factor_method` as
   `string(20)` rather than `enum('none', 'totp')`, and a second migration under the same
   `laranail::authkit-two-factor-migrations` tag relaxes an existing enum column in place. Republish

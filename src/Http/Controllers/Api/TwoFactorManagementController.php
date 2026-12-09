@@ -50,7 +50,8 @@ final class TwoFactorManagementController
 
     public function confirm(Request $request, TwoFactorAuthentication $twoFactor): JsonResponse
     {
-        $validated = $request->validate(['code' => ['required', 'string', 'size:6', 'regex:/^\d{6}$/']]);
+        // The method's own code, not a written-out shape: a channel code's length is configuration.
+        $validated = $request->validate(['code' => $twoFactor->codeRulesFor($request->user())]);
         $codes = $twoFactor->confirm($request->user(), $validated['code']);
 
         if ($codes === null) {
@@ -65,8 +66,10 @@ final class TwoFactorManagementController
 
     public function disable(Request $request, TwoFactorAuthentication $twoFactor): JsonResponse
     {
-        $validated = $request->validate(['code' => ['required', 'string', 'min:6', 'max:21']]);
         $user = $request->user();
+
+        // A recovery code is accepted here too, so the bound covers both.
+        $validated = $request->validate(['code' => $twoFactor->proofRulesFor($user)]);
 
         if (! $twoFactor->verifyStepUp($user, $validated['code'])) {
             throw ValidationException::withMessages(['code' => __('laranail/authkit::messages.invalid_authenticator_or_recovery_code')]);
@@ -79,8 +82,10 @@ final class TwoFactorManagementController
 
     public function regenerateRecoveryCodes(Request $request, TwoFactorAuthentication $twoFactor): JsonResponse
     {
-        $validated = $request->validate(['code' => ['required', 'string', 'min:6', 'max:21']]);
         $user = $request->user();
+
+        // A recovery code is accepted here too, so the bound covers both.
+        $validated = $request->validate(['code' => $twoFactor->proofRulesFor($user)]);
 
         if (! $twoFactor->verifyStepUp($user, $validated['code'])) {
             throw ValidationException::withMessages(['code' => __('laranail/authkit::messages.invalid_authenticator_or_recovery_code')]);
