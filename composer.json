@@ -31,7 +31,8 @@
     },
     "autoload": {
         "psr-4": {
-            "Simtabi\\Laranail\\AuthKit\\": "src/"
+            "Simtabi\\Laranail\\AuthKit\\": "src/",
+            "Simtabi\\Laranail\\AuthKit\\Database\\Factories\\": "database/factories/"
         }
     },
     "autoload-dev": {
