@@ -25,6 +25,9 @@ const DECORATABLE_SERVICES = [
     Services\PasswordConfirmations::class,
     Services\PasskeyCeremonies::class,
     Services\SessionStates::class,
+    Services\AuthKitSettings::class,
+    Services\NullSettingsStore::class,
+    Services\LaranailSettingsStore::class,
 ];
 
 /** @return list<string> every named type in a parameter, property or return declaration */

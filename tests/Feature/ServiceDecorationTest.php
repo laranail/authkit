@@ -27,6 +27,8 @@ dataset('service seams', [
     'password confirmation' => [Contracts\PasswordConfirmationsInterface::class, Services\PasswordConfirmations::class],
     'passkey ceremonies'    => [Contracts\PasskeyCeremoniesInterface::class, Services\PasskeyCeremonies::class],
     'session states'        => [Contracts\SessionStatesInterface::class, Services\SessionStates::class],
+    'policy settings'       => [Contracts\AuthKitSettingsInterface::class, Services\AuthKitSettings::class],
+    'settings store'        => [Contracts\SettingsStoreInterface::class, Services\NullSettingsStore::class],
 ]);
 
 it('binds each seam to the shipped class', function (string $seam, string $class): void {

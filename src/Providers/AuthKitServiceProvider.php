@@ -156,7 +156,7 @@ class AuthKitServiceProvider extends PackageServiceProvider
 
             return match ($store) {
                 'config'            => new Services\NullSettingsStore,
-                'laranail-settings' => $app->make(Services\LaranailSettingsStore::class),
+                'laranail-settings' => new Services\LaranailSettingsStore($app, $app->make(ConfigRepository::class)),
                 default             => throw new InvalidArgumentException(sprintf(
                     "laranail.authkit.settings.store must be 'config' or 'laranail-settings', got %s. Bind SettingsStoreInterface to use another store.",
                     var_export($store, true),
