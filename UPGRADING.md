@@ -2,9 +2,24 @@
 
 Breaking changes, and what to do about them. Versions not listed here need no action.
 
+**From 0.1.x to 0.2.0**, every section from [PHP 8.5](#php-85) to
+[Coming from `laranail/otp`](#coming-from-laranailotp) applies. The last two sections,
+[Explicit service dependencies](#explicit-service-dependencies) and the move of social login, belong
+to 0.1.x.
+
 ## PHP 8.5
 
 The floor is now `^8.5`. A PHP 8.4 application stays on the previous release.
+
+## Fortify 1.43 and passkeys 0.3
+
+The Fortify floor is `^1.43`, and `laravel/passkeys` is required directly at `^0.3`. The token API
+relies on 0.3 turning a failed passkey assertion into a validation error. An application on Fortify
+1.38 to 1.42 updates both together:
+
+```bash
+composer update laravel/fortify laravel/passkeys --with-dependencies
+```
 
 ## Account lockout is on by default
 
