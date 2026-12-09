@@ -8,6 +8,7 @@ use Throwable;
 use BackedEnum;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
+use Simtabi\Laranail\AuthKit\Services;
 use Simtabi\Laranail\AuthKit\Support\AuthKit;
 use Simtabi\Laranail\AuthKit\Enums\AuthStatus;
 use Simtabi\Laranail\AuthKit\Support\AuthResult;
@@ -29,6 +30,7 @@ class LoginController extends AbstractAttemptEmailPasswordLoginController
         private \Illuminate\Contracts\Cache\Repository $cache,
         private TwoFactorAuthentication $twoFactor,
         private OneTimeCodeLimits $limits,
+        private Services\TwoFactorChallenges $challenges,
     ) {}
 
     public function store(
@@ -64,18 +66,11 @@ class LoginController extends AbstractAttemptEmailPasswordLoginController
         // and nothing else; this matches it. The flag still gates the enrolment and challenge
         // endpoints, which is what a feature switch should do.
         if ($this->twoFactor->enabled($result->user)) {
-            $challenge = bin2hex(random_bytes(32));
-            $this->cache->put(
-                'authkit:two-factor:challenge:' . hash('sha256', $challenge),
-                ['user_id' => $result->user->getAuthIdentifier(), 'guard' => $this->guard()],
-                now()->addMinutes((int) $this->config->get('laranail.authkit.two_factor.challenge_expiration_minutes', 5)),
-            );
-
-            $data = [
-                'challenge_token' => $challenge,
-                'expires_in'      => (int) $this->config->get('laranail.authkit.two_factor.challenge_expiration_minutes', 5) * 60,
-                'method'          => $this->methodFor($result->user),
-            ];
+            // One implementation of this, shared with sign-in by code, so the two cannot drift into
+            // different cache namespaces and leave one of them issuing tokens the challenge
+            // endpoint reports as expired.
+            $data = $this->challenges->issue($result->user, $this->guard())
+                + ['method' => $this->methodFor($result->user)];
 
             // Sending comes after the challenge is cached, never before: a delivery failure must
             // not stop the challenge existing, and this branch issues no token on any path, so a

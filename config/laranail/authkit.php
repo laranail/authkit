@@ -198,6 +198,29 @@ return [
         'verify_window_minutes' => (int) env(key: 'AUTHKIT_ONE_TIME_CODE_VERIFY_WINDOW_MINUTES', default: 10),
     ],
 
+    /*
+     * Sign-in by one-time code: a password alternative, not a second factor.
+     *
+     * Off by default. A code sent to a registered address proves possession of that mailbox, which
+     * is exactly what the password-reset flow already proves -- so as a *login* it is at the
+     * assurance this package already trusts, and as a *second* factor it would be worthless. An
+     * account with an enrolled factor still completes its 2FA challenge afterwards, and that is
+     * enforced structurally rather than by this flag.
+     *
+     * `channels.sms` ships off separately from `enabled`. Email costs nothing to abuse; SMS adds
+     * SIM-swap exposure and lets an unauthenticated caller make an arbitrary phone ring on the
+     * application's bill, with no account check, because the response is deliberately uniform.
+     */
+    'passwordless' => [
+        'enabled'  => (bool) env(key: 'AUTHKIT_PASSWORDLESS_ENABLED', default: false),
+        'channels' => [
+            'email' => (bool) env(key: 'AUTHKIT_PASSWORDLESS_CHANNELS_EMAIL', default: true),
+            'sms'   => (bool) env(key: 'AUTHKIT_PASSWORDLESS_CHANNELS_SMS', default: false),
+        ],
+        'challenge_expiration_minutes' => (int) env(key: 'AUTHKIT_PASSWORDLESS_CHALLENGE_EXPIRATION_MINUTES', default: 10),
+        'attempts_per_minute'          => (int) env(key: 'AUTHKIT_PASSWORDLESS_ATTEMPTS_PER_MINUTE', default: 5),
+    ],
+
     'one_time_codes' => [
         'length'           => env(key: 'AUTHKIT_ONE_TIME_CODES_LENGTH', default: 6),
         'validity_minutes' => env(key: 'AUTHKIT_ONE_TIME_CODES_VALIDITY_MINUTES', default: 10),

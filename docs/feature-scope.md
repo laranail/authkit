@@ -16,7 +16,8 @@ providers and OAuth server integration are separate packages.
 | Route authorization | Laravel's `can:` middleware is the supported idiom. AuthKit adds `laranail-authkit-can` only for the multi-guard case `can:` cannot express, where the ability must be checked against a named guard rather than the default one. See [route authorization](route-authorization.md). |
 | Account deletion | Authenticated, password-confirmed API deletion and core authentication cleanup, with hooks for application/optional-package data; see [account deletion](account-deletion.md). |
 | One-time codes | A code the server issues and a channel delivers, stored as an HMAC keyed with `APP_KEY`, expiring, with a bounded attempt budget. The core ships the store, the delivery contract and a mail channel; an SMS channel is the application's to register. A code is bound to one account, one step and one method, so it cannot be presented at another. See [one-time codes](one-time-codes.md). |
-| Magic links | Deferred from 1.0. |
+| Passwordless sign-in by one-time code | Opt-in, off by default. A code sent to a registered address or number exchanges for a bearer token. It never satisfies a second factor: an account with an enrolled factor still completes its 2FA challenge. Responses do not disclose whether an identifier is registered, and no account is created on first use. See [sign in with a one-time code](passwordless-login.md). |
+| Magic links | Still deferred from 1.0. Passwordless sign-in ships as a code the user types, not a clickable link. A link is forwardable, is prefetched by mail clients and link scanners, and puts the credential in browser history and the `Referer` header; a link flow needs its own single-use signed-URL design. |
 | Audit extension | Public lifecycle events, container contracts and Laravel/Fortify events; see [Events](events.md). |
 
 `authkit-ldap`, `authkit-sso` and `authkit-tenancy` remain experimental scaffolds and are not

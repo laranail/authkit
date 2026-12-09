@@ -142,16 +142,52 @@ class AuthKit
      * `TwoFactorAuthentication::enabled()` and nothing else, the way the preset's browser login
      * always has.
      *
-     * `routes/api.php` does gate on it: the two-factor route group is wrapped in
-     * `if (AuthKit::twoFactorEnabled())`, so this key decides whether those endpoints exist. What it
-     * must never decide is whether an enrolled factor is required, which is the regression above.
-     * This docblock claimed the opposite -- "the two-factor routes have never been gated on this
-     * key, so nothing here reads it now" -- which was wrong in both halves.
+     * `routes/api.php` gates the five `/user/two-factor*` **management** endpoints on it, so this
+     * key decides whether a user can enrol. It does **not** gate `POST /two-factor/challenge`, which
+     * is registered whenever the API is enabled: while it was gated, a core-only install answered
+     * 202 with a challenge token addressed to a route that did not exist.
+     *
+     * What this key must never decide is whether an enrolled factor is required, which is the
+     * regression above. This docblock once claimed the opposite -- "the two-factor routes have never
+     * been gated on this key, so nothing here reads it now" -- which was wrong in both halves.
      */
     public static function twoFactorEnabled(): bool
     {
         // @facade-call-exempt: Public static compatibility API resolves current configuration/request at call time, never retaining request state.
         return (bool) config(key: 'laranail.authkit.two_factor.enabled', default: false);
+    }
+
+    /**
+     * A dedicated boolean, not a Fortify feature name.
+     *
+     * The `SOCIAL_LOGIN` constant above lives here because two packages that cannot see each other
+     * have to agree on a string. Sign-in by code has no such pair: the core owns the key and is its
+     * only reader. It is also a login path that mints tokens, which is the class of switch whose
+     * docblock already carries a warning, and nothing is ever *enrolled* in it -- so an off flag
+     * removes the endpoints unambiguously, with no account state it could be waiving.
+     */
+    public static function passwordlessEnabled(): bool
+    {
+        // @facade-call-exempt: Public static compatibility API resolves current configuration/request at call time, never retaining request state.
+        return (bool) config(key: 'laranail.authkit.passwordless.enabled', default: false);
+    }
+
+    /**
+     * The channels a caller may ask for, which is not the same as the channels that can deliver.
+     *
+     * A channel switched off here is refused in validation, before anything is resolved or sent.
+     * SMS ships off: see `docs/security.md` -- passwordless by email adds no trust assumption the
+     * account did not already rest on, while SMS adds SIM swap and lets an unauthenticated caller
+     * make an arbitrary phone ring on the application's bill.
+     *
+     * @return list<string>
+     */
+    public static function passwordlessChannels(): array
+    {
+        // @facade-call-exempt: Public static compatibility API resolves current configuration/request at call time, never retaining request state.
+        $channels = (array) config(key: 'laranail.authkit.passwordless.channels', default: ['email' => true]);
+
+        return array_values(array_keys(array_filter($channels, static fn (mixed $on): bool => (bool) $on)));
     }
 
     public static function apiPrefix(): string

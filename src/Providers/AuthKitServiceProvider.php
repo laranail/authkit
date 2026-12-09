@@ -91,6 +91,8 @@ class AuthKitServiceProvider extends PackageServiceProvider
         $this->app->bind(abstract: Contracts\LoginUserInterface::class, concrete: Actions\LoginUser::class);
         $this->app->bind(abstract: Contracts\IdentityLinkingInterface::class, concrete: Services\IdentityLinking::class);
         $this->app->bind(Contracts\DeleteUserInterface::class, Actions\DeleteUser::class);
+        $this->app->bind(Contracts\StartPasswordlessLoginInterface::class, Actions\StartPasswordlessLogin::class);
+        $this->app->bind(Contracts\CompletePasswordlessLoginInterface::class, Actions\CompletePasswordlessLogin::class);
         $this->app->bind(abstract: Contracts\LogoutUserInterface::class, concrete: Actions\LogoutUser::class);
         $this->app->bind(abstract: Contracts\IssueTokenForUserInterface::class, concrete: Actions\IssueTokenForUser::class);
         $this->app->singleton(Contracts\TokenIssuerRegistryInterface::class, function (): Services\TokenIssuerRegistry {
@@ -232,6 +234,10 @@ class AuthKitServiceProvider extends PackageServiceProvider
 
         // Keyed on the account, so one user cannot spend another's allowance behind a shared IP --
         // and falling back to the address only when there is no authenticated user.
+        $limiter->for('authkit-passwordless', fn (\Illuminate\Http\Request $request) => \Illuminate\Cache\RateLimiting\Limit::perMinute(
+            max(1, (int) $this->app['config']->get('laranail.authkit.passwordless.attempts_per_minute', 5)),
+        )->by('authkit:passwordless:' . $request->ip()));
+
         $limiter->for('authkit-one-time-code-send', fn (\Illuminate\Http\Request $request) => \Illuminate\Cache\RateLimiting\Limit::perMinute(
             max(1, (int) $this->app['config']->get('laranail.authkit.one_time_code.sends_per_minute', 5)),
         )->by('authkit:code-send:' . ($request->user()?->getAuthIdentifier() ?? $request->ip())));

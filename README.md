@@ -104,6 +104,7 @@ The documentation lives in this repository under [`docs/`](docs/).
 - [Profile management](docs/profile-management.md) · [Email verification](docs/email-verification.md)
 - [Browser sessions](docs/browser-sessions.md) · [API routes](docs/api-routes.md) · [API tokens](docs/api-tokens.md)
 - [Two-factor authentication](docs/two-factor-authentication.md) · [One-time codes](docs/one-time-codes.md)
+- [Sign in with a one-time code](docs/passwordless-login.md) — an opt-in password alternative that never satisfies a second factor.
 - [Identity linking](docs/identity-linking.md)
 - [Social login](https://github.com/laranail/authkit-social-login/blob/main/docs/social-login.md) · [Passkeys](docs/passkeys.md)
 

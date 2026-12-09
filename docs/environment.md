@@ -40,6 +40,11 @@ keys are explained in [Configuration](configuration.md).
 | `AUTHKIT_ONE_TIME_CODE_RESEND_DAILY_MAX` |
 | `AUTHKIT_ONE_TIME_CODE_VERIFY_MAX_ATTEMPTS` |
 | `AUTHKIT_ONE_TIME_CODE_SENDS_PER_MINUTE` | `5` | Code sends a minute per account, through the route's named limiter. |
+| `AUTHKIT_PASSWORDLESS_ENABLED` | `false` | Registers the two sign-in-by-code endpoints. |
+| `AUTHKIT_PASSWORDLESS_CHANNELS_EMAIL` | `true` | Allows `channel=email` at the start endpoint. |
+| `AUTHKIT_PASSWORDLESS_CHANNELS_SMS` | `false` | Allows `channel=sms`; a channel must also be registered. |
+| `AUTHKIT_PASSWORDLESS_CHALLENGE_EXPIRATION_MINUTES` | `10` | Lifetime of a sign-in-by-code challenge token. |
+| `AUTHKIT_PASSWORDLESS_ATTEMPTS_PER_MINUTE` | `5` | The sign-in-by-code routes' named limiter, per address. |
 | `AUTHKIT_TWO_FACTOR_CHALLENGE_ATTEMPTS_PER_MINUTE` | `10` | Challenge submissions a minute per address, through the route's named limiter. |
 | `AUTHKIT_TWO_FACTOR_METHODS_TOTP` | `true` | Allows new authenticator-app enrolments. |
 | `AUTHKIT_TWO_FACTOR_METHODS_EMAIL` | `false` | Allows new email-code enrolments. |

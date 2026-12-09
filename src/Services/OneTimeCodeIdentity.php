@@ -50,17 +50,57 @@ final class OneTimeCodeIdentity
         ?string $guard = null,
     ): string {
         $guard ??= (string) $this->config->get('laranail.authkit.guard', 'web');
+
+        return $this->digest($purpose, $this->accountKey->for($user, $guard), $method);
+    }
+
+    /**
+     * The identifier for an identifier that belongs to no account.
+     *
+     * Sign-in by code answers the same 202 whether or not the identifier is registered, and a
+     * uniform body is only half of that: "a code row exists" against "it does not" is the same
+     * oracle one layer down. So an unknown identifier gets a real code row here, under an
+     * identifier derived from what was submitted rather than from an account, and nothing is ever
+     * sent to it.
+     *
+     * The point is that every query downstream is then identical -- the attempt reservation, the
+     * token comparison, the exhaustion delete -- so a caller cannot tell the two apart by counting
+     * queries or by what the response says. `user_id` on the cached challenge is what decides
+     * whether a token can be issued, and for one of these it is null, so a code nobody was sent
+     * cannot become a session even if it were somehow guessed.
+     *
+     * The submitted identifier is keyed with `app.key` before it is used, so the code table still
+     * holds no address or phone number -- including for probes.
+     */
+    public function forUnknown(string $identifier, OneTimeCodePurpose $purpose, TwoFactorMethod $method): string
+    {
+        $key = $this->appKey();
+
+        return $this->digest(
+            $purpose,
+            'unregistered:' . hash_hmac('sha256', mb_strtolower(trim($identifier)), $key),
+            $method,
+        );
+    }
+
+    private function digest(OneTimeCodePurpose $purpose, string $account, TwoFactorMethod $method): string
+    {
+        return hash_hmac('sha256', implode("\0", [
+            self::VERSION,
+            $purpose->value,
+            $account,
+            $method->value,
+        ]), $this->appKey());
+    }
+
+    private function appKey(): string
+    {
         $key = (string) $this->config->get('app.key');
 
         if ($key === '') {
             throw new RuntimeException('The application key [app.key] is not set; one-time codes cannot be stored safely.');
         }
 
-        return hash_hmac('sha256', implode("\0", [
-            self::VERSION,
-            $purpose->value,
-            $this->accountKey->for($user, $guard),
-            $method->value,
-        ]), $key);
+        return $key;
     }
 }

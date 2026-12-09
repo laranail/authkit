@@ -38,7 +38,7 @@ final class TwoFactorChallengeController
             'code' => ['required', 'string', 'min:1', 'max:64', 'regex:/^[\x21-\x7e]+$/'],
         ]);
 
-        $key = 'authkit:two-factor:challenge:' . hash('sha256', $validated['challenge_token']);
+        $key = \Simtabi\Laranail\AuthKit\Services\TwoFactorChallenges::keyFor($validated['challenge_token']);
 
         $consume = function () use ($key, $validated, $twoFactor, $issuer, $limits): JsonResponse {
             $challenge = $this->cache->get($key);

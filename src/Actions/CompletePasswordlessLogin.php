@@ -1,0 +1,182 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Simtabi\Laranail\AuthKit\Actions;
+
+use Throwable;
+use BackedEnum;
+use Illuminate\Contracts\Config\Repository;
+use Illuminate\Contracts\Events\Dispatcher;
+use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Validation\ValidationException;
+use Illuminate\Contracts\Cache\Repository as Cache;
+use Simtabi\Laranail\AuthKit\Services\OneTimeCodes;
+use Simtabi\Laranail\AuthKit\Services\AccountLockout;
+use Simtabi\Laranail\AuthKit\Support\UserModelResolver;
+use Simtabi\Laranail\AuthKit\Services\LoginRiskAssessor;
+use Simtabi\Laranail\AuthKit\Services\OneTimeCodeLimits;
+use Simtabi\Laranail\AuthKit\Support\PasswordlessOutcome;
+use Simtabi\Laranail\AuthKit\Services\TwoFactorChallenges;
+use Simtabi\Laranail\AuthKit\Events\PasswordlessCodeAccepted;
+use Simtabi\Laranail\AuthKit\Events\PasswordlessCodeRejected;
+use Simtabi\Laranail\AuthKit\Services\TwoFactorAuthentication;
+use Simtabi\Laranail\AuthKit\Contracts\IssueTokenForUserInterface;
+use Simtabi\Laranail\AuthKit\Contracts\CompletePasswordlessLoginInterface;
+
+/**
+ * Exchanges a code for a bearer token -- or, for an account with a factor, for a 2FA challenge.
+ *
+ * **A code never satisfies a second factor, and the enforcement is structural.** The only path
+ * that reaches `IssueTokenForUserInterface::execute()` is the one where
+ * `TwoFactorAuthentication::enabled()` is false; the other returns a challenge and no token. A code
+ * sent to a registered address proves possession of that mailbox or number, which is exactly what a
+ * password reset proves. If it also carried `two-factor:verified`, mailbox access would walk
+ * through every route behind `laranail-authkit-two-factor` -- the whole protection a TOTP user
+ * bought.
+ *
+ * **The lockout is honoured but never fed**, and the asymmetry is deliberate. The counter is driven
+ * by *password* failures. An attacker who starts this flow against a victim's address holds a
+ * challenge token, so if a wrong code recorded a failure they could burn the counter to its
+ * threshold and lock the victim out of password login -- a free denial of service. Code guessing is
+ * already bounded by the store's attempt budget and `OneTimeCodeLimits`, neither of which denies the
+ * victim anything.
+ *
+ * **Risk is recorded by calling `LoginRiskAssessor::record()`, not by dispatching a `Login`
+ * event.** A synthetic `Illuminate\Auth\Events\Login` would be a lie that every other package's
+ * listeners act on, and it would route into this package's own lockout listener, which throws
+ * mid-action.
+ */
+final class CompletePasswordlessLogin implements CompletePasswordlessLoginInterface
+{
+    public function __construct(
+        private Repository $config,
+        private Cache $cache,
+        private Dispatcher $events,
+        private OneTimeCodes $codes,
+        private OneTimeCodeLimits $limits,
+        private AccountLockout $lockout,
+        private LoginRiskAssessor $risk,
+        private TwoFactorAuthentication $twoFactor,
+        private TwoFactorChallenges $challenges,
+        private IssueTokenForUserInterface $issuer,
+    ) {}
+
+    public function execute(string $challengeToken, string $code, ?string $ip, ?string $userAgent): PasswordlessOutcome
+    {
+        $key = StartPasswordlessLogin::keyFor($challengeToken);
+        $entry = $this->cache->get($key);
+
+        if (! is_array($entry) || ! array_key_exists('identifier', $entry)) {
+            $this->events->dispatch(new PasswordlessCodeRejected('challenge_expired'));
+
+            throw ValidationException::withMessages([
+                'code' => __('laranail/authkit::messages.challenge_expired'),
+            ]);
+        }
+
+        $user = $entry['user_id'] === null ? null : $this->resolve($entry);
+
+        // Before the code is checked, so a locked account is refused the same way the challenge
+        // endpoint refuses it -- and only for a real account, because asking about a decoy would
+        // query a table with nothing to find and tell the caller so through its timing.
+        if ($user !== null) {
+            $this->lockout->assertUnlocked($user, (string) $entry['guard']);
+            $this->limits->assertCanVerify($user);
+        }
+
+        // Always run, and run first, so the registered and unregistered paths issue the identical
+        // queries. Its result cannot promote a decoy: `user_id` is null there, and the check below
+        // does not consult this.
+        $valid = $this->codes->validate((string) $entry['identifier'], $code);
+
+        if ($user === null || ! $valid) {
+            if ($user !== null) {
+                // Not `AccountLockout::recordFailure()`. See the class docblock: that counter is
+                // the password's, and feeding it here hands an attacker a denial of service
+                // against an account they cannot otherwise touch.
+                $this->limits->recordVerifyFailure($user);
+            }
+
+            $this->events->dispatch(new PasswordlessCodeRejected('invalid_code'));
+
+            throw ValidationException::withMessages([
+                'code' => __('laranail/authkit::messages.invalid_verification_code'),
+            ]);
+        }
+
+        $this->cache->forget($key);
+        $this->limits->clearVerifyFailures($user);
+        $this->risk->record($user, (string) $entry['guard'], $ip, $userAgent, successful: true);
+
+        $secondFactor = $this->twoFactor->enabled($user);
+
+        $this->events->dispatch(new PasswordlessCodeAccepted(
+            $user::class,
+            (string) $user->getAuthIdentifier(),
+            (string) ($entry['channel'] ?? ''),
+            $secondFactor,
+        ));
+
+        if ($secondFactor) {
+            $challenge = $this->challenges->issue($user, (string) $entry['guard']);
+
+            // The challenge needs its own code, for its own purpose. Without this the account was
+            // handed `mfa_required` and nothing to answer it with -- the codes are bound per step,
+            // so the sign-in code cannot complete the challenge, which is the property that makes
+            // them safe to share a store.
+            //
+            // For an email-factor account signing in by email code this is a second code to the
+            // same mailbox for no added assurance. That cost is taken deliberately: refusing
+            // same-channel sign-in at `start` needs a non-uniform response and reopens
+            // enumeration, and skipping the challenge is the fail-open this class exists to
+            // prevent. `docs/passwordless-login.md` recommends the pairings that avoid it.
+            $challenge += $this->sendSecondFactorCode($user);
+
+            return PasswordlessOutcome::needsSecondFactor($challenge);
+        }
+
+        return PasswordlessOutcome::signedIn($this->issuer->execute(
+            user: $user,
+            name: 'api-passwordless',
+            // Named rather than defaulted, because this is the line the class exists to protect.
+            twoFactorVerified: false,
+        ));
+    }
+
+    /** @return array{destination_hint?: string, code_expires_in?: int} */
+    private function sendSecondFactorCode(Authenticatable $user): array
+    {
+        $method = \Simtabi\Laranail\AuthKit\Enums\TwoFactorMethod::tryFrom(
+            (string) ($user->two_factor_method instanceof BackedEnum
+                ? $user->two_factor_method->value
+                : $user->two_factor_method),
+        );
+
+        if ($method !== \Simtabi\Laranail\AuthKit\Enums\TwoFactorMethod::EMAIL
+            && $method !== \Simtabi\Laranail\AuthKit\Enums\TwoFactorMethod::SMS) {
+            return [];
+        }
+
+        try {
+            $hint = $this->twoFactor->sendCode($user, \Simtabi\Laranail\AuthKit\Enums\OneTimeCodePurpose::TwoFactorChallenge);
+        } catch (Throwable) {
+            // As on the password path: a recovery code still completes the challenge, and the
+            // reason has already reached the application through `OneTimeCodeDeliveryFailed`.
+            return [];
+        }
+
+        return [
+            'destination_hint' => $hint,
+            'code_expires_in'  => (int) $this->config->get('laranail.authkit.one_time_codes.validity_minutes', 10) * 60,
+        ];
+    }
+
+    /** @param array{user_id: mixed, guard: mixed} $entry */
+    private function resolve(array $entry): ?Authenticatable
+    {
+        $model = UserModelResolver::resolve((string) $entry['guard']);
+
+        return $model::query()->find($entry['user_id']);
+    }
+}

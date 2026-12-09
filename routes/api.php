@@ -64,6 +64,18 @@ Route::prefix(AuthKit::apiPrefix())
             });
         }
 
+        if (AuthKit::passwordlessEnabled()) {
+            // Both named limiters, for the reason the challenge route is: a bare `throttle:n,1`
+            // beside the group's shares one counter and does not limit the route.
+            Route::post('/passwordless/start', [Api\PasswordlessLoginController::class, 'start'])
+                ->middleware('throttle:authkit-passwordless')
+                ->name('passwordless.start');
+
+            Route::post('/passwordless/verify', [Api\PasswordlessLoginController::class, 'verify'])
+                ->middleware('throttle:authkit-passwordless')
+                ->name('passwordless.verify');
+        }
+
         Route::post('/logout', Api\LogoutController::class)
             ->middleware(AuthKit::apiTokenMiddleware())
             ->name('logout');

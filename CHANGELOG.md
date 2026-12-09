@@ -60,6 +60,42 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   a fresh budget of guesses without limit, and the route throttle is per-address and does not bound
   it. A configured cooldown of `0` still leaves a one-second floor.
 
+- Sign in with a one-time code, opt-in and off by default: `POST /passwordless/start` and
+  `POST /passwordless/verify`, behind `AuthKit::passwordlessEnabled()`, with
+  `Contracts\StartPasswordlessLoginInterface` and `Contracts\CompletePasswordlessLoginInterface`
+  bound to `Actions\StartPasswordlessLogin` and `Actions\CompletePasswordlessLogin`. Two events,
+  `PasswordlessCodeAccepted` and `PasswordlessCodeRejected`; the latter carries a `reason` and no
+  identifier, and has no `unknown_identifier` reason, because a listener logging one would rebuild
+  the enumeration oracle in the application's audit log.
+
+  **A code never satisfies a second factor, enforced structurally.** The only path reaching the
+  token issuer is the one where no factor is enrolled; an enrolled account gets `202 mfa_required`
+  and the ordinary challenge, with its own code sent for its own purpose. A code proves possession
+  of a mailbox or number, which is what a password reset proves — if it carried
+  `two-factor:verified`, mailbox access would walk through every route behind
+  `laranail-authkit-two-factor`.
+
+  **Non-disclosure is structural, not a wording choice.** An unregistered identifier mints a real
+  but unsendable code row under a decoy identifier and a challenge cached with `user_id: null`, so
+  verification runs identical code-store queries either way; nothing is sent and no event is
+  dispatched. What is *not* equalised is stated in the docs: account-scoped lookups differ by one
+  query, and timing equalisation is best-effort rather than asserted. There is no
+  `disclose_unknown_identifier` switch.
+
+  **The lockout is honoured but never fed**: a wrong code records no lockout failure, because that
+  counter is the password's and feeding it would let anyone holding a challenge token lock a victim
+  out of password sign-in. A successful sign-in calls `LoginRiskAssessor::record()` rather than
+  dispatching a synthetic `Login` event.
+
+  No account is created on first use — with a uniform response, creating one would make `start` an
+  unauthenticated account-creation endpoint that fabricates a row for every typo and every probe.
+- `Services\TwoFactorChallenges`, extracted so the password login and sign-in by code mint the
+  challenge token in one place. Two inline copies of a cache key is how the two would have drifted
+  into different namespaces, and the symptom would have been a challenge token the challenge
+  endpoint reports as expired.
+- `OneTimeCodeIdentity::forUnknown()`, which keys the submitted identifier with `app.key` before
+  using it, so the code table holds no address even for an enumeration probe.
+
 ### Documentation
 
 - `docs/two-factor-authentication.md` gains the three methods, channel enrolment, the destination
