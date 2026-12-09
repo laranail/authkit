@@ -114,6 +114,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- The two-factor migration no longer collides with Fortify's own
+  `2014_10_12_200000_add_two_factor_columns_to_users_table`. It shares three of the four columns, and
+  `docs/installation.md` tells applications to publish this package's tag, so on any Fortify
+  application the two met at `duplicate column name: two_factor_secret` and neither could run. Each
+  column is now added only when absent. A rollback drops `two_factor_method`, which this package
+  owns, and leaves Fortify's three where Fortify's migration has run -- dropping them would destroy
+  another package's columns and the secrets in them; where it has not run, all four are dropped.
+
 - `TwoFactorMigrationTest`'s two constraint assertions take a savepoint for their expected-to-fail
   inserts **on PostgreSQL only**. MySQL and MariaDB implicitly commit on DDL, so the transaction
   Laravel still counts is closed by then and the rollback fails with `1305 SAVEPOINT trans2 does not

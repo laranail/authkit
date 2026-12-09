@@ -91,6 +91,19 @@ prefix in `route:list`. Follow [Getting started](getting-started.md) to register
 bearer token. For browser pages install [authkit-preset](https://github.com/laranail/authkit-preset);
 for provider login install [authkit-social-login](https://github.com/laranail/authkit-social-login).
 
+## Running alongside Fortify's own migration
+
+Three of the four two-factor columns -- `two_factor_secret`, `two_factor_recovery_codes` and
+`two_factor_confirmed_at` -- are also added by Fortify's
+`2014_10_12_200000_add_two_factor_columns_to_users_table`, which ships enabled in any application
+using `laravel/fortify`. This package's migration adds each column **only when it is absent**, so
+publishing both is safe in either order and running either twice is a no-op.
+
+`two_factor_method` is the only one of the four this package owns, and it is the only one a rollback
+of this migration drops where Fortify's migration has run -- Fortify's own `down()` owns the other
+three, and the enrolled secrets in them. Where Fortify's migration has **not** run, this migration
+created all four and its rollback takes all four.
+
 ---
 
 [← Docs index](../README.md#documentation)
