@@ -17,7 +17,20 @@ use Simtabi\Laranail\AuthKit\Http\Controllers\Api\LoginController;
  * which is the caller these tests exist for.
  *
  * Its old body minted a token unconditionally. These pin that it cannot do so again.
+ *
+ * The method is protected, so it is reached through a subclass. That replaced an `@internal`
+ * `passedForTest()` seam on the production controller: a subclass is compiled against the real
+ * signature, so renaming or re-typing `passed()` fails here, and production code no longer carries
+ * a method whose only caller was this file.
  */
+final class PassedProbe extends LoginController
+{
+    public function probePassed(AuthResult $result): JsonResponse
+    {
+        return $this->passed(Request::create('/login', 'POST'), $result);
+    }
+}
+
 it('gates a two-factor account at the parent dispatch seam, instead of minting a token', function (): void {
     $user = User::factory()->create();
     $user->forceFill([
@@ -25,14 +38,14 @@ it('gates a two-factor account at the parent dispatch seam, instead of minting a
         'two_factor_confirmed_at' => now(),
     ])->save();
 
-    $controller = app(LoginController::class);
+    $controller = app(PassedProbe::class);
 
     // Non-vacuity: the factor must really be enabled, or the assertion below passes for the
     // wrong reason.
     expect(app(\Simtabi\Laranail\AuthKit\Services\TwoFactorAuthentication::class)->enabled($user->fresh()))
         ->toBeTrue();
 
-    $response = $controller->passedForTest(Request::create('/login', 'POST'), AuthResult::passed($user->fresh()));
+    $response = $controller->probePassed(AuthResult::passed($user->fresh()));
 
     expect($response)->toBeInstanceOf(JsonResponse::class)
         ->and($response->getStatusCode())->toBe(202);
@@ -57,8 +70,7 @@ it('issues a token at that seam for an account with no factor', function (): voi
     expect(app(\Simtabi\Laranail\AuthKit\Services\TwoFactorAuthentication::class)->enabled($user))
         ->toBeFalse();
 
-    $response = app(LoginController::class)
-        ->passedForTest(Request::create('/login', 'POST'), AuthResult::passed($user));
+    $response = app(PassedProbe::class)->probePassed(AuthResult::passed($user));
 
     // The positive half: a seam that only ever refused would satisfy the test above while breaking
     // the consumer subclass it exists for.

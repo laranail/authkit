@@ -50,21 +50,6 @@ class LoginController extends AbstractAttemptEmailPasswordLoginController
         };
     }
 
-    /**
-     * The one caller of `passed()` that exists, so its behaviour can be pinned.
-     *
-     * `passed()` is protected and unreachable through this controller's routes, which is how an
-     * undefined variable inside it survived a suite run. A test cannot reach it without either
-     * reflection, which passes even when the signature changes, or a seam. This is the seam, and it
-     * is the narrowest one: it forwards and nothing more.
-     *
-     * @internal Not part of the package's API. Present so `ApiLoginDispatchTest` can reach `passed()`.
-     */
-    public function passedForTest(Request $request, AuthResult $result): JsonResponse
-    {
-        return $this->passed(request: $request, result: $result);
-    }
-
     protected function guard(): string
     {
         return AuthKit::guard();

@@ -366,6 +366,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   move to `verifyStepUp()` rather than `verifyChallenge()`, because only the first will send its
   own code once the channels land.
 
+### Removed
+
+- `Api\LoginController::passedForTest()`, an `@internal` method whose only caller was
+  `tests/Feature/ApiLoginDispatchTest.php`. That test now reaches `passed()` through a test-local
+  subclass, which is compiled against the real signature and so fails on a rename where the seam
+  could not. It was marked `@internal` from the day it was added and nothing in the estate called it.
+
 ## [0.1.3] - 2026-11-30
 
 ### Added
