@@ -8,6 +8,9 @@ use Illuminate\Foundation\Http\FormRequest;
 
 class CheckEmailExistsRequest extends FormRequest
 {
+    /**
+     * @return array<string, array<int, string>>
+     */
     public function rules(): array
     {
         return [

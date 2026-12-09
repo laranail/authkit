@@ -11,7 +11,7 @@ abstract class AbstractEmailVerificationPromptController extends AbstractAuthCon
 {
     public function __invoke(Request $request): mixed
     {
-        if ($request->user()->hasVerifiedEmail()) {
+        if ($this->authenticatedUser($request)->hasVerifiedEmail()) {
             return $this->verifiedResponse($request);
         }
 

@@ -51,9 +51,12 @@ final class PasswordlessLoginController
             ], 202)->header('Cache-Control', 'no-store');
         }
 
+        $token = $outcome->signedInToken();
+
         return response()->json([
             'status' => 'success',
-            'data'   => ['token' => $outcome->token->token, 'user' => $outcome->token->user],
+            // Resolved once: the accessor validates, so calling it twice validates twice.
+            'data' => ['token' => $token->token, 'user' => $token->user],
         ])->header('Cache-Control', 'no-store');
     }
 }

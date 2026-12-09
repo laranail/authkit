@@ -102,6 +102,8 @@ final class TwoFactorAuthentication
      * Derived from the generator rather than written out, so the two cannot drift: a channel code's
      * length is configuration, and hardcoding `size:6` beside a configured length of 8 rejects every
      * code the package issues.
+     *
+     * @return array<int, string>
      */
     public function codeRulesFor(Authenticatable $user): array
     {
@@ -117,6 +119,8 @@ final class TwoFactorAuthentication
      * A bound, not a shape, because the two alternatives have no common form -- six digits or a
      * 21-character recovery code. The bound is computed from both, so a configured channel length
      * outside that range widens it instead of being refused.
+     *
+     * @return array<int, string>
      */
     public function proofRulesFor(Authenticatable $user): array
     {
@@ -136,6 +140,8 @@ final class TwoFactorAuthentication
      *
      * Named for its method because a code sent to an address or a phone enrolls differently: there
      * is no secret to show and nothing to scan. `beginChannel()` joins it when those land.
+     *
+     * @return array{secret: string, qr_code_url: string}
      */
     public function beginTotp(Authenticatable $user): array
     {
@@ -170,7 +176,9 @@ final class TwoFactorAuthentication
         ];
     }
 
-    /** Confirm enrollment and return one-time recovery codes. */
+    /** Confirm enrollment and return one-time recovery codes.     *
+     * @return array<int, string>|null The fresh recovery codes, or null when the code was refused.
+     */
     public function confirm(Authenticatable $user, string $code): ?array
     {
         $codes = $this->withUserLock($user, fn (): ?array => $this->confirmLocked($user, $code));
@@ -245,6 +253,8 @@ final class TwoFactorAuthentication
     /**
      * @deprecated Use beginTotp(). Kept because `laranail/authkit-preset` and applications call it;
      *             may be removed in the next minor after 0.1.
+     *
+     * @return array{secret: string, qr_code_url: string}
      */
     public function begin(Authenticatable $user): array
     {
@@ -305,6 +315,9 @@ final class TwoFactorAuthentication
         }
     }
 
+    /**
+     * @return array<int, string>
+     */
     public function recoveryCodes(Authenticatable $user): array
     {
         $stored = $this->value($user, 'two_factor_recovery_codes');
@@ -322,6 +335,9 @@ final class TwoFactorAuthentication
         return is_array($codes) ? $codes : [];
     }
 
+    /**
+     * @return array<int, string>
+     */
     public function rotateRecoveryCodes(Authenticatable $user): array
     {
         $codes = array_map(static fn (): string => RecoveryCode::generate(), range(1, 8));
@@ -347,6 +363,9 @@ final class TwoFactorAuthentication
         }
     }
 
+    /**
+     * @return array<int, string>|null
+     */
     private function confirmLocked(Authenticatable $user, string $code): ?array
     {
         if ($this->value($user, 'two_factor_confirmed_at') !== null) {
@@ -466,6 +485,9 @@ final class TwoFactorAuthentication
         return $value instanceof BackedEnum ? $value->value : $value;
     }
 
+    /**
+     * @param array<string, mixed> $attributes
+     */
     private function fill(Authenticatable $user, array $attributes): void
     {
         if (method_exists($user, 'forceFill')) {

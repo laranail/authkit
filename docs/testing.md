@@ -69,6 +69,45 @@ Adding Larastan found five real defects, and they were fixed rather than baselin
 Four of the five are the same shape: this package types against Laravel's contracts, which is
 correct, and called methods only the concrete classes declare.
 
+## Why the baseline is 14 entries and not 56
+
+The baseline opened at 83 entries covering 100 errors. Closing two groups took it to 14, and what
+each group turned out to be is worth more than the number.
+
+**Twenty-seven were undeclared array shapes**, which sounds mechanical and mostly was -- `via()`
+returns `array<int, string>`, a `rules()` method returns `array<string, array<int, string>>`. Two
+were not. `Illuminate\Contracts\Auth\Authenticatable` written into a docblock **without an import**
+resolves against the current namespace, so three Fortify action files silently named
+`…\AuthKit\Actions\Authenticatable`, a class that does not exist. PHPStan reported it sixteen
+times -- and the damage is not the sixteen reports. An unknown parameter type makes the analyser
+stop reasoning about that variable, so every real finding about `$user` in those three files was
+being **suppressed** by the annotation meant to describe it. Writing the annotation and believing
+it would have been worse than leaving the shape undeclared.
+
+The repair also corrected the type: those bodies call `forceFill()`, `getTable()` and `getKey()`
+beside `getAuthIdentifier()`, so the honest type is the intersection `Authenticatable&Model`, which
+is what they now declare. Fortify's own contracts leave the parameter untyped, so a native type
+would break the signature -- the docblock is the only place it can be stated.
+
+**Twenty-one were labelled "cache reads typed mixed", and not one of them was a cache read.** They
+were four unrelated things: nine container-as-array reads (`$app['config']` on a contract that
+declares no `ArrayAccess`), eight more nullability sites, three reads off a `?stdClass` query row,
+and one offset on `mixed`. Two of those are worth stating plainly:
+
+- **Eight were the nullability seam that had been reported as closed.** The three `final` API
+  controllers were wired to the invariant; the three abstract email-verification controllers were
+  not. The trait now sits on `AbstractAuthController`, so all of them inherit it, and
+  `PasswordlessOutcome` gained `signedInToken()` for the same reason `AuthResult` gained
+  `authenticated()`.
+- **Three were a lockout counter that failed open.** `AccountLockout::change()` reads the row with
+  `insertOrIgnore` then `first()`. Reading on through a null row is not harmless: PHP warns and
+  evaluates every attribute to null, which reads as *fresh account, no failures* -- a free attempt,
+  and a lockout that has silently stopped counting. It now refuses instead of granting.
+
+One finding was reported and deliberately not changed: `Api\LoginController::$cache` is injected,
+assigned and never read. Removing an injected dependency changes a constructor signature, so it
+waits for a decision rather than being tidied away.
+
 ## The baseline cannot absorb a defect
 
 `--generate-baseline` records whatever is true when it runs. That is the point of it, and it is also

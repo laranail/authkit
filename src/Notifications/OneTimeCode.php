@@ -23,6 +23,9 @@ final class OneTimeCode extends Notification
         public readonly int $expiresInMinutes,
     ) {}
 
+    /**
+     * @return array<int, string>
+     */
     public function via(object $notifiable): array
     {
         return ['mail'];

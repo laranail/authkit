@@ -11,6 +11,9 @@ final class VerifyEmailChange extends Notification
 {
     public function __construct(public readonly string $url, public readonly int $minutes) {}
 
+    /**
+     * @return array<int, string>
+     */
     public function via(object $notifiable): array
     {
         return ['mail'];

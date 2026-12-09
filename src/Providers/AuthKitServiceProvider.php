@@ -12,6 +12,9 @@ use Simtabi\Laranail\AuthKit\Services;
 use Simtabi\Laranail\AuthKit\Contracts;
 use Simtabi\Laranail\Package\Tools\Package;
 use Simtabi\Laranail\AuthKit\Models\Passkey;
+use Illuminate\Contracts\Auth\Factory as AuthFactory;
+use Illuminate\Contracts\Events\Dispatcher as EventDispatcher;
+use Illuminate\Contracts\Config\Repository as ConfigRepository;
 use Simtabi\Laranail\Package\Tools\Providers\PackageServiceProvider;
 
 class AuthKitServiceProvider extends PackageServiceProvider
@@ -122,14 +125,14 @@ class AuthKitServiceProvider extends PackageServiceProvider
             // The checks are resolved here rather than inside the service, so the service holds
             // no container and a test can hand it exactly the checks under test.
             $checks = [];
-            foreach ((array) $app['config']->get('laranail.authkit.suspicious_login.checks', []) as $check) {
+            foreach ((array) $app->make(ConfigRepository::class)->get('laranail.authkit.suspicious_login.checks', []) as $check) {
                 $checks[] = $app->make($check);
             }
 
             return new Services\LoginRiskAssessor(
                 $app->make(\Illuminate\Database\DatabaseManager::class),
-                $app['config'],
-                $app['events'],
+                $app->make(ConfigRepository::class),
+                $app->make(EventDispatcher::class),
                 $app->make(\Illuminate\Contracts\Notifications\Dispatcher::class),
                 $app->make(Services\AccountLockout::class),
                 $checks,
@@ -143,12 +146,12 @@ class AuthKitServiceProvider extends PackageServiceProvider
 
         // Passkeys, social providers and pending browser MFA may call a session guard directly.
         // Reject those sign-ins too, undoing the guard's staged session/remember-cookie changes.
-        $this->app['events']->listen(\Illuminate\Auth\Events\Login::class, function (\Illuminate\Auth\Events\Login $event): void {
+        $this->app->make(EventDispatcher::class)->listen(\Illuminate\Auth\Events\Login::class, function (\Illuminate\Auth\Events\Login $event): void {
             $remaining = $this->app->make(Services\AccountLockout::class)->retryAfter($event->user, $event->guard);
             if ($remaining === 0) {
                 return;
             }
-            $guard = $this->app['auth']->guard($event->guard);
+            $guard = $this->app->make(AuthFactory::class)->guard($event->guard);
             if ($guard instanceof \Illuminate\Contracts\Auth\StatefulGuard) {
                 if (method_exists($guard, 'logoutCurrentDevice')) {
                     $guard->logoutCurrentDevice();
@@ -156,7 +159,7 @@ class AuthKitServiceProvider extends PackageServiceProvider
                     $guard->logout();
                 }
             }
-            $this->app['events']->dispatch(new \Simtabi\Laranail\AuthKit\Events\AuthenticationFailed($event->guard, 'locked'));
+            $this->app->make(EventDispatcher::class)->dispatch(new \Simtabi\Laranail\AuthKit\Events\AuthenticationFailed($event->guard, 'locked'));
             throw new \Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException(
                 $remaining,
                 __('laranail/authkit::messages.account_locked', ['seconds' => $remaining]),
@@ -165,11 +168,11 @@ class AuthKitServiceProvider extends PackageServiceProvider
 
         // Registered after the lockout listener above, which throws for a locked account, so a
         // rejected sign-in is never recorded as a successful one.
-        $this->app['events']->listen(\Illuminate\Auth\Events\Login::class, function (\Illuminate\Auth\Events\Login $event): void {
+        $this->app->make(EventDispatcher::class)->listen(\Illuminate\Auth\Events\Login::class, function (\Illuminate\Auth\Events\Login $event): void {
             $this->recordLoginRisk($event->user, $event->guard, successful: true);
         });
 
-        $this->app['events']->listen(\Illuminate\Auth\Events\Failed::class, function (\Illuminate\Auth\Events\Failed $event): void {
+        $this->app->make(EventDispatcher::class)->listen(\Illuminate\Auth\Events\Failed::class, function (\Illuminate\Auth\Events\Failed $event): void {
             // The event's $credentials carries the submitted password. Only the resolved user
             // and the guard are passed on; that payload is read nowhere. An unknown identifier
             // leaves $user null and there is no account to attribute the failure to.
@@ -229,17 +232,17 @@ class AuthKitServiceProvider extends PackageServiceProvider
         $limiter = $this->app->make(\Illuminate\Cache\RateLimiter::class);
 
         $limiter->for('authkit-two-factor-challenge', fn (\Illuminate\Http\Request $request) => \Illuminate\Cache\RateLimiting\Limit::perMinute(
-            max(1, (int) $this->app['config']->get('laranail.authkit.two_factor.challenge_attempts_per_minute', 10)),
+            max(1, (int) $this->app->make(ConfigRepository::class)->get('laranail.authkit.two_factor.challenge_attempts_per_minute', 10)),
         )->by('authkit:2fa-challenge:' . $request->ip()));
 
         // Keyed on the account, so one user cannot spend another's allowance behind a shared IP --
         // and falling back to the address only when there is no authenticated user.
         $limiter->for('authkit-passwordless', fn (\Illuminate\Http\Request $request) => \Illuminate\Cache\RateLimiting\Limit::perMinute(
-            max(1, (int) $this->app['config']->get('laranail.authkit.passwordless.attempts_per_minute', 5)),
+            max(1, (int) $this->app->make(ConfigRepository::class)->get('laranail.authkit.passwordless.attempts_per_minute', 5)),
         )->by('authkit:passwordless:' . $request->ip()));
 
         $limiter->for('authkit-one-time-code-send', fn (\Illuminate\Http\Request $request) => \Illuminate\Cache\RateLimiting\Limit::perMinute(
-            max(1, (int) $this->app['config']->get('laranail.authkit.one_time_code.sends_per_minute', 5)),
+            max(1, (int) $this->app->make(ConfigRepository::class)->get('laranail.authkit.one_time_code.sends_per_minute', 5)),
         )->by('authkit:code-send:' . ($request->user()?->getAuthIdentifier() ?? $request->ip())));
     }
 
@@ -259,7 +262,7 @@ class AuthKitServiceProvider extends PackageServiceProvider
 
         $assessor->record(
             $user,
-            $guard ?? (string) $this->app['config']->get('laranail.authkit.guard', 'web'),
+            $guard ?? (string) $this->app->make(ConfigRepository::class)->get('laranail.authkit.guard', 'web'),
             $request->ip(),
             $request->userAgent(),
             $successful,

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Simtabi\Laranail\AuthKit\Services;
 
+use RuntimeException;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Contracts\Config\Repository;
@@ -96,6 +97,19 @@ final class AccountLockout
             // concurrent success/failure updates cannot race with deletion of the counter row.
             $this->query()->insertOrIgnore(['account_key' => $key, 'failed_attempts' => 0, 'locked_until' => null]);
             $row = $this->query()->where('account_key', $key)->lockForUpdate()->first();
+
+            // The insertOrIgnore above runs in this same transaction, so the row exists unless the
+            // table is changing underneath us. Reading on through a null row is not harmless: PHP
+            // warns and evaluates every attribute to null, which reads as "fresh account, no
+            // failures" -- a free attempt, and a lockout that has silently stopped counting. This
+            // is a security control, so the unreadable case refuses rather than granting.
+            if ($row === null) {
+                throw new RuntimeException(sprintf(
+                    'laranail/authkit could not read the lockout counter for an account in [%s].',
+                    (string) $this->config->get('laranail.authkit.lockout.table', 'authkit_account_lockouts'),
+                ));
+            }
+
             $now = now()->getTimestamp();
             $remaining = max(0, (int) $row->locked_until - $now);
             if ($remaining > 0 && $operation !== 'clear') {

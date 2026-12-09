@@ -20,6 +20,9 @@ class CreateNewUser implements FortifyCreateNewUser
         private \Illuminate\Contracts\Events\Dispatcher $events,
     ) {}
 
+    /**
+     * @param array<string, mixed> $input The registration payload, already validated by Fortify.
+     */
     public function create(array $input): Authenticatable
     {
         $model = UserModelResolver::resolve();

@@ -10,7 +10,6 @@ use Simtabi\Laranail\AuthKit\Support\TokenResult;
 
 interface IssueTokenForUserInterface
 {
-    /** @param array<int, string> $abilities */
     /**
      * @param array<int, string>|null $abilities null takes the configured default scope
      * @param DateTimeInterface|null $expiresAt null takes the configured lifetime

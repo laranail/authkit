@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
+/** @extends HasMany<Model, Model> */
 class PasskeyMorphMany extends HasMany
 {
     protected string $morphType;
@@ -51,12 +52,14 @@ class PasskeyMorphMany extends HasMany
         return $this->applyInverseRelationToModel($this->related->forceCreate($attributes));
     }
 
+    /** @param array<array-key, mixed> $values A single row, or a list of rows. */
     public function upsert(array $values, $uniqueBy, $update = null)
     {
         if (! empty($values) && ! is_array(array_first($values))) {
             $values = [$values];
         }
 
+        /** @var array<array-key, array<string, mixed>> $values Normalised to rows just above. */
         foreach ($values as $key => $value) {
             $values[$key][$this->getMorphType()] = $this->morphClass;
         }

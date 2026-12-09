@@ -6,9 +6,12 @@ namespace Simtabi\Laranail\AuthKit\Http\Controllers;
 
 use Illuminate\Http\JsonResponse;
 use Simtabi\Laranail\AuthKit\Support\AuthKit;
+use Simtabi\Laranail\AuthKit\Http\Controllers\Concerns\ResolvesAuthenticatedUser;
 
 abstract class AbstractAuthController
 {
+    use ResolvesAuthenticatedUser;
+
     protected function guard(): string
     {
         return AuthKit::guard();
