@@ -31,12 +31,19 @@ Route::prefix(AuthKit::apiPrefix())
     // $parameters[0]; a named argument leaves that slot empty and degrades to true.
     ->name(AuthKit::apiRouteNamePrefix())
     ->group(function (): void {
+        // The third argument is a key prefix, not decoration. Without it a bare `throttle:10,1`
+        // does not limit this route: for a guest `ThrottleRequests::resolveRequestSignature()` is
+        // `sha1($route->getDomain() . '|' . $request->ip())` -- no route and no limit in it -- so
+        // this throttle and the `api` group's share one counter, every guest route in the group
+        // shares it too, and each request here spends two hits of it. Measured on the two-factor
+        // challenge route before it moved to a named limiter: the *second* attempt answered 429
+        // against a configured five.
         Route::post('/register', [Api\RegisterController::class, 'store'])
-            ->middleware('throttle:10,1')
+            ->middleware('throttle:10,1,authkit-register:')
             ->name('register');
 
         Route::post('/login', [Api\LoginController::class, 'store'])
-            ->middleware('throttle:10,1')
+            ->middleware('throttle:10,1,authkit-login:')
             ->name('login');
 
         // Registered unconditionally, unlike the management routes below.
@@ -52,7 +59,7 @@ Route::prefix(AuthKit::apiPrefix())
             ->name('two-factor.challenge');
 
         if (AuthKit::twoFactorEnabled()) {
-            Route::middleware([AuthKit::apiTokenMiddleware(), 'throttle:10,1'])->group(function (): void {
+            Route::middleware([AuthKit::apiTokenMiddleware(), 'throttle:10,1,authkit-two-factor-management:'])->group(function (): void {
                 Route::get('/user/two-factor', [Api\TwoFactorManagementController::class, 'show'])->name('user-two-factor.show');
                 Route::post('/user/two-factor', [Api\TwoFactorManagementController::class, 'begin'])->name('user-two-factor.begin');
                 Route::post('/user/two-factor/confirm', [Api\TwoFactorManagementController::class, 'confirm'])->name('user-two-factor.confirm');
@@ -86,21 +93,21 @@ Route::prefix(AuthKit::apiPrefix())
 
         if (AuthKit::hasFeature('email-verification')) {
             Route::post('/email/verification-notification', [Api\EmailVerificationNotificationController::class, 'store'])
-                ->middleware([AuthKit::apiTokenMiddleware(), 'throttle:6,1'])
+                ->middleware([AuthKit::apiTokenMiddleware(), 'throttle:6,1,authkit-verification-send:'])
                 ->name('verification.send');
 
             Route::get('/email/verify/{id}/{hash}', Api\VerifyEmailController::class)
-                ->middleware([AuthKit::apiTokenMiddleware(), 'signed', 'throttle:6,1'])
+                ->middleware([AuthKit::apiTokenMiddleware(), 'signed', 'throttle:6,1,authkit-verification-verify:'])
                 ->name('verification.verify');
         }
 
         if (AuthKit::hasFeature('reset-passwords')) {
             Route::post('/forgot-password', [Api\PasswordResetLinkController::class, 'store'])
-                ->middleware('throttle:10,1')
+                ->middleware('throttle:10,1,authkit-password-email:')
                 ->name('password.email');
 
             Route::post('/reset-password', [Api\NewPasswordController::class, 'store'])
-                ->middleware('throttle:10,1')
+                ->middleware('throttle:10,1,authkit-password-reset:')
                 ->name('password.update');
         }
 
@@ -124,6 +131,11 @@ Route::prefix(AuthKit::apiPrefix())
                 Route::delete('/user/email-change', [Api\EmailChangeController::class, 'destroy'])->name('user-email-change.destroy');
             });
 
+            // Deliberately the *same* key as the email-change routes above, not a copy-paste.
+            // `UpdateProfileInformationRequest` accepts `email`, so this endpoint can change the
+            // address too; a counter of its own would let a caller spend the email-change budget
+            // here and then spend it again there. `tests/Architecture/RouteThrottleTest.php`
+            // carries this as its one declared key share, with this reason.
             Route::put('/user/profile-information', [Api\UpdateProfileInformationController::class, 'update'])
                 ->middleware([AuthKit::apiTokenMiddleware(), 'throttle:6,1,authkit-email-change:'])
                 ->name('user-profile-information.update');

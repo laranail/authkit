@@ -62,9 +62,24 @@ minute per account), both configurable. The other management endpoints carry `th
 > stacks its own `throttle` on the group's spends two hits per request against that shared budget.
 > Measured on Laravel 13.44.1 with `api` + `throttle:60,1` + `throttle:5,1`, the **second** request
 > to the challenge endpoint answered 429. The two code routes above were moved to named limiters
-> with explicit `by()` keys for this reason. **`POST /register` and `POST /login` still stack**, so
-> their effective limit is lower than the `throttle:10,1` on them suggests and is shared with every
-> other guest route in the group; that is pre-existing and unchanged here.
+Every throttle this package puts on a route carries a **key of its own** -- either a named limiter,
+whose `by()` sets the key, or `ThrottleRequests`' third argument, which is a key prefix
+(`throttle:10,1,authkit-register:`).
+
+That is not decoration. A bare `throttle:10,1` does not limit the route it is written on: for a
+guest, `resolveRequestSignature()` is `sha1($route->getDomain() . '|' . $request->ip())`, which
+contains neither the route nor the limit, and for an authenticated request it is the user identifier
+alone. So the route's own throttle shared one counter with the group's `throttle:60,1`, every other
+route in the group shared it too, and each request spent a hit of each -- the effective limit was
+lower than the number written and was consumed by traffic to unrelated endpoints. Measured on the
+two-factor challenge route before it moved to a named limiter: the **second** attempt answered 429
+against a configured five.
+
+One key is shared on purpose. `PUT /user/profile-information` uses the email-change key, because
+`UpdateProfileInformationRequest` accepts `email` and so that endpoint can change the same address;
+separate counters would let a caller spend one capability's budget twice.
+`tests/Architecture/RouteThrottleTest.php` holds that as its one declared share, names the exact
+routes allowed to use it, and fails on a bare throttle or an undeclared share.
 
 Enrollment controls route availability for the management endpoints; a confirmed enrolled user's
 login still requires a factor even if the flag was subsequently disabled. See

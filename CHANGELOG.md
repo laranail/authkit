@@ -114,6 +114,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Every throttle this package puts on a route now carries a key of its own. A bare `throttle:10,1`
+  does not limit the route it is written on: the guest signature is `sha1($domain . '|' . $ip)` and
+  the authenticated one is the user identifier, neither containing the route or the limit, so each
+  route's throttle shared one counter with the group's `throttle:60,1` and every other route in the
+  group, and each request spent a hit of each. `register`, `login`, `forgot-password`,
+  `reset-password`, the two-factor management group and both email-verification routes are affected;
+  their effective limits were lower than the numbers written. `PUT /user/profile-information` keeps
+  the email-change key on purpose, because it can change the same address.
+
 - The two-factor migration no longer collides with Fortify's own
   `2014_10_12_200000_add_two_factor_columns_to_users_table`. It shares three of the four columns, and
   `docs/installation.md` tells applications to publish this package's tag, so on any Fortify
