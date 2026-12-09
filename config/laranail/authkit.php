@@ -7,6 +7,12 @@ return [
 
     'user_model' => env(key: 'AUTHKIT_USER_MODEL'),
 
+    // Every table this package uses is created by a plain `php artisan migrate`, with nothing to
+    // publish first: lockout, one-time codes, passkeys, suspicious login, the two-factor columns,
+    // and Sanctum's token table when the application has none. Set false to publish the
+    // migrations and run your own copies instead (see docs/installation.md).
+    'run_migrations' => (bool) env(key: 'AUTHKIT_RUN_MIGRATIONS', default: true),
+
     'login' => [
         /*
          * The request input the identifier arrives in.

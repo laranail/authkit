@@ -143,6 +143,7 @@ class AuthKitServiceProvider extends PackageServiceProvider
     public function packageBooted(): void
     {
         $this->registerRateLimiters();
+        $this->loadPackageMigrations();
 
         // Passkeys, social providers and pending browser MFA may call a session guard directly.
         // Reject those sign-ins too, undoing the guard's staged session/remember-cookie changes.
@@ -209,6 +210,28 @@ class AuthKitServiceProvider extends PackageServiceProvider
             \Simtabi\Laranail\AuthKit\Http\Middleware\DeprecatedTwoFactorAlias::class,
         );
 
+    }
+
+    /**
+     * Let `php artisan migrate` create every table this package needs, with nothing published.
+     *
+     * A published copy keeps the shipped file name, and the migrator keys migrations by name, so an
+     * application that already published and ran these sees each as done and nothing runs twice.
+     */
+    private function loadPackageMigrations(): void
+    {
+        if (! (bool) $this->app->make(ConfigRepository::class)->get('laranail.authkit.run_migrations', true)) {
+            return;
+        }
+
+        $this->loadMigrationsFrom([
+            $this->packagePath('database/migrations/lockout'),
+            $this->packagePath('database/migrations/one-time-codes'),
+            $this->packagePath('database/migrations/passkeys'),
+            $this->packagePath('database/migrations/suspicious-login'),
+            $this->packagePath('database/migrations/two-factor'),
+            $this->packagePath('database/migrations/tokens'),
+        ]);
     }
 
     /**

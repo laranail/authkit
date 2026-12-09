@@ -10,8 +10,9 @@ the account holder.
 
 ## Install and enable
 
-Publish and run the migration before enabling the feature. The login path writes to this table,
-so enabling it without the table in place would fail every sign-in:
+Migrate before enabling the feature: `php artisan migrate` creates the table. The login path writes
+to it, so enabling the feature without it would fail every sign-in. With
+`AUTHKIT_RUN_MIGRATIONS=false`, publish the migration first:
 
 ```bash
 php artisan vendor:publish --tag=laranail::authkit-suspicious-login-migrations

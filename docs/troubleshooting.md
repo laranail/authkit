@@ -15,8 +15,10 @@ enrolled TOTP accounts return `202` until the challenge is completed. See [API r
 
 ## Missing migrations or factor setup
 
-Publish only the migrations your chosen features need, then migrate. Configure the TOTP table
-before migrating a non-`users` authenticatable model. Preserve the application key; changing it
+Run `php artisan migrate`, which creates every table the package uses. With
+`AUTHKIT_RUN_MIGRATIONS=false`, publish the migrations first; see
+[Installation](installation.md#run-your-own-copies-instead). Configure the TOTP table before
+migrating a non-`users` authenticatable model. Preserve the application key; changing it
 makes encrypted factor secrets unreadable. See [Two-factor authentication](two-factor-authentication.md).
 
 ## Recovery code is rejected
@@ -55,7 +57,7 @@ account's real state.
 
 The log reads `laranail/authkit account lockout is on, but its table [authkit_account_lockouts] does
 not exist`. [Account lockout](account-lockout.md) is on by default and fails closed without its
-table. Publish and run its migration:
+table. Run `php artisan migrate`; with `AUTHKIT_RUN_MIGRATIONS=false`, publish the migration first:
 
 ```bash
 php artisan vendor:publish --tag=laranail::authkit-lockout-migrations

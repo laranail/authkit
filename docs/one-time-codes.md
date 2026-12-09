@@ -92,13 +92,15 @@ lazy — an invalid value is reported by the first call that needs it.
 
 ## Install the table
 
+`php artisan migrate` creates the table. With `AUTHKIT_RUN_MIGRATIONS=false`, publish the
+migration first:
+
 ```bash
 php artisan vendor:publish --tag=laranail::authkit-one-time-code-migrations
 php artisan migrate
 ```
 
-Nothing issues a code until a feature asks for one, so the table is only needed once something
-does. `table` is configurable, so an application migrating from `laranail/otp` can point at its
+Nothing issues a code until a feature asks for one. `table` is configurable, so an application migrating from `laranail/otp` can point at its
 existing `otps` table instead of moving the rows.
 
 ## What a code proves

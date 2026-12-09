@@ -16,7 +16,8 @@ class User extends Authenticatable implements PasskeyUser
 }
 ```
 
-Publish Auth Kit's migration, then migrate:
+`php artisan migrate` creates the `passkeys` table. With `AUTHKIT_RUN_MIGRATIONS=false`, publish
+Auth Kit's migration first:
 
 ```bash
 php artisan vendor:publish --tag=laranail::authkit-passkey-migrations

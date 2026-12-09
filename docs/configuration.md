@@ -15,6 +15,7 @@ Laravel's `mergeConfigFrom` merge is shallow.
 | --- | --- | --- |
 | `guard` | `web` | Session guard used by credential and Fortify flows. |
 | `user_model` | `null` | Optional explicit authenticatable model; otherwise resolved from the configured auth provider. |
+| `run_migrations` | `true` | Hand the package's migrations to the migrator, so `php artisan migrate` creates every table. `false` to publish and run your own copies. |
 | `login.field` | `email` | Input field containing the login identifier. |
 | `login.identifiers` | `['email']` | User columns checked in order; add application-owned `username` when needed. |
 | `email_change.expires_after_minutes` | `60` | Pending email-change proof lifetime in minutes. |

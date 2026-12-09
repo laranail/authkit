@@ -8,8 +8,8 @@ credentials do not bypass the lock.
 
 ## Install and enable
 
-The policy is on by default and needs its own table. Publish and run the migration before
-installing or upgrading:
+The policy is on by default and needs its own table, which `php artisan migrate` creates. With
+`AUTHKIT_RUN_MIGRATIONS=false`, publish the migration first:
 
 ```bash
 php artisan vendor:publish --tag=laranail::authkit-lockout-migrations

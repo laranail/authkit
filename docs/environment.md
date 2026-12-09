@@ -8,6 +8,7 @@ keys are explained in [Configuration](configuration.md).
 | --- |
 | `AUTHKIT_GUARD` |
 | `AUTHKIT_USER_MODEL` |
+| `AUTHKIT_RUN_MIGRATIONS` |
 | `AUTHKIT_LOGIN_FIELD` |
 | `AUTHKIT_LINK_INTENT_TTL_MINUTES` |
 | `AUTHKIT_LOCKOUT_ENABLED` |

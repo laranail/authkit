@@ -183,6 +183,7 @@ it('names the fix when the lockout table was never migrated', function (string $
     } catch (RuntimeException $exception) {
         expect($exception)->not->toBeInstanceOf(QueryException::class)
             ->and($exception->getMessage())->toContain('[authkit_never_migrated_lockouts] does not exist')
+            ->and($exception->getMessage())->toContain('Run php artisan migrate')
             ->and($exception->getMessage())->toContain('--tag=laranail::authkit-lockout-migrations')
             ->and($exception->getMessage())->toContain('AUTHKIT_LOCKOUT_ENABLED=false')
             ->and($exception->getPrevious())->toBeInstanceOf(QueryException::class);

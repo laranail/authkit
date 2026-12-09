@@ -228,9 +228,10 @@ final class AccountLockout
             }
 
             throw new RuntimeException(sprintf(
-                'laranail/authkit account lockout is on, but its table [%s] does not exist. Publish and run its migration '
-                . '(php artisan vendor:publish --tag=laranail::authkit-lockout-migrations, then php artisan migrate), '
-                . 'or set AUTHKIT_LOCKOUT_ENABLED=false until you have.',
+                'laranail/authkit account lockout is on, but its table [%s] does not exist. Run php artisan migrate; '
+                . 'with AUTHKIT_RUN_MIGRATIONS=false, publish the migration first '
+                . '(php artisan vendor:publish --tag=laranail::authkit-lockout-migrations). '
+                . 'Or set AUTHKIT_LOCKOUT_ENABLED=false until you have.',
                 $this->table(),
             ), previous: $exception);
         }

@@ -12,12 +12,8 @@ Lockout now ships on, at 100 consecutive password failures per account, the ceil
 800-63B-4 sets. It was off, with a threshold of 5 and a 15-minute lock. At the threshold the password
 is now disabled until it is reset or changed, as NIST requires: time alone no longer lifts a lock.
 It needs its own table, and sign-in fails closed
-until the table exists, so publish and run the migration **before** deploying this release:
-
-```bash
-php artisan vendor:publish --tag=laranail::authkit-lockout-migrations
-php artisan migrate
-```
+until the table exists, so run `php artisan migrate` **before** deploying this release: the
+package now hands the migrator its own migrations (see below).
 
 An application that already published it needs nothing more. To defer, set
 `AUTHKIT_LOCKOUT_ENABLED=false`.
@@ -40,6 +36,22 @@ An application that already published it needs nothing more. To defer, set
   a subclass that calls `parent::__construct()` passes it.
 - A test suite that signs users in needs the table too; see
   [testing](docs/testing.md#account-lockout-in-your-own-suite).
+
+## `php artisan migrate` creates every table
+
+The package now hands the migrator its own migrations. The next `php artisan migrate` creates every
+table the package uses that the application does not have yet: `authkit_account_lockouts`,
+`authkit_one_time_codes`, `passkeys`, `authkit_login_attempts`, the two-factor columns on
+`laranail.authkit.two_factor.table`, and Sanctum's `personal_access_tokens` when there is none.
+
+- **Migrations you already published and ran are not run again.** A published copy keeps the
+  shipped file name, which is what the migrator records.
+- **A copy you published and renamed would run twice** and fail on an existing table. Restore the
+  shipped name, or set `AUTHKIT_RUN_MIGRATIONS=false` and keep running your own copies.
+- **The two-factor columns alter the application's `users` table** if they are missing, which on a
+  large MySQL or MariaDB table is worth scheduling. Fortify's own columns are left alone.
+- **An existing `personal_access_tokens` is never touched**, whether `install:api` or
+  `sanctum-migrations` made it; rolling back the package's migration leaves it in place.
 
 ## Verification results must be used
 

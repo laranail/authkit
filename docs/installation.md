@@ -29,49 +29,62 @@ family; console, captcha and database tools are not core requirements.
 
 ```bash
 composer require laranail/authkit
-php artisan vendor:publish --tag=laranail::authkit-config
+php artisan migrate
 ```
 
-Laravel discovers `AuthKitServiceProvider` automatically. The config is published to
-`config/laranail/authkit.php` and read under `laranail.authkit`.
+Laravel discovers `AuthKitServiceProvider` automatically, and `php artisan migrate` creates every
+table the package uses; nothing has to be published first. The shipped settings are read under
+`laranail.authkit` and can be overridden from the environment. To change one that has no
+variable, publish the config to `config/laranail/authkit.php`:
+
+```bash
+php artisan vendor:publish --tag=laranail::authkit-config
+```
 
 ## Prepare API tokens
 
 With the default Sanctum issuer, add `Laravel\Sanctum\HasApiTokens` to the authenticatable model.
-Publish Sanctum's migration if the application does not already have `personal_access_tokens`:
+Sanctum's guard refuses a token whose owner lacks it. `php artisan migrate` creates Sanctum's
+`personal_access_tokens` table when the application has none; an application that already ran
+`php artisan install:api` or published `sanctum-migrations` keeps its own table, and the package's
+copy does nothing. See [API tokens](api-tokens.md).
 
-```bash
-php artisan vendor:publish --tag=sanctum-migrations
-php artisan migrate
-```
+## The tables `php artisan migrate` creates
 
-Do not add a second migration for an existing token table. The preset installer performs this setup
-when run with `--api`; core-only applications own it. See [API tokens](api-tokens.md).
+| Table or columns | Used by |
+| --- | --- |
+| `authkit_account_lockouts` | [Account lockout](account-lockout.md), on by default |
+| `authkit_one_time_codes` | [One-time codes](one-time-codes.md): emailed or texted second factors and passwordless sign-in |
+| `passkeys` | [Passkeys](passkeys.md) |
+| `authkit_login_attempts` | [Suspicious login detection](suspicious-login.md) |
+| `two_factor_*` columns on `users` | [Two-factor authentication](two-factor-authentication.md) |
+| `personal_access_tokens` | Sanctum tokens, only when the application has none |
 
-## Install the account lockout table
+Each table is created whether or not its feature is on, so turning a feature on later needs no
+migration. The table and connection names are configurable under each feature's key; set them
+before migrating. The two-factor columns go on `laranail.authkit.two_factor.table`, `users` by
+default, which must exist when the migration runs.
 
-[Account lockout](account-lockout.md) is on by default, so its table is required. Until it exists,
-sign-in fails closed with an error that names this tag:
+## Run your own copies instead
+
+Set `AUTHKIT_RUN_MIGRATIONS=false` and the package hands the migrator nothing. Publish the
+migrations you want, edit them if needed, and migrate:
 
 ```bash
 php artisan vendor:publish --tag=laranail::authkit-lockout-migrations
-php artisan migrate
-```
-
-To install without it for now, set `AUTHKIT_LOCKOUT_ENABLED=false`. Nothing then bounds password
-guessing from rotating addresses.
-
-## Optional authentication features
-
-Publish only the migrations for the features you enable:
-
-```bash
 php artisan vendor:publish --tag=laranail::authkit-passkey-migrations
 php artisan vendor:publish --tag=laranail::authkit-two-factor-migrations
 php artisan vendor:publish --tag=laranail::authkit-suspicious-login-migrations
 php artisan vendor:publish --tag=laranail::authkit-one-time-code-migrations
 php artisan migrate
 ```
+
+Account lockout is on by default and fails sign-in closed until its table exists. Sanctum's table
+then comes from `php artisan install:api` or `vendor:publish --tag=sanctum-migrations`.
+
+A published copy keeps the shipped file name, and the migrator records migrations by name, so
+publishing with `AUTHKIT_RUN_MIGRATIONS` left on never runs a migration twice: the application's
+copy is the one that runs.
 
 > **Upgrading an existing install:** the two-factor migration set gained a second file that
 > relaxes `two_factor_method` from a two-value enum to a plain string, so a method added later can

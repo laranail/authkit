@@ -32,8 +32,9 @@ count, as this package's own `PasswordPolicyTest` does.
 ## Account lockout in your own suite
 
 Account lockout is on by default and reads its table on every sign-in, so an application's tests
-that sign users in need that table. A suite that migrates the published migrations has it. A package
-or a suite that loads migrations by path adds the package's copy:
+that sign users in need that table. A suite that runs `migrate`, `RefreshDatabase` or
+`LazilyRefreshDatabase` has it, because the package hands the migrator its own migrations. A
+suite with `AUTHKIT_RUN_MIGRATIONS=false` loads the package's copy by path:
 
 ```php
 protected function defineDatabaseMigrations(): void
@@ -42,7 +43,7 @@ protected function defineDatabaseMigrations(): void
 }
 ```
 
-Without it, every sign-in fails with the missing-table error, as it would in production. The
+Without the table, every sign-in fails with the missing-table error, as it would in production. The
 migration reads `laranail.authkit.lockout.table`, so set a custom table name before the database
 migrates; a suite that migrates lazily on first use creates the table under whatever name the
 config holds at that moment.

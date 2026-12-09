@@ -29,7 +29,6 @@ Then:
 
 ```bash
 composer require laranail/authkit
-php artisan vendor:publish --tag=laranail::authkit-config
 ```
 
 See [installation](docs/installation.md) for the full walkthrough.
@@ -38,15 +37,15 @@ See [installation](docs/installation.md) for the full walkthrough.
 
 ### Getting started
 
-Use a model with Sanctum's `HasApiTokens` trait, publish its token migration if needed, and migrate:
+Use a model with Sanctum's `HasApiTokens` trait and migrate. That creates every table the package
+uses, Sanctum's token table included when the application has none:
 
 ```bash
-php artisan vendor:publish --tag=sanctum-migrations
 php artisan migrate
 php artisan route:list --path=api/auth
 ```
 
-See [Installation](docs/installation.md) for model setup and optional passkey/TOTP migrations.
+See [Installation](docs/installation.md) for the tables it creates and how to run your own copies.
 The API defaults to `/api/auth`; the package does not ship a browser frontend.
 
 ### Usage

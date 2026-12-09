@@ -70,10 +70,8 @@ abstract class TestCase extends BaseTestCase
         \Orchestra\Testbench\load_migration_paths($this->app, [
             dirname(__DIR__) . '/vendor/orchestra/testbench-core/laravel/migrations',
             dirname(__DIR__) . '/vendor/laravel/fortify/database/migrations',
-            dirname(__DIR__) . '/database/migrations/passkeys',
-            dirname(__DIR__) . '/database/migrations/lockout',
-            dirname(__DIR__) . '/database/migrations/suspicious-login',
-            dirname(__DIR__) . '/database/migrations/one-time-codes',
+            // The package's own migrations are not listed: its provider loads them, as it does in
+            // an application, so the suite runs on exactly what `php artisan migrate` creates.
             dirname(__DIR__) . '/vendor/laravel/sanctum/database/migrations',
             dirname(__DIR__) . '/workbench/database/migrations',
         ]);
