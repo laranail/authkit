@@ -17,6 +17,16 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   without authentication. The package ships no lockfile, so a conflict is the one control that
   reaches an application whose own lock still pins them.
 
+### Added
+
+- **Security notices, on by default** (AKR-AK-009). The account's holder is emailed when the
+  password is changed or reset, a second factor is turned on or off, recovery codes are regenerated
+  or one is spent, or a passkey is added or removed; an email change is reported to the **previous**
+  address. NIST SP 800-63B-4 asks for these on binding, removal and recovery. A notice names the
+  change only, and a failing mail transport is reported without undoing the change.
+  `AUTHKIT_SECURITY_NOTICES_ENABLED=false` turns them off.
+- **`RecoveryCodeUsed` event**, carrying `remaining`, dispatched when a recovery code is spent.
+
 ### Changed -- BREAKING: new passwords follow NIST SP 800-63B-4
 
 - **A password policy by default** (AKR-AK-004). Registration, reset and change validated against

@@ -181,6 +181,10 @@ class AuthKitServiceProvider extends PackageServiceProvider
             }
         });
 
+        // Tells an account's holder when a way of signing in to it changes. Each listener is
+        // resolved when its event fires, and the switch is read then too, not here.
+        $this->app->make(EventDispatcher::class)->subscribe(\Simtabi\Laranail\AuthKit\Listeners\SendSecurityNotices::class);
+
         $this->loadTranslationsFrom($this->packagePath('lang'), 'laranail/authkit');
 
         // The REST API ships with the core, so an API-only or Filament consumer that installs

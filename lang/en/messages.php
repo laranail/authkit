@@ -51,4 +51,17 @@ return [
     'two_factor_method_unavailable'          => 'That two-factor method is not available.',
     'two_factor_method_sends_no_code'        => 'That two-factor method does not send a code.',
     'passwordless_code_subject'              => 'Your sign-in code',
+
+    // Security notices: one subject, one line per change, one closing line.
+    'security_notice_subject'                    => 'A security change on your account',
+    'security_notice_password_changed'           => 'The password for your account was changed.',
+    'security_notice_password_reset'             => 'The password for your account was reset, and every other device was signed out.',
+    'security_notice_email_changed'              => 'The email address on your account was changed. This address will no longer receive messages about it.',
+    'security_notice_two_factor_enabled'         => 'Two-factor authentication was turned on for your account.',
+    'security_notice_two_factor_disabled'        => 'Two-factor authentication was turned off for your account.',
+    'security_notice_recovery_codes_regenerated' => 'New recovery codes were generated for your account. The previous codes no longer work.',
+    'security_notice_recovery_code_used'         => 'A recovery code was used to sign in to your account or to change it.',
+    'security_notice_passkey_added'              => 'A passkey was added to your account.',
+    'security_notice_passkey_removed'            => 'A passkey was removed from your account.',
+    'security_notice_outro'                      => 'If this was you, you need do nothing. If it was not, reset your password now and contact us.',
 ];

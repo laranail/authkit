@@ -415,6 +415,7 @@ final class TwoFactorAuthentication
                     ? null
                     : $this->encrypter->encryptString(json_encode(array_values($codes), JSON_THROW_ON_ERROR)),
             ]);
+            $this->events->dispatch(new \Simtabi\Laranail\AuthKit\Events\RecoveryCodeUsed($user::class, (string) $user->getAuthIdentifier(), count($codes)));
 
             return true;
         }

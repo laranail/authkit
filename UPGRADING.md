@@ -31,6 +31,18 @@ already did for every session but the current one. Set `AUTHKIT_PASSWORD_RESET_E
 to keep them. Its constructor gains `BrowserSessionService` and the config repository; a subclass
 that calls `parent::__construct()` must pass both.
 
+## Security notices are sent by default
+
+Applications now send mail when an account's password, email address, second factor, recovery
+codes or passkeys change; an email change goes to the previous address. Make sure a mail transport
+is configured, and that the user model uses `Notifiable`.
+
+An application that already sends its own:
+
+```env
+AUTHKIT_SECURITY_NOTICES_ENABLED=false
+```
+
 ## Vulnerable passkey libraries are refused
 
 `composer.json` now conflicts with `web-auth/webauthn-lib` below 5.3.18, `spomky-labs/pki-framework`

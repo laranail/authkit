@@ -80,6 +80,15 @@ return [
         ],
     ],
 
+    // Emails an account's holder when a way of signing in changes: the password (changed or
+    // reset), the email address (sent to the previous one), a second factor enabled or disabled,
+    // recovery codes regenerated or spent, a passkey added or removed. NIST SP 800-63B-4 asks for
+    // these, so a hijacked account's holder hears about it from the change itself. On by default;
+    // an application that sends its own sets this to false.
+    'security_notices' => [
+        'enabled' => (bool) env('AUTHKIT_SECURITY_NOTICES_ENABLED', true),
+    ],
+
     'rate_limit' => [
         'max_attempts'  => (int) env(key: 'AUTHKIT_RATE_LIMIT_MAX_ATTEMPTS', default: 5),
         'decay_minutes' => (int) env(key: 'AUTHKIT_RATE_LIMIT_DECAY_MINUTES', default: 1),

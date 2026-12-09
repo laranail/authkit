@@ -12,6 +12,7 @@ use Illuminate\Validation\ValidationException;
 use Illuminate\Contracts\Translation\Translator;
 use Illuminate\Notifications\AnonymousNotifiable;
 use Simtabi\Laranail\AuthKit\Events\EmailChanged;
+use Simtabi\Laranail\AuthKit\Enums\SecurityChange;
 use Illuminate\Contracts\Cache\Repository as Cache;
 use Illuminate\Contracts\Config\Repository as Config;
 use Illuminate\Contracts\Events\Dispatcher as Events;
@@ -32,6 +33,7 @@ final class EmailChange
         private UserValidationService $validation,
         private Translator $translator,
         private Events $events,
+        private SecurityNotices $notices,
     ) {}
 
     /** Keep the active address unchanged until the new address proves ownership. */
@@ -80,7 +82,7 @@ final class EmailChange
     public function confirm(Model $user, string $proof): void
     {
         try {
-            $user->getConnection()->transaction(function () use ($user, $proof): void {
+            $previous = $user->getConnection()->transaction(function () use ($user, $proof): string {
                 $current = $user->newQuery()->whereKey($user->getKey())->lockForUpdate()->firstOrFail();
                 $record = $this->record($current);
                 if ($record === null || $record['original'] !== $current->getAttribute('email')
@@ -94,6 +96,8 @@ final class EmailChange
                 }
                 $current->save();
                 $this->cache->forget($this->key($current));
+
+                return (string) $record['original'];
             });
         } catch (UniqueConstraintViolationException $exception) {
             $record = $this->record($user);
@@ -105,6 +109,12 @@ final class EmailChange
 
         $user->refresh();
         $this->events->dispatch(new EmailChanged($user::class, (string) $user->getKey()));
+
+        // To the address that was replaced, not the new one: if the change was not the holder's,
+        // the old mailbox is the one they still read, and the new one belongs to whoever made it.
+        if ($previous !== '') {
+            $this->notices->send((new AnonymousNotifiable)->route('mail', $previous), SecurityChange::EMAIL_CHANGED);
+        }
     }
 
     public function cancel(Model $user): void

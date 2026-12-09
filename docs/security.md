@@ -30,6 +30,34 @@ disable the factor locking it out.
 identifier are both keyed with it. That matches what key rotation already does to a stored TOTP
 secret, and it fails closed: codes stop verifying rather than start verifying for the wrong account.
 
+## Security notices
+
+An account's holder is emailed when a way of signing in to it changes, so the holder of a hijacked
+account hears about it from the change itself. NIST SP 800-63B-4 asks for this when an authenticator
+is bound or removed and when an account is recovered. On by default:
+
+| Change | Sent to |
+| --- | --- |
+| Password changed, or reset | the account |
+| Email address changed | **the previous address**, which is the one its holder still reads if the change was not theirs |
+| Two-factor turned on or off | the account |
+| Recovery codes regenerated, or one spent | the account |
+| Passkey added or removed | the account |
+
+A notice names the change and nothing else: no address, client or code. It is sent after the change
+is made, and a mail transport that fails is reported to the application's exception handler while
+the change stands, because failing the request would tell someone whose password did change that it
+had not. A user model without Laravel's `Notifiable` trait is skipped.
+
+An application that sends its own notices turns these off:
+
+```env
+AUTHKIT_SECURITY_NOTICES_ENABLED=false
+```
+
+Every notice is `Simtabi\Laranail\AuthKit\Notifications\AccountSecurityChanged`, carrying a
+`SecurityChange` case; the [events](events.md) behind them stay available to listeners either way.
+
 ## A stacked route throttle does not do what it reads like
 
 For a guest, `ThrottleRequests::resolveRequestSignature()` is `sha1($domain . '|' . $ip)` — neither
