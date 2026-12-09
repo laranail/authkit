@@ -18,8 +18,9 @@
     ],
     "require": {
         "php": "^8.5",
-        "laravel/fortify": "^1.38",
+        "laravel/fortify": "^1.43",
         "laravel/framework": "^13.0",
+        "laravel/passkeys": "^0.3",
         "laravel/sanctum": "^4.0",
         "laranail/package-tools": "^0.1.13"
     },

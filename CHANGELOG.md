@@ -78,6 +78,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   verification, which makes a passkey multi-factor on its own (NIST SP 800-63B-4, AAL2).
 - Two named limiters, `laranail-authkit-passkey-login` and `-passkey-management`, budgeted under
   `throttles.*`.
+- BREAKING for an application on Fortify 1.38 to 1.42: `laravel/passkeys` is a direct requirement,
+  `^0.3`, and the Fortify floor rises to `^1.43`, the first release that accepts it. The API relies
+  on 0.3 turning a failed assertion into a validation error; on 0.2 an assertion signed by another
+  key escaped as a 500, and 0.2.0 has no `WebAuthn::toBrowserArray()` at all.
 
 ### Added -- account, token, session and password-confirmation endpoints
 
