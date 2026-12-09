@@ -4,6 +4,44 @@ Review the published `config/laranail/authkit.php` before production. Set the in
 
 Auth Kit's implemented safeguards are credential throttling by email, IP, and guard; optional durable [account lockout](account-lockout.md); optional [suspicious login detection](suspicious-login.md), which retains only keyed digests of the address and client string and makes no network call; session regeneration on login; session invalidation and CSRF-token regeneration on logout; reset/password-change revocation of personal tokens; and password-change invalidation of other compatible guard sessions. They complement—not replace—Laravel's application and deployment security configuration. Social account-linking safeguards are provided by [`laranail/authkit-social-login`](https://github.com/laranail/authkit-social-login); see its [social login guide](https://github.com/laranail/authkit-social-login/blob/main/docs/social-login.md).
 
+## The second factor is not one strength
+
+The three methods do not defend equally, and the docs say so rather than leaving a reader to assume
+`email` is TOTP's equal.
+
+**TOTP** proves possession of a secret that never travels. It is the strongest of the three and the
+only one with no delivery channel to attack.
+
+**Email** proves that a mailbox receives what the server sent. Set against the common case — a
+leaked or reused password, without mailbox access — that is a real defence, and it is why it is
+offered. But the mailbox is already the root of the password-reset flow, so anyone who can read it
+can already take the account by resetting the password: as a *second* factor it adds no assumption
+the account did not already rest on. Enrol it where the alternative is no second factor at all, not
+where TOTP is available.
+
+**SMS** adds a large new assumption — SIM swap and SS7 interception — and is the only method whose
+delivery costs money per message. Both enrolment and any channel for it are off by default.
+
+A recovery code completes any method's challenge, which is necessary rather than generous: disabling
+a factor requires factor proof, so without it an account whose mailbox or number is gone could never
+disable the factor locking it out.
+
+**Rotating `APP_KEY` invalidates every outstanding code**, because the stored digest and the
+identifier are both keyed with it. That matches what key rotation already does to a stored TOTP
+secret, and it fails closed: codes stop verifying rather than start verifying for the wrong account.
+
+## A stacked route throttle does not do what it reads like
+
+For a guest, `ThrottleRequests::resolveRequestSignature()` is `sha1($domain . '|' . $ip)` — neither
+the route nor the limit is in it. So every guest route in a group shares one counter, and a route
+that adds its own `throttle` on top of the group's spends two hits per request against that shared
+budget. Measured on Laravel 13.44.1, `POST /two-factor/challenge` behind `api` + `throttle:60,1` +
+`throttle:5,1` refused the **second** code attempt.
+
+The two code routes therefore use named limiters with explicit `by()` keys. When adding a rate limit
+to a route of your own, prefer a named limiter for the same reason — and do not read a bare
+`throttle:n,1` beside a group throttle as a per-route limit of `n`.
+
 Turnstile support is opt-in:
 
 ```env

@@ -6,6 +6,25 @@ This is the time-based code an authenticator app derives from a shared secret �
 to the user. For a code the server issues and the application delivers, see
 [one-time codes](one-time-codes.md).
 
+## The three methods
+
+One factor is active per account, named by the `two_factor_method` column.
+
+| Method | What it proves | Enrolment | Default |
+|---|---|---|---|
+| `totp` | The user holds a secret the server generated | A code from the authenticator app | On |
+| `email` | A mailbox receives what the server sent | A code sent to that mailbox | Off |
+| `sms` | A phone number receives what the server sent | A code sent to that number | Off |
+
+`laranail.authkit.two_factor.methods.*` gates **enrolment**, and nothing else. Switching a method
+off stops new enrolments; it does not waive a factor an account has already confirmed, and
+`TwoFactorAuthentication::enabled()` deliberately reads no configuration at all. A flag that could
+waive an enrolled factor would turn the second factor off for every account using it, which is why
+that is pinned by a test rather than left to a comment.
+
+Email is the weakest of the three and is worth switching on deliberately rather than by default:
+see [security](security.md).
+
 ## Enable
 
 Publish the migration and run it:
@@ -18,6 +37,56 @@ php artisan migrate
 For an API-only Auth Kit installation, set `laranail.authkit.two_factor.enabled` to `true` in the published Auth Kit config. The preset enables this core setting when `Features::twoFactorAuthentication()` is present in the preset feature list. The installer accepts `--two-factor-authentication`.
 
 The migration adds `two_factor_method` (`none` or `totp`, default `none`), the encrypted TOTP secret and recovery-code columns, and a confirmation timestamp. Configure `laranail.authkit.two_factor.table` if the authentication model uses a table other than `users` before running the migration.
+
+## Enrol a delivered code
+
+Send the method with the current password:
+
+```http
+POST /api/auth/user/two-factor
+{ "password": "...", "method": "email" }
+```
+
+```json
+{ "status": "success",
+  "data": { "method": "email", "destination_hint": "a**@example.com",
+            "code_expires_in": 600, "resend_available_in": 60 } }
+```
+
+A code goes to the destination; `POST /api/auth/user/two-factor/confirm` with it completes the
+enrolment and returns the recovery codes once. Until that confirmation the factor is inert, exactly
+as an unconfirmed TOTP secret is. `method` is optional and absent means `totp`, so a client written
+against the earlier API keeps working unchanged.
+
+Resend with `POST /api/auth/user/two-factor/code` while an enrolment or step-up is under way. There
+is no separate invalidation: issuing a code replaces the identifier's previous one, so a resend is
+idempotent by construction.
+
+A refusal is `422`, not `500`, and leaves no trace — the destination and the channel are checked
+before the method is written, so a refused enrolment does not leave the account reporting a method
+it does not have. Three distinct refusals:
+
+| Cause | `errors.method` says |
+|---|---|
+| The method is switched off for enrolment | That two-factor method is not available |
+| The account has no value in the destination attribute | No destination is configured for this method |
+| No channel is registered for the method | No delivery channel is configured for this method |
+
+### Destinations are the application's columns
+
+`email` reads the account's `email`; `sms` reads `phone`. Both are configurable as
+`laranail.authkit.two_factor.destinations.*`, and **Auth Kit ships no migration for either** — the
+application owns its users table, its columns and their validation, the same reasoning
+`login.identifiers` already states. The package's own test harness adds a `phone` column, which is
+what keeps that honest: if the package ever started creating it, the suite would stop being evidence
+that it does not.
+
+### No SMS channel ships
+
+`Channels\MailOneTimeCodeChannel` is registered as `mail`. Nothing is registered for `sms`:
+register your own against `Contracts\OneTimeCodeChannelRegistryInterface`, as
+[one-time codes](one-time-codes.md) shows. Until one is registered, `sms` enrolment refuses with
+`422` — it does not fall back to email, and it never reports a code sent.
 
 ## Browser flow
 
@@ -47,6 +116,45 @@ API tokens issued after the challenge carry the `two-factor:verified` ability or
 `laranail-authkit-two-factor` middleware checks this exact ability or scope (not wildcard matching)
 and confirms that TOTP remains enabled. Accounts with method `none` retain the existing
 password-only login response.
+
+### The challenge body carries the method
+
+For a channel factor the 202 also carries where the code went, so a client need not ask:
+
+```json
+{ "status": "mfa_required",
+  "data": { "challenge_token": "...", "expires_in": 300, "method": "email",
+            "destination_hint": "a**@example.com",
+            "code_expires_in": 600, "resend_available_in": 60 } }
+```
+
+For `totp` only `method` is present — the other three keys are **absent rather than null**, because
+nothing is sent.
+
+The code is sent after the challenge is cached, never before, so a delivery failure cannot stop the
+challenge existing. A failure also leaves the channel keys out of the body rather than reporting the
+reason: that would tell an unauthenticated caller about the account's delivery state. The reason
+reaches the application through `OneTimeCodeDeliveryFailed` instead, and a recovery code always
+completes the challenge.
+
+**`POST /api/auth/two-factor/challenge` is registered whatever `two_factor.enabled` says.** Only the
+five `/user/two-factor*` management routes are behind that flag. The login response asks
+`enabled()` and nothing else, so an enrolled account is challenged regardless — and with the flag
+gating the challenge route, a core-only install answered 202 with a challenge token addressed to a
+route that did not exist. That failed closed rather than open, but it was a dead end the user could
+not escape.
+
+### Attempts are bounded three ways
+
+| Bound | Scope | Setting |
+|---|---|---|
+| The code's own attempt budget | One code | `one_time_codes.max_attempts` |
+| The account's verification budget | The account, across resends | `one_time_code.verify_max_attempts` |
+| The route limiter | The caller's address | `two_factor.challenge_attempts_per_minute` |
+
+The middle one is not redundant. Issuing a code deletes the previous row, which resets *its*
+attempt counter — so without a budget that lives outside the code row, five wrong guesses, a resend
+and five more is unbounded. The route limiter is per-address and does not bound it either.
 
 TOTP verification delegates to Fortify's provider, which applies its configured verification window and replay cache. Keep the application encryption key secure and stable because it protects stored TOTP and recovery secrets.
 

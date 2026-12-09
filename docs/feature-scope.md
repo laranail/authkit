@@ -9,13 +9,13 @@ providers and OAuth server integration are separate packages.
 | Password reset and change | Fortify-backed validation; password-tools/history are not integrated. |
 | Email verification | Verification notifications and signed-link completion. |
 | Profile email change | Keeps the current address active until an expiring, single-use proof sent to the new address succeeds; authenticated API and shared service are available. Preset form integration is separate. |
-| TOTP and recovery codes | Opt-in enrollment and challenge flows; 21-character alphanumeric recovery codes are single-use. |
+| Two-factor authentication | Three methods, one active per account: `totp` (an authenticator app), `email` and `sms` (a code the server issues and a channel delivers). Opt-in enrolment and challenge flows; a recovery code completes any method's challenge, and the 21-character alphanumeric codes are single-use. Email and SMS enrolment are off by default, and no SMS channel ships. See [two-factor authentication](two-factor-authentication.md). |
 | Passkeys | Browser/session ceremonies; no token API for passkey registration or authentication. |
 | Account lockout | Opt-in durable account lockout across login surfaces, with configurable threshold, duration and explicit clearing; request throttling remains separate. See [account lockout](account-lockout.md). |
 | Suspicious login detection | Opt-in risk scoring of each successful sign-in against the account's own history, with an event and an optional email. Stores keyed digests only, and ships no geolocation or address-reputation driver, so the sign-in path makes no network call. See [suspicious login detection](suspicious-login.md). |
 | Route authorization | Laravel's `can:` middleware is the supported idiom. AuthKit adds `laranail-authkit-can` only for the multi-guard case `can:` cannot express, where the ability must be checked against a named guard rather than the default one. See [route authorization](route-authorization.md). |
 | Account deletion | Authenticated, password-confirmed API deletion and core authentication cleanup, with hooks for application/optional-package data; see [account deletion](account-deletion.md). |
-| One-time codes | A code the server issues and the application delivers, stored as an HMAC keyed with `APP_KEY`, expiring, with a bounded attempt budget. A primitive, not a feature: the core ships the store and no delivery channel, and nothing issues a code until a feature asks for one. See [one-time codes](one-time-codes.md). |
+| One-time codes | A code the server issues and a channel delivers, stored as an HMAC keyed with `APP_KEY`, expiring, with a bounded attempt budget. The core ships the store, the delivery contract and a mail channel; an SMS channel is the application's to register. A code is bound to one account, one step and one method, so it cannot be presented at another. See [one-time codes](one-time-codes.md). |
 | Magic links | Deferred from 1.0. |
 | Audit extension | Public lifecycle events, container contracts and Laravel/Fortify events; see [Events](events.md). |
 

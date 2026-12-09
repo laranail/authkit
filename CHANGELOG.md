@@ -60,6 +60,22 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   a fresh budget of guesses without limit, and the route throttle is per-address and does not bound
   it. A configured cooldown of `0` still leaves a one-second floor.
 
+### Documentation
+
+- `docs/two-factor-authentication.md` gains the three methods, channel enrolment, the destination
+  and channel settings, the challenge body and the three bounds on attempts;
+  `docs/one-time-codes.md` gains what a code proves, the binding, the delivery contract, supplying
+  SMS and the sending limits; `docs/security.md` says plainly that the three factors are not one
+  strength and why email is offered anyway; `docs/architecture.md` records why the code store and
+  the two-factor service are concrete while delivery is a contract, and why the per-method
+  differences are a `match` rather than four strategy classes. `docs/api-routes.md`,
+  `configuration.md`, `events.md`, `environment.md`, `feature-scope.md`, `testing.md`,
+  `troubleshooting.md`, `localization.md` and `UPGRADING.md` follow.
+- Corrected in `docs/api-routes.md`: it said the two-factor endpoints are registered when
+  `two_factor.enabled` is true, which is no longer true of the challenge endpoint, and that the
+  challenge endpoint is throttled to five requests a minute, which was never true — the stacked
+  `throttle` refused the second.
+
 ### Fixed
 
 - **A bare `throttle:n,1` on a route does not limit that route**, and

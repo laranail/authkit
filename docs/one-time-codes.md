@@ -101,6 +101,85 @@ Nothing issues a code until a feature asks for one, so the table is only needed 
 does. `table` is configurable, so an application migrating from `laranail/otp` can point at its
 existing `otps` table instead of moving the rows.
 
+## What a code proves
+
+A code proves that whoever submits it received what the server sent to a destination the account
+already had on file. It proves nothing about who they are beyond that, and nothing at all about a
+destination the account did not already hold — the server never accepts a destination from the
+caller.
+
+## A code is bound to one account, one step and one method
+
+The store's `identifier` is opaque, so Auth Kit builds it:
+
+```
+hash_hmac('sha256', "authkit.v1\0{purpose}\0{account key}\0{method}", config('app.key'))
+```
+
+Three properties follow, each with a guard:
+
+- **A code minted for one step fails at every other.** An enrolment code cannot complete a login,
+  and a login code cannot authorise disabling the factor it just satisfied.
+- **A code for one account fails for another**, including the same id in a second table, because the
+  account key covers the model class as well as the identifier.
+- **No address or phone number is an input**, so the code table holds no contact data even by
+  accident.
+
+Keyed with `app.key`, so rotating the key invalidates every outstanding code with nothing escaping.
+
+## Deliver a code
+
+```php
+interface OneTimeCodeChannelInterface
+{
+    public function send(
+        Authenticatable $user,
+        string $destination,
+        string $code,
+        int $expiresInMinutes,
+        OneTimeCodePurpose $purpose,
+    ): void;
+}
+```
+
+**It returns `void` and throws on failure, deliberately against the house precedent.**
+`laranail/notifications`' own channel contract mandates failing soft through a boolean return. Here
+that would leave Auth Kit holding a code that was never sent and a caller unable to tell, so an
+adapter over such a channel is exactly the thing that converts a `false` into a
+`OneTimeCodeDeliveryException`.
+
+`Channels\MailOneTimeCodeChannel` ships, registered as `mail`, and sends through the notification
+contract on an anonymous notifiable — so it works even when the destination is not the account's own
+`email` column.
+
+### Supplying SMS
+
+No SMS channel ships. Register one:
+
+```php
+app(OneTimeCodeChannelRegistryInterface::class)->register('sms', new MyTwilioChannel());
+```
+
+`laranail/sms` is not required, suggested or adapted, for two reasons: it is `proprietary`, so a
+public MIT package cannot require it, and its driver contract is
+`send(string $to, string $message): mixed` — a `mixed` return cannot distinguish success from
+failure, which is the single thing this contract exists to establish. An adapter over it would have
+to guess.
+
+Until a channel is registered, `sms` enrolment refuses with `422`. It does not fall back to email,
+and it never reports a code sent.
+
+## Sending limits
+
+`Services\OneTimeCodeLimits` holds two budgets, both keyed on the account rather than the address:
+
+- **Sending** — a cooldown and a rolling-24-hour cap, because the harm here is making a victim's
+  phone ring on the application's bill. Rolling rather than calendar: a cap that resets at midnight
+  hands out two full allowances either side of it.
+- **Verifying** — wrong codes per account, independent of the code row. This is the mitigation for a
+  bypass rather than extra caution: issuing a code deletes the previous row and resets *its* attempt
+  counter, so without it a resend handed out a fresh budget of guesses without limit.
+
 ## Why codes are hashed, not encrypted
 
 Encryption is reversible: anyone with the database and `APP_KEY` could read live codes. A code is

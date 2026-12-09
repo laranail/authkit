@@ -2,6 +2,38 @@
 
 Breaking changes, and what to do about them. Versions not listed here need no action.
 
+## Email and SMS second factors
+
+Nothing changes for an existing installation that uses TOTP only. Both new methods are off by
+default (`laranail.authkit.two_factor.methods.email` and `.sms`), and `POST /user/two-factor` still
+means TOTP when no `method` is sent.
+
+Two changes are visible even without enabling them:
+
+- **`POST /two-factor/challenge` is now registered whenever the API is enabled**, not only when
+  `laranail.authkit.two_factor.enabled` is true. Previously a core-only installation answered
+  `202 mfa_required` to an enrolled account and then had no route for the challenge token it had
+  just issued. If your application relied on that endpoint being absent, gate it yourself.
+- **The challenge and code endpoints use named rate limiters**
+  (`authkit-two-factor-challenge`, `authkit-one-time-code-send`) instead of a bare `throttle:5,1`.
+  The practical effect is that the challenge endpoint now allows the number of attempts it is
+  configured for: a stacked `throttle` shares the group's guest counter, so the old limit refused
+  the **second** attempt. Set `two_factor.challenge_attempts_per_minute` to change it.
+
+`begin()` and `verify()` still work and are deprecated in favour of `beginTotp()` /
+`beginChannel()` and `verifyChallenge()` / `verifyStepUp()`. The split exists because the proof
+required depends on which step is being taken, and a boolean parameter switching that is two
+methods.
+
+To enable email codes:
+
+```env
+AUTHKIT_TWO_FACTOR_METHODS_EMAIL=true
+```
+
+SMS additionally needs a channel, which this package does not ship — see
+[one-time codes](docs/one-time-codes.md).
+
 ## `two_factor_method` is a string, not an enum
 
 The column the two-factor migration creates changes from `enum('none', 'totp')` to

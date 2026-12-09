@@ -73,6 +73,36 @@ Unlike every other block in this file, these four values are **not cast**, so th
 reject a malformed one rather than silently coercing it. The limit is per code: issuing a new code
 starts a fresh count, so the application still owns how often a code may be requested.
 
+## Two-factor methods, destinations and channels
+
+| Key | Default | What it does |
+|---|---|---|
+| `two_factor.methods.totp` | `true` | Allows new TOTP enrolments |
+| `two_factor.methods.email` | `false` | Allows new email-code enrolments |
+| `two_factor.methods.sms` | `false` | Allows new SMS-code enrolments |
+| `two_factor.destinations.email` | `email` | The account attribute holding the address |
+| `two_factor.destinations.sms` | `phone` | The account attribute holding the number |
+| `two_factor.channels.email` | `mail` | The registered channel used for email |
+| `two_factor.channels.sms` | `sms` | The registered channel used for SMS — none ships |
+| `two_factor.challenge_attempts_per_minute` | `10` | The challenge route's named limiter |
+
+`methods.*` gates **enrolment only**. It is never read when deciding whether an account has a
+factor, so switching one off cannot waive a factor already confirmed.
+
+## One-time code limits
+
+| Key | Default | What it does |
+|---|---|---|
+| `one_time_code.resend_cooldown_seconds` | `60` | Minimum gap between sends for one account and purpose |
+| `one_time_code.resend_daily_max` | `10` | Sends per rolling 24 hours, per account and purpose |
+| `one_time_code.verify_max_attempts` | `10` | Wrong codes per account before refusing, across resends |
+| `one_time_code.verify_window_minutes` | `10` | How long that budget takes to clear |
+| `one_time_code.sends_per_minute` | `5` | The code route's named limiter |
+
+The verification budget lives outside the code row on purpose: issuing a code deletes the previous
+row and resets its own attempt counter, so a resend would otherwise hand out a fresh budget of
+guesses without limit. A cooldown of `0` still leaves a one-second floor.
+
 ## Tokens and API routes
 
 | Key | Default | Purpose |

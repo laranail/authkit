@@ -39,22 +39,39 @@ endpoints. The active address stays unchanged until the new address is verified.
 
 ### Two-factor endpoints
 
-When `laranail.authkit.two_factor.enabled` is true, these endpoints are also registered:
+`POST /api/auth/two-factor/challenge` is registered whenever the API is enabled. The other six are
+behind `laranail.authkit.two_factor.enabled`:
 
 | Method and path | Purpose |
 | --- | --- |
 | `POST /api/auth/two-factor/challenge` | Exchange a login challenge token plus TOTP/recovery code for a full token. |
+| `POST /api/auth/user/two-factor/code` | Resend a code for an enrolment or step-up under way. |
 | `GET /api/auth/user/two-factor` | Inspect enrollment status using a bearer token. |
 | `POST /api/auth/user/two-factor` | Begin enrollment after checking the current password. |
 | `POST /api/auth/user/two-factor/confirm` | Confirm enrollment and return recovery codes once. |
 | `POST /api/auth/user/two-factor/disable` | Disable enrollment with factor proof. |
 | `POST /api/auth/user/two-factor/recovery-codes` | Replace recovery codes with factor proof. |
 
-The challenge endpoint is throttled to five requests per minute; authenticated management endpoints
-to ten. Enrollment controls route availability; a confirmed enrolled user's login still requires a
-factor even if the route flag was subsequently disabled. See [Two-factor authentication](two-factor-authentication.md).
+The challenge endpoint and the code endpoint use **named** limiters with their own keys —
+`authkit-two-factor-challenge` (10 a minute per address) and `authkit-one-time-code-send` (5 a
+minute per account), both configurable. The other management endpoints carry `throttle:10,1`.
 
-Register, login and logout are always present when the API is enabled; the rest follow the Fortify-style feature list in `laranail.authkit.fortify.features`, so removing `reset-passwords` removes the two password endpoints. `POST /register` and `POST /login` have both the API group's `throttle:60,1` and their endpoint `throttle:10,1` middleware. Authentication failures from the login action return `422`; rate-limit responses return `429`.
+> **A bare `throttle:n,1` on a route does not limit that route.** For a guest,
+> `ThrottleRequests::resolveRequestSignature()` is `sha1($domain . '|' . $ip)` — it contains neither
+> the route nor the limit — so every guest route in the group shares one counter, and a route that
+> stacks its own `throttle` on the group's spends two hits per request against that shared budget.
+> Measured on Laravel 13.44.1 with `api` + `throttle:60,1` + `throttle:5,1`, the **second** request
+> to the challenge endpoint answered 429. The two code routes above were moved to named limiters
+> with explicit `by()` keys for this reason. **`POST /register` and `POST /login` still stack**, so
+> their effective limit is lower than the `throttle:10,1` on them suggests and is shared with every
+> other guest route in the group; that is pre-existing and unchanged here.
+
+Enrollment controls route availability for the management endpoints; a confirmed enrolled user's
+login still requires a factor even if the flag was subsequently disabled. See
+[Two-factor authentication](two-factor-authentication.md).
+
+Register, login and logout are always present when the API is enabled; the rest follow the Fortify-style feature list in `laranail.authkit.fortify.features`, so removing `reset-passwords` removes the two password endpoints. `POST /register` and `POST /login` carry both the API group's `throttle:60,1` and their own
+`throttle:10,1`, which share one counter — see the note above. Authentication failures from the login action return `422`; rate-limit responses return `429`.
 
 Send an issued token as `Authorization: Bearer <token>`. A plaintext token is returned only at registration or login; store it using the client platform's secure mechanism, never log it, and remove it when logout succeeds. Issued tokens are scoped and time-limited by default rather than wildcard and eternal: `laranail.authkit.tokens.abilities` sets the scope and `expires_after_minutes` the lifetime, and a caller may narrow either per token. A wildcard token can do anything its owner can, so a leaked one is a full account compromise rather than a bounded one.
 

@@ -113,6 +113,25 @@ return [
         'challenge_attempts_per_minute' => (int) env('AUTHKIT_TWO_FACTOR_CHALLENGE_ATTEMPTS_PER_MINUTE', 10),
 
         /*
+         * Which methods a user may newly enrol in. Read in exactly one place -- the enrolment path
+         * -- and nowhere else.
+         *
+         * `TwoFactorAuthentication::enabled()` must never consult these. A flag that can waive a
+         * factor an account has already confirmed turns the second factor off for everyone holding
+         * it, and switching a method off is meant to stop new enrolments, not to strand existing
+         * ones. That asymmetry is one typo away from being lost by someone tidying, so it is stated
+         * here, in `enabled()`'s own docblock, and pinned by a test.
+         *
+         * Email and SMS are off by default: email is the weakest of the three factors and SMS adds
+         * SIM-swap exposure plus a per-message cost. `docs/security.md` sets out both.
+         */
+        'methods' => [
+            'totp'  => (bool) env('AUTHKIT_TWO_FACTOR_METHODS_TOTP', true),
+            'email' => (bool) env('AUTHKIT_TWO_FACTOR_METHODS_EMAIL', false),
+            'sms'   => (bool) env('AUTHKIT_TWO_FACTOR_METHODS_SMS', false),
+        ],
+
+        /*
          * Where a delivered code goes: the attribute on the user model holding the destination.
          *
          * The application owns those columns, their validation and their uniqueness, the way it

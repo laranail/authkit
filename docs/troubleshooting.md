@@ -36,6 +36,37 @@ for email links that users open without a bearer-token client.
 Align the HTTPS origin, relying-party ID and allowed origins. Core passkeys are session/browser
 flows; a Sanctum token does not replace the browser ceremony. See [Passkeys](passkeys.md).
 
+## A code enrolment refuses with 422
+
+Three distinct causes, each naming itself in `errors.method`:
+
+- **That two-factor method is not available** — `laranail.authkit.two_factor.methods.<method>` is
+  false. It gates enrolment only.
+- **No destination is configured for this method** — the account has no value in the attribute named
+  by `two_factor.destinations.<method>`. Auth Kit ships no migration for those columns; the
+  application owns them.
+- **No delivery channel is configured for this method** — nothing is registered for the channel
+  named by `two_factor.channels.<method>`. No SMS channel ships; register one.
+
+A refusal leaves no trace: the method is not written, so `GET /user/two-factor` still reports the
+account's real state.
+
+## A code attempt returns 429 sooner than the configured limit
+
+Read the message. `Too Many Attempts.` is Laravel's route limiter; `Too many attempts. Try again in
+N seconds.` is Auth Kit's per-account budget; `This account is temporarily locked…` is
+[account lockout](account-lockout.md). Three different mechanisms with three different remedies.
+
+If it is the route limiter and the count looks half what you configured, a stacked `throttle` is
+likely: see the note in [API routes](api-routes.md).
+
+## A code never arrives
+
+Check `OneTimeCodeDeliveryFailed` before the mail log. Its `reason` is `no_channel`,
+`no_destination` or `transport_failed`, which separates a configuration problem from a transport
+one. A login challenge deliberately does not report the reason in its response — that would disclose
+the account's delivery state to an unauthenticated caller — so the event is where it goes.
+
 ## Changed configuration has no effect
 
 Clear cached configuration and inspect the namespaced `laranail.authkit` settings. When the preset

@@ -16,6 +16,28 @@ alongside PHP/dependency combinations. Coverage is disabled and server-database 
 sequentially. No local database server installation is required. `composer test` currently enables
 parallel mode; use the explicit command above to reproduce the CI invocation.
 
+## The rate limiter lives in the cache, which the database refresh does not reset
+
+A test that exercises a limit must flush the cache itself. `LazilyRefreshDatabase` rolls the
+database back between cases and leaves the cache alone, so a second case inherits the first's spent
+budgets — and because Laravel's route throttle keys a guest on `domain|ip` with no route in it,
+every guest route in a group shares one counter. The symptom is a `429` with the message
+`Too Many Attempts.` arriving far earlier than the limit under test, from a mechanism the test was
+not written about.
+
+```php
+beforeEach(function (): void {
+    cache()->flush();
+});
+```
+
+Two more things worth knowing before writing one:
+
+- **`travel()` does expire array-store cache entries.** `ArrayStore` compares against
+  `Carbon::now()`, so time travel works on rate-limiter keys.
+- **A cooldown configured as `0` still has a one-second floor** (`max(1, …)`), so a loop of sends
+  must travel past it rather than assume no cooldown.
+
 ## Package guard coverage
 
 The normal sequential command collects `tests/Architecture` as well as feature tests:
