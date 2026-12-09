@@ -16,6 +16,71 @@ alongside PHP/dependency combinations. Coverage is disabled and server-database 
 sequentially. No local database server installation is required. `composer test` currently enables
 parallel mode; use the explicit command above to reproduce the CI invocation.
 
+## An expected-to-fail statement runs in a savepoint
+
+On PostgreSQL a failed statement aborts the **whole** transaction, so every query after it answers
+`SQLSTATE[25P02]: current transaction is aborted` -- including the assertions that were the point of
+the test. MySQL and SQLite tolerate it, so a plain `expect(...)->toThrow(QueryException::class)`
+followed by more queries passes on three of the four matrix drivers and fails only on the fourth.
+
+**MySQL and MariaDB are the mirror image, and a savepoint breaks them.** They implicitly commit on
+DDL, so after a `Schema::create` the transaction Laravel still counts is already closed on the
+server. A savepoint issued there is written into autocommit and discarded at once, and the rollback
+then fails with `SQLSTATE[42000]: 1305 SAVEPOINT trans2 does not exist`. They need no savepoint,
+because a failed statement poisons nothing.
+
+So exactly one driver needs the savepoint, and it is the one whose two behaviours combine:
+PostgreSQL keeps the transaction open across DDL **and** aborts it on a failed statement. Both
+follow from transactional DDL.
+
+`DB::transactionLevel()` cannot make that decision: after MySQL's implicit commit it still reports
+the transaction Laravel opened, so it reads the same on the driver that needs a savepoint and the
+driver that must not have one. The driver name is the discriminator:
+
+```php
+function expectedFailureNeedsSavepoint(string $driver, int $transactionLevel): bool
+{
+    return $driver === 'pgsql' && $transactionLevel > 0;
+}
+```
+
+**Assert that predicate for every driver, not just the one the leg runs.** It is a pure function, so
+a SQLite leg can assert that MySQL gets no savepoint and PostgreSQL does -- which is the only guard
+here that can fail on a driver the current run has no server for. Both of this file's CI failures
+were invisible to every leg that was green at the time.
+
+Observing it has one trap of its own: `Connection::run()` calls `logQuery` only after the statement
+succeeds, so **a query that throws never reaches a `DB::listen` listener.** A guard that asserts the
+query log contains the failed statement asserts nothing. Prove the listener is live with a query
+that succeeds, and scope the listener to the call under test -- collecting from the top of the test
+also catches the savepoints `LazilyRefreshDatabase`'s own migration run emits, which appear only
+when no earlier test in the process has migrated yet.
+
+`tests/Feature/TwoFactorMigrationTest.php` is the worked example. Both of its constraint assertions
+were written the plain way, passed locally, and failed in CI on the PostgreSQL leg alone.
+
+## The rate limiter lives in the cache, which the database refresh does not reset
+
+A test that exercises a limit must flush the cache itself. `LazilyRefreshDatabase` rolls the
+database back between cases and leaves the cache alone, so a second case inherits the first's spent
+budgets — and because Laravel's route throttle keys a guest on `domain|ip` with no route in it,
+every guest route in a group shares one counter. The symptom is a `429` with the message
+`Too Many Attempts.` arriving far earlier than the limit under test, from a mechanism the test was
+not written about.
+
+```php
+beforeEach(function (): void {
+    cache()->flush();
+});
+```
+
+Two more things worth knowing before writing one:
+
+- **`travel()` does expire array-store cache entries.** `ArrayStore` compares against
+  `Carbon::now()`, so time travel works on rate-limiter keys.
+- **A cooldown configured as `0` still has a one-second floor** (`max(1, …)`), so a loop of sends
+  must travel past it rather than assume no cooldown.
+
 ## Package guard coverage
 
 The normal sequential command collects `tests/Architecture` as well as feature tests:

@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 use Workbench\App\Models\User;
 use PragmaRX\Google2FA\Google2FA;
-use Illuminate\Support\Facades\Schema;
-use Illuminate\Database\Schema\Blueprint;
 use Simtabi\Laranail\AuthKit\Services\TwoFactorAuthentication;
 
 trait RecoveryCodeEnvironment
@@ -20,13 +18,9 @@ trait RecoveryCodeEnvironment
 uses(RecoveryCodeEnvironment::class);
 
 beforeEach(function (): void {
-    Schema::table('users', function (Blueprint $table): void {
-        $table->string('two_factor_method')->default('none');
-    });
-
     $this->user = User::factory()->create();
     $this->twoFactor = app(TwoFactorAuthentication::class);
-    $setup = $this->twoFactor->begin($this->user);
+    $setup = $this->twoFactor->beginTotp($this->user);
     $this->secret = $setup['secret'];
     $codes = $this->twoFactor->confirm($this->user, (new Google2FA)->getCurrentOtp($this->secret));
     cache()->flush();

@@ -5,12 +5,12 @@ declare(strict_types=1);
 namespace Simtabi\Laranail\AuthKit\Services;
 
 use Illuminate\Database\Query\Builder;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Translation\Translator;
+use Simtabi\Laranail\AuthKit\Support\AccountKey;
 use Simtabi\Laranail\AuthKit\Events\AccountLocked;
 use Simtabi\Laranail\AuthKit\Events\AccountUnlocked;
 use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
@@ -22,6 +22,7 @@ final class AccountLockout
         private Repository $config,
         private Dispatcher $events,
         private Translator $translator,
+        private AccountKey $accountKey,
     ) {}
 
     public function retryAfter(Authenticatable $user, string $guard): int
@@ -71,14 +72,16 @@ final class AccountLockout
         }
     }
 
-    /** Stable across IPs, identifier aliases, and Eloquent guards over the same physical account. */
+    /**
+     * Stable across IPs, identifier aliases, and Eloquent guards over the same physical account.
+     *
+     * Retained surface: the definition moved to `Support\AccountKey`, which more than one feature
+     * now needs, and this forwards to it. `AttemptEmailPasswordLogin` and `LoginRiskAssessor` call
+     * it; new callers should take `AccountKey` directly.
+     */
     public function keyFor(Authenticatable $user, string $guard): string
     {
-        $identity = $user instanceof Model
-            ? ['model', $user->getConnection()->getName(), $user->getTable(), $user->getKeyName()]
-            : ['provider', $this->config->get('auth.guards.' . $guard . '.provider', $guard), $user::class];
-
-        return hash('sha256', json_encode([...$identity, (string) ($user instanceof Model ? $user->getKey() : $user->getAuthIdentifier())], JSON_THROW_ON_ERROR));
+        return $this->accountKey->for($user, $guard);
     }
 
     private function change(Authenticatable $user, string $guard, string $operation): int

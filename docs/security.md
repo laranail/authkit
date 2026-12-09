@@ -4,6 +4,44 @@ Review the published `config/laranail/authkit.php` before production. Set the in
 
 Auth Kit's implemented safeguards are credential throttling by email, IP, and guard; optional durable [account lockout](account-lockout.md); optional [suspicious login detection](suspicious-login.md), which retains only keyed digests of the address and client string and makes no network call; session regeneration on login; session invalidation and CSRF-token regeneration on logout; reset/password-change revocation of personal tokens; and password-change invalidation of other compatible guard sessions. They complement—not replace—Laravel's application and deployment security configuration. Social account-linking safeguards are provided by [`laranail/authkit-social-login`](https://github.com/laranail/authkit-social-login); see its [social login guide](https://github.com/laranail/authkit-social-login/blob/main/docs/social-login.md).
 
+## The second factor is not one strength
+
+The three methods do not defend equally, and the docs say so rather than leaving a reader to assume
+`email` is TOTP's equal.
+
+**TOTP** proves possession of a secret that never travels. It is the strongest of the three and the
+only one with no delivery channel to attack.
+
+**Email** proves that a mailbox receives what the server sent. Set against the common case — a
+leaked or reused password, without mailbox access — that is a real defence, and it is why it is
+offered. But the mailbox is already the root of the password-reset flow, so anyone who can read it
+can already take the account by resetting the password: as a *second* factor it adds no assumption
+the account did not already rest on. Enrol it where the alternative is no second factor at all, not
+where TOTP is available.
+
+**SMS** adds a large new assumption — SIM swap and SS7 interception — and is the only method whose
+delivery costs money per message. Both enrolment and any channel for it are off by default.
+
+A recovery code completes any method's challenge, which is necessary rather than generous: disabling
+a factor requires factor proof, so without it an account whose mailbox or number is gone could never
+disable the factor locking it out.
+
+**Rotating `APP_KEY` invalidates every outstanding code**, because the stored digest and the
+identifier are both keyed with it. That matches what key rotation already does to a stored TOTP
+secret, and it fails closed: codes stop verifying rather than start verifying for the wrong account.
+
+## A stacked route throttle does not do what it reads like
+
+For a guest, `ThrottleRequests::resolveRequestSignature()` is `sha1($domain . '|' . $ip)` — neither
+the route nor the limit is in it. So every guest route in a group shares one counter, and a route
+that adds its own `throttle` on top of the group's spends two hits per request against that shared
+budget. Measured on Laravel 13.44.1, `POST /two-factor/challenge` behind `api` + `throttle:60,1` +
+`throttle:5,1` refused the **second** code attempt.
+
+The two code routes therefore use named limiters with explicit `by()` keys. When adding a rate limit
+to a route of your own, prefer a named limiter for the same reason — and do not read a bare
+`throttle:n,1` beside a group throttle as a per-route limit of `n`.
+
 Turnstile support is opt-in:
 
 ```env
@@ -15,6 +53,15 @@ TURNSTILE_SECRET_KEY=
 The configured challenge input is `cf-turnstile-response`. The rule is applied during Auth Kit user creation; attach `ValidateTurnstile` or `TurnstileRule` deliberately to other application-owned endpoints. Protect only routes where a challenge is appropriate, verify the callback server-side, and never treat the browser response as sufficient on its own.
 
 **The challenge applies to browser routes only, and that includes leaving the API registration endpoint unprotected.** `AuthKit::turnstileRules()` returns no rules unless the current route's middleware contains `web`, because Turnstile is a browser widget an API client cannot solve — challenging `POST {prefix}/register` would reject every legitimate API registration. Enabling Turnstile therefore does **not** put a challenge on the API surface. If that surface is reachable by bots, protect it by other means: keep the API disabled (`laranail.authkit.api.enabled`), tighten its rate limits, or require an application-issued credential before registration.
+
+One-time codes are stored as HMAC-SHA256 of the identifier and the code, keyed with `APP_KEY` —
+a hash, not encryption, so a database copy plus the key does not yield live codes, and a code
+issued to one identifier never validates for another. Rotating `APP_KEY` invalidates every live
+code, because `APP_PREVIOUS_KEYS` is deliberately not consulted; codes live minutes, so this is
+cheap. Guesses are bounded per code by `max_attempts`, and a code is consumed by a single
+conditional delete so two concurrent requests cannot both succeed with it. **The budget is per
+code, and issuing a new one starts a fresh count, so limiting how often a code may be requested is
+the application's job** — see [one-time codes](one-time-codes.md).
 
 TOTP two-factor authentication is opt-in. It encrypts TOTP and recovery secrets, rate-limits challenges, consumes recovery codes once, and relies on Fortify's replay-aware provider. Review the [TOTP guide](two-factor-authentication.md) before enabling it. Also review the [passkey origin requirements](passkeys.md#relying-party-and-browser-client) before deploying passkeys. See [configuration](configuration.md) for feature and guard settings, and [testing](testing.md) for validation guidance.
 

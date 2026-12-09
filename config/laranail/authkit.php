@@ -107,9 +107,127 @@ return [
     ],
 
     'two_factor' => [
-        'enabled'                      => (bool) env('AUTHKIT_TWO_FACTOR_ENABLED', false),
-        'table'                        => env('AUTHKIT_TWO_FACTOR_TABLE', 'users'),
-        'challenge_expiration_minutes' => (int) env('AUTHKIT_TWO_FACTOR_CHALLENGE_EXPIRATION_MINUTES', 5),
+        'enabled'                       => (bool) env('AUTHKIT_TWO_FACTOR_ENABLED', false),
+        'table'                         => env('AUTHKIT_TWO_FACTOR_TABLE', 'users'),
+        'challenge_expiration_minutes'  => (int) env('AUTHKIT_TWO_FACTOR_CHALLENGE_EXPIRATION_MINUTES', 5),
+        'challenge_attempts_per_minute' => (int) env('AUTHKIT_TWO_FACTOR_CHALLENGE_ATTEMPTS_PER_MINUTE', 10),
+
+        /*
+         * Which methods a user may newly enrol in. Read in exactly one place -- the enrolment path
+         * -- and nowhere else.
+         *
+         * `TwoFactorAuthentication::enabled()` must never consult these. A flag that can waive a
+         * factor an account has already confirmed turns the second factor off for everyone holding
+         * it, and switching a method off is meant to stop new enrolments, not to strand existing
+         * ones. That asymmetry is one typo away from being lost by someone tidying, so it is stated
+         * here, in `enabled()`'s own docblock, and pinned by a test.
+         *
+         * Email and SMS are off by default: email is the weakest of the three factors and SMS adds
+         * SIM-swap exposure plus a per-message cost. `docs/security.md` sets out both.
+         */
+        'methods' => [
+            'totp'  => (bool) env('AUTHKIT_TWO_FACTOR_METHODS_TOTP', true),
+            'email' => (bool) env('AUTHKIT_TWO_FACTOR_METHODS_EMAIL', false),
+            'sms'   => (bool) env('AUTHKIT_TWO_FACTOR_METHODS_SMS', false),
+        ],
+
+        /*
+         * Where a delivered code goes: the attribute on the user model holding the destination.
+         *
+         * The application owns those columns, their validation and their uniqueness, the way it
+         * owns the login identifiers above -- this package does not own the users table, so it
+         * ships no migration for either. An account with no destination cannot enrol that method.
+         */
+        'destinations' => [
+            'email' => env('AUTHKIT_TWO_FACTOR_DESTINATION_EMAIL', 'email'),
+            'sms'   => env('AUTHKIT_TWO_FACTOR_DESTINATION_SMS', 'phone'),
+        ],
+
+        /*
+         * Which registered channel delivers each method's code. `mail` ships with the package;
+         * `sms` is registered only when a driver is installed, and an unregistered channel refuses
+         * the send rather than letting a login proceed as if a code had gone out.
+         */
+        'channels' => [
+            'email' => env('AUTHKIT_TWO_FACTOR_CHANNEL_EMAIL', 'mail'),
+            'sms'   => env('AUTHKIT_TWO_FACTOR_CHANNEL_SMS', 'sms'),
+        ],
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | One-time codes
+    |--------------------------------------------------------------------------
+    |
+    | A code the application delivers and the user types back, stored as an HMAC keyed with
+    | app.key. Not TOTP: `two_factor` above is the time-based code an authenticator app derives
+    | from a shared secret. Nothing issues one of these until a feature asks for it, so these
+    | values are inert in a core-only install.
+    |
+    | `max_attempts` bounds guesses against one code -- without it a six-digit code is found by
+    | guessing -- and the application still owns how often a code may be requested.
+    |
+    | These four are deliberately NOT cast, which is the one departure from this file's style.
+    | The service validates them and must be able to reject `AUTHKIT_ONE_TIME_CODES_LENGTH=8abc`;
+    | `(int) env(...)` would coerce that to 8 here and make the check decorative.
+    |
+    | `connection` and `table` are not env-backed, matching `lockout` and `suspicious_login`.
+    | `table` is overridable so an application coming off laranail/otp can keep its populated
+    | table with `'table' => 'otps'` instead of migrating the rows.
+    |
+    */
+
+    /*
+     * How often a code may be asked for, and how many guesses an account gets across codes.
+     *
+     * Two budgets, because they stop different things. The store's own `max_attempts` bounds
+     * guesses against one code -- but issuing a new code starts a fresh count, so five wrong
+     * guesses, a resend, and five more is an unbounded bypass of it. `verify_max_attempts` is
+     * keyed on the account rather than the code row, so a resend does not reset it. The cooldown
+     * and the daily cap exist for a different harm: making a victim's phone ring on the
+     * application's bill.
+     */
+    'one_time_code' => [
+        'resend_cooldown_seconds' => (int) env(key: 'AUTHKIT_ONE_TIME_CODE_RESEND_COOLDOWN_SECONDS', default: 60),
+        'resend_daily_max'        => (int) env(key: 'AUTHKIT_ONE_TIME_CODE_RESEND_DAILY_MAX', default: 10),
+        'verify_max_attempts'     => (int) env(key: 'AUTHKIT_ONE_TIME_CODE_VERIFY_MAX_ATTEMPTS', default: 10),
+        // The route limiter's own budget. A bare `throttle:n,1` on a route shares the group's
+        // counter and does not limit the route, so these are named limiters with explicit keys --
+        // see `AuthKitServiceProvider::registerRateLimiters()`.
+        'sends_per_minute'      => (int) env(key: 'AUTHKIT_ONE_TIME_CODE_SENDS_PER_MINUTE', default: 5),
+        'verify_window_minutes' => (int) env(key: 'AUTHKIT_ONE_TIME_CODE_VERIFY_WINDOW_MINUTES', default: 10),
+    ],
+
+    /*
+     * Sign-in by one-time code: a password alternative, not a second factor.
+     *
+     * Off by default. A code sent to a registered address proves possession of that mailbox, which
+     * is exactly what the password-reset flow already proves -- so as a *login* it is at the
+     * assurance this package already trusts, and as a *second* factor it would be worthless. An
+     * account with an enrolled factor still completes its 2FA challenge afterwards, and that is
+     * enforced structurally rather than by this flag.
+     *
+     * `channels.sms` ships off separately from `enabled`. Email costs nothing to abuse; SMS adds
+     * SIM-swap exposure and lets an unauthenticated caller make an arbitrary phone ring on the
+     * application's bill, with no account check, because the response is deliberately uniform.
+     */
+    'passwordless' => [
+        'enabled'  => (bool) env(key: 'AUTHKIT_PASSWORDLESS_ENABLED', default: false),
+        'channels' => [
+            'email' => (bool) env(key: 'AUTHKIT_PASSWORDLESS_CHANNELS_EMAIL', default: true),
+            'sms'   => (bool) env(key: 'AUTHKIT_PASSWORDLESS_CHANNELS_SMS', default: false),
+        ],
+        'challenge_expiration_minutes' => (int) env(key: 'AUTHKIT_PASSWORDLESS_CHALLENGE_EXPIRATION_MINUTES', default: 10),
+        'attempts_per_minute'          => (int) env(key: 'AUTHKIT_PASSWORDLESS_ATTEMPTS_PER_MINUTE', default: 5),
+    ],
+
+    'one_time_codes' => [
+        'length'           => env(key: 'AUTHKIT_ONE_TIME_CODES_LENGTH', default: 6),
+        'validity_minutes' => env(key: 'AUTHKIT_ONE_TIME_CODES_VALIDITY_MINUTES', default: 10),
+        'characters'       => env(key: 'AUTHKIT_ONE_TIME_CODES_CHARACTERS', default: '0123456789'),
+        'max_attempts'     => env(key: 'AUTHKIT_ONE_TIME_CODES_MAX_ATTEMPTS', default: 5),
+        'connection'       => null,
+        'table'            => 'authkit_one_time_codes',
     ],
 
     /*

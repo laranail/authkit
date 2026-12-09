@@ -4,11 +4,17 @@ declare(strict_types=1);
 
 namespace Simtabi\Laranail\AuthKit\Http\Controllers\Api;
 
+use Throwable;
+use BackedEnum;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
+use Simtabi\Laranail\AuthKit\Services;
 use Simtabi\Laranail\AuthKit\Support\AuthKit;
 use Simtabi\Laranail\AuthKit\Enums\AuthStatus;
 use Simtabi\Laranail\AuthKit\Support\AuthResult;
+use Simtabi\Laranail\AuthKit\Enums\TwoFactorMethod;
+use Simtabi\Laranail\AuthKit\Enums\OneTimeCodePurpose;
+use Simtabi\Laranail\AuthKit\Services\OneTimeCodeLimits;
 use Simtabi\Laranail\AuthKit\Contracts\LoginUserInterface;
 use Simtabi\Laranail\AuthKit\Services\TwoFactorAuthentication;
 use Simtabi\Laranail\AuthKit\Contracts\IssueTokenForUserInterface;
@@ -23,6 +29,8 @@ class LoginController extends AbstractAttemptEmailPasswordLoginController
         private \Illuminate\Contracts\Config\Repository $config,
         private \Illuminate\Contracts\Cache\Repository $cache,
         private TwoFactorAuthentication $twoFactor,
+        private OneTimeCodeLimits $limits,
+        private Services\TwoFactorChallenges $challenges,
     ) {}
 
     public function store(
@@ -58,17 +66,18 @@ class LoginController extends AbstractAttemptEmailPasswordLoginController
         // and nothing else; this matches it. The flag still gates the enrolment and challenge
         // endpoints, which is what a feature switch should do.
         if ($this->twoFactor->enabled($result->user)) {
-            $challenge = bin2hex(random_bytes(32));
-            $this->cache->put(
-                'authkit:two-factor:challenge:' . hash('sha256', $challenge),
-                ['user_id' => $result->user->getAuthIdentifier(), 'guard' => $this->guard()],
-                now()->addMinutes((int) $this->config->get('laranail.authkit.two_factor.challenge_expiration_minutes', 5)),
-            );
+            // One implementation of this, shared with sign-in by code, so the two cannot drift into
+            // different cache namespaces and leave one of them issuing tokens the challenge
+            // endpoint reports as expired.
+            $data = $this->challenges->issue($result->user, $this->guard())
+                + ['method' => $this->methodFor($result->user)];
 
-            return $this->jsonResponse(status: 'mfa_required', data: [
-                'challenge_token' => $challenge,
-                'expires_in'      => (int) $this->config->get('laranail.authkit.two_factor.challenge_expiration_minutes', 5) * 60,
-            ], code: 202)->header('Cache-Control', 'no-store');
+            // Sending comes after the challenge is cached, never before: a delivery failure must
+            // not stop the challenge existing, and this branch issues no token on any path, so a
+            // failure here fails closed by construction. The channel keys are absent rather than
+            // null for TOTP, where nothing is sent.
+            return $this->jsonResponse(status: 'mfa_required', data: $data + $this->sendChallengeCode($result->user), code: 202)
+                ->header('Cache-Control', 'no-store');
         }
 
         $tokenResult = $this->issuer->execute(
@@ -110,5 +119,42 @@ class LoginController extends AbstractAttemptEmailPasswordLoginController
             'message'             => __('laranail/authkit::messages.too_many_attempts'),
             'retry_after_seconds' => $result->retryAfterSeconds,
         ], 429);
+    }
+
+    private function methodFor(\Illuminate\Contracts\Auth\Authenticatable $user): string
+    {
+        $method = $user->two_factor_method ?? TwoFactorMethod::NONE->value;
+
+        return $method instanceof BackedEnum ? (string) $method->value : (string) $method;
+    }
+
+    /**
+     * @return array{destination_hint?: string, code_expires_in?: int, resend_available_in?: int}
+     */
+    private function sendChallengeCode(\Illuminate\Contracts\Auth\Authenticatable $user): array
+    {
+        $method = TwoFactorMethod::tryFrom($this->methodFor($user));
+
+        if ($method !== TwoFactorMethod::EMAIL && $method !== TwoFactorMethod::SMS) {
+            return [];
+        }
+
+        try {
+            $this->limits->assertCanSend($user, OneTimeCodePurpose::TwoFactorChallenge);
+            $hint = $this->twoFactor->sendCode($user, OneTimeCodePurpose::TwoFactorChallenge);
+            $this->limits->recordSend($user, OneTimeCodePurpose::TwoFactorChallenge);
+        } catch (Throwable) {
+            // A send that is refused or fails still leaves a usable challenge: an outstanding code
+            // may already be live, and a recovery code always completes it. Reporting the reason
+            // here would tell an unauthenticated caller about the account's delivery state, and
+            // `OneTimeCodeDeliveryFailed` has already carried it to the application's listeners.
+            return [];
+        }
+
+        return [
+            'destination_hint'    => $hint,
+            'code_expires_in'     => (int) $this->config->get('laranail.authkit.one_time_codes.validity_minutes', 10) * 60,
+            'resend_available_in' => (int) $this->config->get('laranail.authkit.one_time_code.resend_cooldown_seconds', 60),
+        ];
     }
 }

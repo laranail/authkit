@@ -8,8 +8,6 @@ use PragmaRX\Google2FA\Google2FA;
 use Simtabi\Laranail\AuthKit\Events;
 use Illuminate\Support\Facades\Event;
 use Simtabi\Laranail\AuthKit\Actions;
-use Illuminate\Support\Facades\Schema;
-use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Validation\ValidationException;
 use Simtabi\Laranail\Package\Tools\Testing\TestCredentials;
@@ -125,13 +123,10 @@ it('reports token issuance and each revocation request without exposing the toke
 });
 
 it('emits factor lifecycle metadata only after confirmation and excludes recovery values', function (): void {
-    Schema::table('users', function (Blueprint $table): void {
-        $table->string('two_factor_method')->default('none');
-    });
     $user = User::factory()->create();
     Event::fake([Events\TwoFactorEnabled::class, Events\TwoFactorDisabled::class, Events\RecoveryCodesRegenerated::class]);
     $factor = app(TwoFactorAuthentication::class);
-    $setup = $factor->begin($user);
+    $setup = $factor->beginTotp($user);
     Event::assertNotDispatched(Events\TwoFactorEnabled::class);
     expect($factor->confirm($user, 'invalid'))->toBeNull();
     Event::assertNotDispatched(Events\TwoFactorEnabled::class);

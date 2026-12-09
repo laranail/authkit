@@ -39,18 +39,41 @@ Route::prefix(AuthKit::apiPrefix())
             ->middleware('throttle:10,1')
             ->name('login');
 
-        if (AuthKit::twoFactorEnabled()) {
-            Route::post('/two-factor/challenge', Api\TwoFactorChallengeController::class)
-                ->middleware('throttle:5,1')
-                ->name('two-factor.challenge');
+        // Registered unconditionally, unlike the management routes below.
+        //
+        // `Api\LoginController` asks `TwoFactorAuthentication::enabled()` and nothing else, so an
+        // enrolled account is challenged whatever this flag says -- and with the flag's default of
+        // false, a core-only install was answering 202 with a challenge token addressed to a route
+        // that did not exist. Fail-closed rather than fail-open, so not a hole, but a dead end the
+        // user could not escape. A challenge endpoint that refuses a bad code is not a feature to
+        // switch off; what a feature switch should remove is the ability to enrol.
+        Route::post('/two-factor/challenge', Api\TwoFactorChallengeController::class)
+            ->middleware('throttle:authkit-two-factor-challenge')
+            ->name('two-factor.challenge');
 
+        if (AuthKit::twoFactorEnabled()) {
             Route::middleware([AuthKit::apiTokenMiddleware(), 'throttle:10,1'])->group(function (): void {
                 Route::get('/user/two-factor', [Api\TwoFactorManagementController::class, 'show'])->name('user-two-factor.show');
                 Route::post('/user/two-factor', [Api\TwoFactorManagementController::class, 'begin'])->name('user-two-factor.begin');
                 Route::post('/user/two-factor/confirm', [Api\TwoFactorManagementController::class, 'confirm'])->name('user-two-factor.confirm');
                 Route::post('/user/two-factor/disable', [Api\TwoFactorManagementController::class, 'disable'])->name('user-two-factor.disable');
                 Route::post('/user/two-factor/recovery-codes', [Api\TwoFactorManagementController::class, 'regenerateRecoveryCodes'])->name('user-two-factor.recovery-codes');
+                Route::post('/user/two-factor/code', [Api\TwoFactorManagementController::class, 'sendCode'])
+                    ->middleware('throttle:authkit-one-time-code-send')
+                    ->name('user-two-factor.send-code');
             });
+        }
+
+        if (AuthKit::passwordlessEnabled()) {
+            // Both named limiters, for the reason the challenge route is: a bare `throttle:n,1`
+            // beside the group's shares one counter and does not limit the route.
+            Route::post('/passwordless/start', [Api\PasswordlessLoginController::class, 'start'])
+                ->middleware('throttle:authkit-passwordless')
+                ->name('passwordless.start');
+
+            Route::post('/passwordless/verify', [Api\PasswordlessLoginController::class, 'verify'])
+                ->middleware('throttle:authkit-passwordless')
+                ->name('passwordless.verify');
         }
 
         Route::post('/logout', Api\LogoutController::class)

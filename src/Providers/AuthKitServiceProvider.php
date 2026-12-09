@@ -7,6 +7,7 @@ namespace Simtabi\Laranail\AuthKit\Providers;
 use Laravel\Fortify\Fortify;
 use Laravel\Passkeys\Passkeys;
 use Simtabi\Laranail\AuthKit\Actions;
+use Simtabi\Laranail\AuthKit\Channels;
 use Simtabi\Laranail\AuthKit\Services;
 use Simtabi\Laranail\AuthKit\Contracts;
 use Simtabi\Laranail\Package\Tools\Package;
@@ -54,6 +55,10 @@ class AuthKitServiceProvider extends PackageServiceProvider
             ->publish(
                 paths: ['database/migrations/suspicious-login' => database_path(path: 'migrations')],
                 tag: 'laranail::authkit-suspicious-login-migrations',
+            )
+            ->publish(
+                paths: ['database/migrations/one-time-codes' => database_path(path: 'migrations')],
+                tag: 'laranail::authkit-one-time-code-migrations',
             );
     }
 
@@ -86,6 +91,8 @@ class AuthKitServiceProvider extends PackageServiceProvider
         $this->app->bind(abstract: Contracts\LoginUserInterface::class, concrete: Actions\LoginUser::class);
         $this->app->bind(abstract: Contracts\IdentityLinkingInterface::class, concrete: Services\IdentityLinking::class);
         $this->app->bind(Contracts\DeleteUserInterface::class, Actions\DeleteUser::class);
+        $this->app->bind(Contracts\StartPasswordlessLoginInterface::class, Actions\StartPasswordlessLogin::class);
+        $this->app->bind(Contracts\CompletePasswordlessLoginInterface::class, Actions\CompletePasswordlessLogin::class);
         $this->app->bind(abstract: Contracts\LogoutUserInterface::class, concrete: Actions\LogoutUser::class);
         $this->app->bind(abstract: Contracts\IssueTokenForUserInterface::class, concrete: Actions\IssueTokenForUser::class);
         $this->app->singleton(Contracts\TokenIssuerRegistryInterface::class, function (): Services\TokenIssuerRegistry {
@@ -98,6 +105,14 @@ class AuthKitServiceProvider extends PackageServiceProvider
         // provider does so against the same instance, and a fresh one per resolution would drop
         // whatever registered before it.
         $this->app->singleton(abstract: Contracts\IdentityProviderRegistryInterface::class, concrete: Services\IdentityProviderRegistry::class);
+        // The code channels accumulate the same way, so the registry is a singleton for the same
+        // reason. Mail is registered here; anything else is the application's or a sibling's to add.
+        $this->app->singleton(Contracts\OneTimeCodeChannelRegistryInterface::class, function (): Services\OneTimeCodeChannelRegistry {
+            $registry = $this->app->make(Services\OneTimeCodeChannelRegistry::class);
+            $registry->register('mail', $this->app->make(Channels\MailOneTimeCodeChannel::class));
+
+            return $registry;
+        });
         $this->app->bind(abstract: Contracts\ListBrowserSessionsInterface::class, concrete: Actions\ListBrowserSessions::class);
         $this->app->bind(abstract: Contracts\LogoutOtherBrowserSessionsInterface::class, concrete: Actions\LogoutOtherBrowserSessions::class);
 
@@ -124,6 +139,8 @@ class AuthKitServiceProvider extends PackageServiceProvider
 
     public function packageBooted(): void
     {
+        $this->registerRateLimiters();
+
         // Passkeys, social providers and pending browser MFA may call a session guard directly.
         // Reject those sign-ins too, undoing the guard's staged session/remember-cookie changes.
         $this->app['events']->listen(\Illuminate\Auth\Events\Login::class, function (\Illuminate\Auth\Events\Login $event): void {
@@ -187,6 +204,43 @@ class AuthKitServiceProvider extends PackageServiceProvider
             \Simtabi\Laranail\AuthKit\Http\Middleware\DeprecatedTwoFactorAlias::class,
         );
 
+    }
+
+    /**
+     * Named limiters for the code endpoints, each with its own key.
+     *
+     * **A bare `throttle:5,1` on a route does not limit that route.** For a guest,
+     * `ThrottleRequests::resolveRequestSignature()` is `sha1($route->getDomain() . '|' . $ip)` --
+     * read in the installed framework, 13.44.1 -- with no route and no limit in it. So every guest
+     * route in the group shares one counter, and a route that stacks its own `throttle` on the
+     * group's spends two hits per request against that shared budget.
+     *
+     * Measured while writing this commit's limiter tests, on `POST /two-factor/challenge` with
+     * `api` + `throttle:60,1` + `throttle:5,1`: the second code attempt answered 429. A user who
+     * mistypes a code once could not retry for a minute, and the per-account budget this commit
+     * adds could never be reached, so the guard for it could not pass. The `throttle:5,1` had been
+     * there since the endpoint shipped and read as a sensible limit the whole time.
+     *
+     * `by()` sets the key explicitly, so these counters collide with nothing -- not with each
+     * other, and not with the group's.
+     */
+    private function registerRateLimiters(): void
+    {
+        $limiter = $this->app->make(\Illuminate\Cache\RateLimiter::class);
+
+        $limiter->for('authkit-two-factor-challenge', fn (\Illuminate\Http\Request $request) => \Illuminate\Cache\RateLimiting\Limit::perMinute(
+            max(1, (int) $this->app['config']->get('laranail.authkit.two_factor.challenge_attempts_per_minute', 10)),
+        )->by('authkit:2fa-challenge:' . $request->ip()));
+
+        // Keyed on the account, so one user cannot spend another's allowance behind a shared IP --
+        // and falling back to the address only when there is no authenticated user.
+        $limiter->for('authkit-passwordless', fn (\Illuminate\Http\Request $request) => \Illuminate\Cache\RateLimiting\Limit::perMinute(
+            max(1, (int) $this->app['config']->get('laranail.authkit.passwordless.attempts_per_minute', 5)),
+        )->by('authkit:passwordless:' . $request->ip()));
+
+        $limiter->for('authkit-one-time-code-send', fn (\Illuminate\Http\Request $request) => \Illuminate\Cache\RateLimiting\Limit::perMinute(
+            max(1, (int) $this->app['config']->get('laranail.authkit.one_time_code.sends_per_minute', 5)),
+        )->by('authkit:code-send:' . ($request->user()?->getAuthIdentifier() ?? $request->ip())));
     }
 
     /**

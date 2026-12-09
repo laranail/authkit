@@ -33,6 +33,18 @@ passwords, bearer/provider tokens, authorization codes, recovery values or clien
 models share one contract. Nullable fields are marked `?`. These are public payloads; listeners
 should use the named properties rather than infer a meaning from dispatch order.
 
+### One-time code events
+
+| Event | When | Carries |
+|---|---|---|
+| `OneTimeCodeSent` | A code reached a channel | model class, id, purpose, method, channel, masked destination |
+| `OneTimeCodeDeliveryFailed` | A code could not be sent | the same, plus a classified `reason` |
+
+`reason` is one of `no_channel`, `no_destination` or `transport_failed` — a classified value, never
+a transport's own message, which can quote the address or number it failed to reach. Neither event
+carries the code, and `destinationHint` is masked, so a listener that logs either writes no
+credential and no contact detail.
+
 ## Register a listener
 
 In the host application's service provider `boot()` method:

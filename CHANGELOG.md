@@ -9,6 +9,23 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- One-time codes: an identifier-keyed store of expiring codes with a bounded attempt budget,
+  moved here from `laranail/otp`, which is withdrawn. A code is stored as HMAC-SHA256 of the
+  identifier and the code keyed with `app.key`, is consumed by a single conditional delete so two
+  concurrent requests cannot both succeed with it, and is deleted once `max_attempts` wrong
+  guesses have been reserved against it. `Services\OneTimeCodes` is autowired and reads every
+  setting at call time; the `laranail/otp` version bound five constructor scalars as a singleton,
+  so a setting changed afterwards was ignored. Publish the table with
+  `--tag=laranail::authkit-one-time-code-migrations`.
+
+  Nothing issues a code yet: this is the primitive, with no delivery channel and no caller in the
+  core. See [one-time codes](docs/one-time-codes.md), and `UPGRADING.md` for the name mapping.
+
+  The four settings under `laranail.authkit.one_time_codes` are deliberately **not** cast, which
+  is the one departure from the shipped config's style: the service validates them, and a cast
+  would coerce `AUTHKIT_ONE_TIME_CODES_LENGTH=8abc` to `8` and make that check decorative. That
+  validation is also lazy -- an invalid value is reported by the first call that needs it, not at
+  construction.
 - Opt-in suspicious login detection: each successful sign-in is scored against the account's own
   history by a configurable set of checks, dispatching `SuspiciousLoginDetected` and optionally
   emailing the account holder once the score reaches the threshold. Three checks ship — a new
@@ -32,6 +49,185 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- Enrolment and challenge for a delivered code: `TwoFactorAuthentication::beginChannel()` and
+  `sendCode()`, `POST /user/two-factor` taking an optional `method` (absent still means TOTP, so an
+  existing client is unchanged), and `POST /user/two-factor/code` to resend. `confirm()` now proves
+  the enrolment per method -- a TOTP secret, or a code for the enrolment purpose -- and keeps the
+  method being enrolled rather than overwriting it with `totp`.
+- `Services\OneTimeCodeLimits`: a per-account send cooldown, a rolling-24-hour send cap, and a
+  per-account verification budget. The last is the mitigation for a bypass rather than extra
+  caution: issuing a code deletes the previous row and resets its `attempts`, so a resend handed out
+  a fresh budget of guesses without limit, and the route throttle is per-address and does not bound
+  it. A configured cooldown of `0` still leaves a one-second floor.
+
+- Sign in with a one-time code, opt-in and off by default: `POST /passwordless/start` and
+  `POST /passwordless/verify`, behind `AuthKit::passwordlessEnabled()`, with
+  `Contracts\StartPasswordlessLoginInterface` and `Contracts\CompletePasswordlessLoginInterface`
+  bound to `Actions\StartPasswordlessLogin` and `Actions\CompletePasswordlessLogin`. Two events,
+  `PasswordlessCodeAccepted` and `PasswordlessCodeRejected`; the latter carries a `reason` and no
+  identifier, and has no `unknown_identifier` reason, because a listener logging one would rebuild
+  the enumeration oracle in the application's audit log.
+
+  **A code never satisfies a second factor, enforced structurally.** The only path reaching the
+  token issuer is the one where no factor is enrolled; an enrolled account gets `202 mfa_required`
+  and the ordinary challenge, with its own code sent for its own purpose. A code proves possession
+  of a mailbox or number, which is what a password reset proves — if it carried
+  `two-factor:verified`, mailbox access would walk through every route behind
+  `laranail-authkit-two-factor`.
+
+  **Non-disclosure is structural, not a wording choice.** An unregistered identifier mints a real
+  but unsendable code row under a decoy identifier and a challenge cached with `user_id: null`, so
+  verification runs identical code-store queries either way; nothing is sent and no event is
+  dispatched. What is *not* equalised is stated in the docs: account-scoped lookups differ by one
+  query, and timing equalisation is best-effort rather than asserted. There is no
+  `disclose_unknown_identifier` switch.
+
+  **The lockout is honoured but never fed**: a wrong code records no lockout failure, because that
+  counter is the password's and feeding it would let anyone holding a challenge token lock a victim
+  out of password sign-in. A successful sign-in calls `LoginRiskAssessor::record()` rather than
+  dispatching a synthetic `Login` event.
+
+  No account is created on first use — with a uniform response, creating one would make `start` an
+  unauthenticated account-creation endpoint that fabricates a row for every typo and every probe.
+- `Services\TwoFactorChallenges`, extracted so the password login and sign-in by code mint the
+  challenge token in one place. Two inline copies of a cache key is how the two would have drifted
+  into different namespaces, and the symptom would have been a challenge token the challenge
+  endpoint reports as expired.
+- `OneTimeCodeIdentity::forUnknown()`, which keys the submitted identifier with `app.key` before
+  using it, so the code table holds no address even for an enumeration probe.
+
+### Documentation
+
+- `docs/two-factor-authentication.md` gains the three methods, channel enrolment, the destination
+  and channel settings, the challenge body and the three bounds on attempts;
+  `docs/one-time-codes.md` gains what a code proves, the binding, the delivery contract, supplying
+  SMS and the sending limits; `docs/security.md` says plainly that the three factors are not one
+  strength and why email is offered anyway; `docs/architecture.md` records why the code store and
+  the two-factor service are concrete while delivery is a contract, and why the per-method
+  differences are a `match` rather than four strategy classes. `docs/api-routes.md`,
+  `configuration.md`, `events.md`, `environment.md`, `feature-scope.md`, `testing.md`,
+  `troubleshooting.md`, `localization.md` and `UPGRADING.md` follow.
+- Corrected in `docs/api-routes.md`: it said the two-factor endpoints are registered when
+  `two_factor.enabled` is true, which is no longer true of the challenge endpoint, and that the
+  challenge endpoint is throttled to five requests a minute, which was never true — the stacked
+  `throttle` refused the second.
+
+### Fixed
+
+- `TwoFactorMigrationTest`'s two constraint assertions take a savepoint for their expected-to-fail
+  inserts **on PostgreSQL only**. MySQL and MariaDB implicitly commit on DDL, so the transaction
+  Laravel still counts is closed by then and the rollback fails with `1305 SAVEPOINT trans2 does not
+  exist`; PostgreSQL keeps the transaction open across DDL and aborts it on a failed statement, so it
+  is the one driver needing the savepoint. The decision is a pure predicate asserted for all four
+  drivers, so a leg can catch a defect on a driver it has no server for.
+- `TwoFactorMigrationTest`'s two constraint assertions now run their expected-to-fail inserts in a
+  savepoint. On PostgreSQL a failed statement aborts the whole transaction, so the assertions after
+  each one answered `SQLSTATE[25P02]` -- which MySQL and SQLite do not do, so both cases passed on
+  three of the four matrix drivers and failed only on the PostgreSQL leg in CI. The migration itself
+  was not at fault; `docs/testing.md` records the trap.
+
+### Fixed
+
+- **A bare `throttle:n,1` on a route does not limit that route**, and
+  `POST /two-factor/challenge` had carried one since it shipped. For a guest,
+  `ThrottleRequests::resolveRequestSignature()` is `sha1($domain . '|' . $ip)` -- no route and no
+  limit in it -- so every guest route in the group shares one counter and a route that stacks its
+  own `throttle` on the group's spends two hits per request against that shared budget. Measured on
+  `api` + `throttle:60,1` + `throttle:5,1`: the **second** code attempt answered 429, so a user who
+  mistyped once could not retry for a minute. The two code routes now use named limiters with
+  explicit `by()` keys (`authkit-two-factor-challenge`, `authkit-one-time-code-send`), configurable
+  as `two_factor.challenge_attempts_per_minute` and `one_time_code.sends_per_minute`. Found because
+  the per-account verification budget above could never be reached, so its guard could not pass.
+
+### Added
+
+- One-time-code delivery: `Contracts\OneTimeCodeChannelInterface`,
+  `Contracts\OneTimeCodeChannelRegistryInterface` with `Services\OneTimeCodeChannelRegistry` bound
+  as a singleton, and `Channels\MailOneTimeCodeChannel` registered as `mail`. The contract returns
+  `void` and **throws** on failure, deliberately against the house precedent: `laranail/notifications`'
+  own channel contract mandates failing soft through a boolean, which here would leave AuthKit
+  holding a code that was never sent and a caller unable to tell.
+
+  **No SMS channel ships.** `laranail/sms`' driver contract is
+  `send(string $to, string $message): mixed`, so an adapter over it cannot distinguish success from
+  failure -- which is the one thing this contract exists to establish. An application registers its
+  own channel against the registry; `docs/one-time-codes.md` shows the shape.
+- `Actions\SendTwoFactorCode::assertDeliverable()`, called by `beginChannel()` before it writes the
+  method: a missing destination or an unregistered channel is a precondition, and a request refused
+  on one now leaves no trace. Previously an SMS enrolment against an application with no phone
+  column wrote `two_factor_method = 'sms'` and then refused -- inert, since `enabled()` needs a
+  confirmation, but `show` reported a method the account does not have after a request that failed.
+  A transport failure still leaves the method written and unconfirmed, which is retryable, because
+  there the send was genuinely attempted.
+- `Actions\SendTwoFactorCode` mints a code for an account, a purpose and a method and sends it,
+  returning the masked destination so a caller need not resolve the destination twice. A failed send
+  drops the code it had already written: a code the user never received must not sit there looking
+  live. It dispatches `OneTimeCodeSent` or `OneTimeCodeDeliveryFailed`, whose `reason` is a
+  classified value from `Enums\OneTimeCodeDeliveryFailure` and never a transport's own message,
+  which can quote the address it failed to reach.
+- `Services\OneTimeCodeIdentity` binds a code to an account, a purpose and a method, keyed with
+  `app.key`. Three properties follow, each guarded: a code minted for one step cannot be presented
+  at another (all twelve ordered pairs of purposes), a code for one account cannot be accepted for
+  another -- including the same id in a second table -- and no address or phone number is an input,
+  so the code table holds no contact data at all. Rotating `app.key` invalidates every outstanding
+  code, the same fail-closed behaviour a TOTP secret already has.
+- `Support\DestinationMask`, so the "where did it go" hint has one implementation rather than one
+  per response that renders it. It never returns a non-empty destination unchanged and splits on
+  character boundaries, not bytes.
+- `OneTimeCodes::forget()`, with its two callers: disabling a factor, and deleting an account.
+  Without it a code minted moments before a disable is still live after a re-enrol inside its
+  window, and a deleted account's codes outlive the row they prove possession of. It checks the
+  table rather than catching the failure, because `DeleteUser` runs in a transaction and a failed
+  statement aborts the whole transaction on PostgreSQL.
+- `two_factor.destinations.*` and `two_factor.channels.*`, and a `one_time_code` block holding the
+  resend cooldown, the daily cap and a **per-account** verification budget. That last one is not
+  belt-and-braces: issuing a new code resets the store's own `attempts`, so five wrong guesses, a
+  resend and five more would otherwise bypass it without limit.
+- `TwoFactorMethod` gains `EMAIL` and `SMS`, and `TwoFactorAuthentication::enabled()` is an
+  exhaustive match over it that **reads no configuration at all**. `two_factor.enabled` gates the
+  enrolment and challenge endpoints and `two_factor.methods.*` gates what may be enrolled; neither
+  may waive a factor an account has already enrolled, which is the regression the API login's
+  condition already documents. A registry lookup there would be the same bug wearing a new mask: if
+  a destination or channel goes away the account is reachable by recovery code only, which is locked
+  out rather than waved through. A stored method that is not a case reads as no factor, so a direct
+  write of an unknown value fails closed.
+
+  Nothing enrols a channel yet: this adds the methods, not the delivery.
+- `codeRulesFor()` and `proofRulesFor()` replace written-out code rules in the two-factor
+  controllers. The first is the account's own method -- six digits for an authenticator, the
+  one-time-code store's own rules for a channel, so a configured length of 8 cannot be rejected by a
+  hardcoded `size:6`. The second is the bound where a recovery code is accepted as well, computed
+  from both lengths rather than written as `min:6|max:21`, which is what it still produces for an
+  authenticator.
+- **Breaking for an existing install.** The two-factor migration creates `two_factor_method` as
+  `string(20)` rather than `enum('none', 'totp')`, and a second migration under the same
+  `laranail::authkit-two-factor-migrations` tag relaxes an existing enum column in place. Republish
+  the tag and migrate. `$table->enum()` compiles to a native `ENUM` on MySQL and MariaDB and to a
+  `varchar` plus a `CHECK` on PostgreSQL and SQLite, so adding a method meant altering the
+  application's own users table three different ways -- and on PostgreSQL `enum(...)->change()`
+  fails outright, because `compileChange()` interpolates `varchar(255) check (...)` into
+  `alter column ... type ...`. Verified against the installed framework's own grammars rather than
+  assumed.
+
+  The enforcement given up was already absent in practice: the suite had run the whole two-factor
+  surface against a plain string column since it was written, because the package's migration path
+  cannot be loaded beside Fortify's. `Enums\TwoFactorMethod` is now the only allow-list, and an
+  architecture test requires every write of the column to name a case rather than a literal. On
+  MySQL and MariaDB the relax migration is a table copy under a metadata lock; the per-driver costs
+  and the rollback refusal are in `UPGRADING.md`.
+- `docs/installation.md` names the supported databases for the first time: SQLite, MySQL 8.4,
+  MariaDB 11.4 and PostgreSQL 17, which is what CI runs. A migration now refuses any other driver by
+  name rather than guessing at its SQL.
+- `TwoFactorAuthentication` names each proof it checks: `beginTotp()` for TOTP enrolment,
+  `verifyChallenge()` for a factor at the login challenge, and `verifyStepUp()` for a factor
+  authorizing a privileged change (disabling the factor, rotating recovery codes). The enrolment
+  proof keeps its own name, `confirm()`. The two verify methods share a body today and will not: a
+  channel challenge consumes a code sent when the challenge was issued, while a step-up mints and
+  sends its own, and a boolean parameter switching that is two methods.
+- `Support\AccountKey` owns the definition of "the same account", which was
+  `AccountLockout::keyFor()`. That method is retained and forwards to it, so no caller changed and
+  keys already stored still match; a feature that can be switched off no longer owns a definition
+  that cannot.
 - `composer test` now passes `--no-coverage`, matching what CI runs. It previously exited 1 on a
   clean tree — 217 tests passing, then `No code coverage driver is available` from the parallel
   runner, because `phpunit.xml` carries a `<coverage>` block while CI sets `coverage: none` and
@@ -53,6 +249,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   floor on the number of event files it inspected rather than merely that the list is non-empty —
   a glob that stops matching would otherwise report a clean result having inspected nothing. Both
   halves were proven able to fail: an object-typed property and a missing file each turn it red.
+
+### Deprecated
+
+- `TwoFactorAuthentication::begin()` and `::verify()`. Both forward -- `begin()` to `beginTotp()`,
+  `verify()` to `verifyChallenge()` -- and keep their behaviour exactly, with a test asserting it.
+  `laranail/authkit-preset` and applications call them, so they stay working; they may be removed
+  in the next minor after 0.1. A caller authorizing a change rather than completing a login should
+  move to `verifyStepUp()` rather than `verifyChallenge()`, because only the first will send its
+  own code once the channels land.
 
 ## [0.1.3] - 2026-11-30
 

@@ -12,31 +12,97 @@ use Illuminate\Cache\LockTimeoutException;
 use Illuminate\Contracts\Cache\LockProvider;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Simtabi\Laranail\AuthKit\Enums\TwoFactorMethod;
+use Simtabi\Laranail\AuthKit\Enums\OneTimeCodePurpose;
 use Laravel\Fortify\Contracts\TwoFactorAuthenticationProvider;
 
 final class TwoFactorAuthentication
 {
+    /** `RecoveryCode::generate()` emits 21 characters; asserted, not assumed, in RecoveryCodeTest. */
+    private const int RECOVERY_CODE_LENGTH = 21;
+
     public function __construct(
         private TwoFactorAuthenticationProvider $provider,
+        private OneTimeCodes $codes,
+        private OneTimeCodeIdentity $identity,
+        private \Simtabi\Laranail\AuthKit\Actions\SendTwoFactorCode $codeSender,
         private \Illuminate\Contracts\Config\Repository $config,
         private \Illuminate\Contracts\Cache\Repository $cache,
         private \Illuminate\Contracts\Encryption\Encrypter $encrypter,
         private \Illuminate\Contracts\Events\Dispatcher $events,
     ) {}
 
+    /**
+     * Whether this account carries a factor that must be satisfied.
+     *
+     * It reads no configuration, and that is the point. `two_factor.enabled` gates the enrolment
+     * and challenge endpoints; `two_factor.methods.*` gates which methods may be enrolled. Neither
+     * may waive a factor the account has already enrolled, because a flag that can is a flag that
+     * turns an enrolled second factor off for everyone -- which this method did until the API login
+     * stopped consulting it. A registry lookup here ("is a channel still registered?") is the same
+     * bug wearing a different mask: if a destination or channel goes away, the account is reachable
+     * by recovery code only, which is locked out rather than waved through, and that is correct.
+     *
+     * A stored value that is not a case returns false, so an unknown or corrupt method fails closed.
+     */
     public function enabled(Authenticatable $user): bool
     {
-        return $this->value($user, 'two_factor_method') === TwoFactorMethod::TOTP->value
-            && $this->value($user, 'two_factor_secret') !== null
-            && $this->value($user, 'two_factor_confirmed_at') !== null;
+        $confirmed = $this->value($user, 'two_factor_confirmed_at') !== null;
+
+        return match (TwoFactorMethod::tryFrom((string) $this->value($user, 'two_factor_method'))) {
+            TwoFactorMethod::TOTP                        => $confirmed && $this->value($user, 'two_factor_secret') !== null,
+            TwoFactorMethod::EMAIL, TwoFactorMethod::SMS => $confirmed,
+            TwoFactorMethod::NONE, null                  => false,
+        };
     }
 
-    /** Start or resume enrollment. The secret remains inactive until confirm() succeeds. */
-    public function begin(Authenticatable $user): array
+    /**
+     * The rules a submitted code must satisfy for this account's own method.
+     *
+     * Derived from the generator rather than written out, so the two cannot drift: a channel code's
+     * length is configuration, and hardcoding `size:6` beside a configured length of 8 rejects every
+     * code the package issues.
+     */
+    public function codeRulesFor(Authenticatable $user): array
+    {
+        return match (TwoFactorMethod::tryFrom((string) $this->value($user, 'two_factor_method'))) {
+            TwoFactorMethod::EMAIL, TwoFactorMethod::SMS => $this->codes->validationRules(),
+            default                                      => ['required', 'string', 'size:6', 'regex:/^\d{6}$/'],
+        };
+    }
+
+    /**
+     * The rules a proof must satisfy where a recovery code is accepted too: a challenge, a step-up.
+     *
+     * A bound, not a shape, because the two alternatives have no common form -- six digits or a
+     * 21-character recovery code. The bound is computed from both, so a configured channel length
+     * outside that range widens it instead of being refused.
+     */
+    public function proofRulesFor(Authenticatable $user): array
+    {
+        $lengths = [self::RECOVERY_CODE_LENGTH];
+
+        foreach ($this->codeRulesFor($user) as $rule) {
+            if (is_string($rule) && preg_match('/^(?:size|min|max):(\d+)$/', $rule, $matches) === 1) {
+                $lengths[] = (int) $matches[1];
+            }
+        }
+
+        return ['required', 'string', 'min:' . min($lengths), 'max:' . max($lengths)];
+    }
+
+    /**
+     * Start or resume TOTP enrollment. The secret remains inactive until confirm() succeeds.
+     *
+     * Named for its method because a code sent to an address or a phone enrolls differently: there
+     * is no secret to show and nothing to scan. `beginChannel()` joins it when those land.
+     */
+    public function beginTotp(Authenticatable $user): array
     {
         if ($this->enabled($user)) {
             throw new LogicException(__('laranail/authkit::messages.two_factor_already_enabled'));
         }
+
+        $this->assertEnrollable(TwoFactorMethod::TOTP);
 
         $stored = $this->value($user, 'two_factor_secret');
         $confirmed = $this->value($user, 'two_factor_confirmed_at');
@@ -75,10 +141,103 @@ final class TwoFactorAuthentication
         return is_array($codes) ? $codes : null;
     }
 
-    /** Consume either a TOTP or a single-use recovery code. */
+    /**
+     * Start enrolment with a delivered code, and send the first one.
+     *
+     * The method is written immediately and `two_factor_confirmed_at` is left null, so `confirm()`
+     * knows which method is being enrolled with no fifth column and no cache entry. `enabled()`
+     * requires a confirmation, so the factor is inert until the user proves the channel works --
+     * exactly what the TOTP path already does with an unconfirmed secret.
+     *
+     * Sending is last. A delivery failure leaves the method written and unconfirmed, which is inert
+     * and retryable; the reverse order would mint and send a code against a method the account is
+     * not enrolling.
+     *
+     * @return array{method: string, destination_hint: string, code_expires_in: int, resend_available_in: int}
+     */
+    public function beginChannel(Authenticatable $user, TwoFactorMethod $method): array
+    {
+        if ($this->enabled($user)) {
+            throw new LogicException(__('laranail/authkit::messages.two_factor_already_enabled'));
+        }
+
+        $this->assertEnrollable($method);
+
+        // Before the write, not after: a missing destination or an unregistered channel is a
+        // precondition, and a request refused on one must leave no trace. Only a genuine transport
+        // failure below leaves the method written and unconfirmed, which is inert and retryable.
+        $this->codeSender->assertDeliverable($user, $method, OneTimeCodePurpose::TwoFactorEnrolment);
+
+        $this->fill($user, [
+            'two_factor_method'         => $method->value,
+            'two_factor_secret'         => null,
+            'two_factor_recovery_codes' => null,
+            'two_factor_confirmed_at'   => null,
+        ]);
+
+        $hint = $this->codeSender->execute($user, $method, OneTimeCodePurpose::TwoFactorEnrolment);
+
+        return [
+            'method'              => $method->value,
+            'destination_hint'    => $hint,
+            'code_expires_in'     => (int) $this->config->get('laranail.authkit.one_time_codes.validity_minutes', 10) * 60,
+            'resend_available_in' => (int) $this->config->get('laranail.authkit.one_time_code.resend_cooldown_seconds', 60),
+        ];
+    }
+
+    /**
+     * Send another code for a step already under way, returning the masked destination.
+     *
+     * The store replaces the identifier's previous code, so a resend is idempotent by construction
+     * and needs no separate invalidation.
+     */
+    public function sendCode(Authenticatable $user, OneTimeCodePurpose $purpose): string
+    {
+        $method = TwoFactorMethod::tryFrom((string) $this->value($user, 'two_factor_method'));
+
+        return match ($method) {
+            TwoFactorMethod::EMAIL, TwoFactorMethod::SMS => $this->codeSender->execute($user, $method, $purpose),
+            default                                      => throw new LogicException(__('laranail/authkit::messages.two_factor_method_sends_no_code')),
+        };
+    }
+
+    /**
+     * @deprecated Use beginTotp(). Kept because `laranail/authkit-preset` and applications call it;
+     *             may be removed in the next minor after 0.1.
+     */
+    public function begin(Authenticatable $user): array
+    {
+        return $this->beginTotp($user);
+    }
+
+    /**
+     * Consume a factor at the login challenge: either a TOTP code or a single-use recovery code.
+     *
+     * Three proofs, three names. The enrolment proof is `confirm()`, which already has its own name
+     * and its own body. These two share a body today and will not: a channel challenge consumes a
+     * code that was sent when the challenge was issued, while a step-up has to mint and send its
+     * own. A boolean parameter switching that is two methods, so they are two methods now, before
+     * the behaviour divides.
+     */
+    public function verifyChallenge(Authenticatable $user, string $code): bool
+    {
+        return $this->withUserLock($user, fn (): bool => $this->verifyLocked($user, $code, OneTimeCodePurpose::TwoFactorChallenge));
+    }
+
+    /** Consume a factor to authorize a privileged change: disabling it, or rotating recovery codes. */
+    public function verifyStepUp(Authenticatable $user, string $code): bool
+    {
+        return $this->withUserLock($user, fn (): bool => $this->verifyLocked($user, $code, OneTimeCodePurpose::TwoFactorStepUp));
+    }
+
+    /**
+     * @deprecated Use verifyChallenge() at a login challenge or verifyStepUp() to authorize a
+     *             change. Kept because `laranail/authkit-preset` and applications call it; may be
+     *             removed in the next minor after 0.1.
+     */
     public function verify(Authenticatable $user, string $code): bool
     {
-        return $this->withUserLock($user, fn (): bool => $this->verifyLocked($user, $code));
+        return $this->verifyChallenge($user, $code);
     }
 
     public function disable(Authenticatable $user): void
@@ -90,6 +249,15 @@ final class TwoFactorAuthentication
             'two_factor_recovery_codes' => null,
             'two_factor_confirmed_at'   => null,
         ]);
+
+        // Drop every outstanding code for this account, across purposes and both channels.
+        // Without this, a code minted moments before a disable is still live after a re-enrol
+        // inside its validity window -- a proof issued against a factor that no longer exists.
+        foreach (OneTimeCodePurpose::cases() as $purpose) {
+            foreach ([TwoFactorMethod::EMAIL, TwoFactorMethod::SMS] as $method) {
+                $this->codes->forget($this->identity->for($user, $purpose, $method));
+            }
+        }
 
         if ($wasEnabled) {
             $this->events->dispatch(new \Simtabi\Laranail\AuthKit\Events\TwoFactorDisabled($user::class, (string) $user->getAuthIdentifier()));
@@ -122,23 +290,44 @@ final class TwoFactorAuthentication
         return $codes;
     }
 
+    /**
+     * The one place `two_factor.methods.*` is read.
+     *
+     * It gates enrolment and nothing else. `enabled()` must never consult it: a flag that can waive
+     * a factor an account has already enrolled turns the second factor off for everyone, and
+     * switching a method off is meant to stop new enrolments, not to strand existing ones.
+     */
+    private function assertEnrollable(TwoFactorMethod $method): void
+    {
+        $default = $method === TwoFactorMethod::TOTP;
+
+        if (! (bool) $this->config->get('laranail.authkit.two_factor.methods.' . $method->value, $default)) {
+            throw new LogicException(__('laranail/authkit::messages.two_factor_method_unavailable'));
+        }
+    }
+
     private function confirmLocked(Authenticatable $user, string $code): ?array
     {
-        $stored = $this->value($user, 'two_factor_secret');
-
-        if ($stored === null || $this->value($user, 'two_factor_confirmed_at') !== null) {
+        if ($this->value($user, 'two_factor_confirmed_at') !== null) {
             return null;
         }
 
-        $secret = $this->decrypt((string) $stored);
+        $method = TwoFactorMethod::tryFrom((string) $this->value($user, 'two_factor_method'));
 
-        if ($secret === null || ! $this->provider->verify($secret, $code)) {
+        if (! $this->proveEnrolment($user, $method, $code)) {
             return null;
         }
+
+        // The method being enrolled is kept, not overwritten: `beginChannel()` wrote it, while
+        // `beginTotp()` leaves NONE until a secret is proved, so only that case becomes TOTP.
+        $enrolled = match ($method) {
+            TwoFactorMethod::EMAIL, TwoFactorMethod::SMS => $method,
+            default                                      => TwoFactorMethod::TOTP,
+        };
 
         $codes = array_map(static fn (): string => RecoveryCode::generate(), range(1, 8));
         $this->fill($user, [
-            'two_factor_method'         => TwoFactorMethod::TOTP->value,
+            'two_factor_method'         => $enrolled->value,
             'two_factor_recovery_codes' => $this->encrypter->encryptString(json_encode($codes, JSON_THROW_ON_ERROR)),
             'two_factor_confirmed_at'   => now(),
         ]);
@@ -146,7 +335,7 @@ final class TwoFactorAuthentication
         return $codes;
     }
 
-    private function verifyLocked(Authenticatable $user, string $code): bool
+    private function verifyLocked(Authenticatable $user, string $code, OneTimeCodePurpose $purpose): bool
     {
         if (! $this->enabled($user)) {
             return false;
@@ -170,6 +359,41 @@ final class TwoFactorAuthentication
             return true;
         }
 
+        $method = TwoFactorMethod::tryFrom((string) $this->value($user, 'two_factor_method'));
+
+        return match ($method) {
+            // The purpose is the caller's, which is why this is not one method with a flag: a code
+            // sent for a login challenge must not authorize disabling the factor it satisfied.
+            TwoFactorMethod::EMAIL, TwoFactorMethod::SMS => $this->codes->validate(
+                $this->identity->for($user, $purpose, $method),
+                $code,
+            ),
+            default => $this->verifyTotp($user, $code),
+        };
+    }
+
+    /**
+     * The proof that an enrolment is genuine, which differs per method.
+     *
+     * TOTP proves the user holds the secret the server just generated; a channel proves the
+     * destination receives what the server sent. The enrolment purpose is its own, so an enrolment
+     * code cannot be replayed to complete a login.
+     */
+    private function proveEnrolment(Authenticatable $user, ?TwoFactorMethod $method, string $code): bool
+    {
+        return match ($method) {
+            TwoFactorMethod::EMAIL, TwoFactorMethod::SMS => $this->codes->validate(
+                $this->identity->for($user, OneTimeCodePurpose::TwoFactorEnrolment, $method),
+                $code,
+            ),
+            TwoFactorMethod::TOTP, TwoFactorMethod::NONE => $this->value($user, 'two_factor_secret') !== null
+                && $this->verifyTotp($user, $code),
+            null => false,
+        };
+    }
+
+    private function verifyTotp(Authenticatable $user, string $code): bool
+    {
         $secret = $this->decrypt((string) $this->value($user, 'two_factor_secret'));
 
         return $secret !== null && $this->provider->verify($secret, $code);
