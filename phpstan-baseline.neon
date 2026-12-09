@@ -37,12 +37,6 @@ parameters:
 			path: src/Http/Controllers/AbstractVerifyEmailController.php
 
 		-
-			message: '#^Property Simtabi\\Laranail\\AuthKit\\Http\\Controllers\\Api\\LoginController\:\:\$cache is never read, only written\.$#'
-			identifier: property.onlyWritten
-			count: 1
-			path: src/Http/Controllers/Api/LoginController.php
-
-		-
 			message: '#^Parameter \#2 \$method of method Simtabi\\Laranail\\AuthKit\\Services\\TwoFactorAuthentication\:\:beginChannel\(\) expects Simtabi\\Laranail\\AuthKit\\Enums\\TwoFactorMethod, Simtabi\\Laranail\\AuthKit\\Enums\\TwoFactorMethod\|null given\.$#'
 			identifier: argument.type
 			count: 1

@@ -9,6 +9,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed -- BREAKING for a subclass that does not override `store()`
 
+- `failedResponse()` and `throttledResponse()` move from `Api\LoginController` to
+  `AbstractAttemptEmailPasswordLoginController`, beside `lockedResponse()`. Same names, same
+  visibility and same bodies, so an override written against the child still works -- the child had
+  been carrying a copy of shapes the parent also built inline.
+
 - `Api\LoginController`'s `passed()`, `failed()` and `throttled()` dispatch seams now forward to the
   live handlers, so they answer the same envelope as the shipped routes. They are unreachable
   through those routes, which is why they had drifted: `failed()` answered a top-level `message`
@@ -146,6 +151,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `throttle` refused the second.
 
 ### Fixed
+
+- Every throttled 429 now carries `Cache-Control: no-store`, which RFC 6585 section 4 requires of a
+  429 ("MUST NOT be stored by a cache"), and `Retry-After`, which it makes optional but which the
+  locked 429 beside it has always set. Three paths were missing both: the dispatch seam's JSON
+  branch, its `abort()` branch, and the copy `Api\LoginController` carried. They now read one
+  `throttledResponse()` on `AbstractAttemptEmailPasswordLoginController`, so there is a single place
+  for those headers to be set or lost. `Retry-After` carries the same `RateLimiter::availableIn()`
+  value as `data.retry_after`, and a test pins the two to each other.
 
 - `AccountLockout` granted a free login attempt whenever its counter row could not be read. The row
   is created by `insertOrIgnore` in the same transaction, so this needs the table to change
@@ -352,6 +365,20 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   in the next minor after 0.1. A caller authorizing a change rather than completing a login should
   move to `verifyStepUp()` rather than `verifyChallenge()`, because only the first will send its
   own code once the channels land.
+
+### Removed
+
+- The unread `Illuminate\Contracts\Cache\Repository $cache` parameter on
+  `Api\LoginController::__construct()`. It was read until the challenge cache moved into
+  `Services\TwoFactorChallenges` when `laranail/otp` was folded in, and the injection was left behind.
+  It was `private`, so no subclass could have used it. The controller is resolved from the container
+  on every route, so only code constructing it by hand with positional arguments is affected; nothing
+  in the estate does.
+
+- `Api\LoginController::passedForTest()`, an `@internal` method whose only caller was
+  `tests/Feature/ApiLoginDispatchTest.php`. That test now reaches `passed()` through a test-local
+  subclass, which is compiled against the real signature and so fails on a rename where the seam
+  could not. It was marked `@internal` from the day it was added and nothing in the estate called it.
 
 ## [0.1.3] - 2026-11-30
 

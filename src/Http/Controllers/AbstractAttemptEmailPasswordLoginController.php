@@ -66,11 +66,7 @@ abstract class AbstractAttemptEmailPasswordLoginController extends AbstractAuthC
     protected function failed(Request $request, AuthResult $result): mixed
     {
         if ($request->expectsJson()) {
-            return $this->jsonResponse(
-                status: 'failed',
-                data: ['message' => __('laranail/authkit::messages.invalid_credentials')],
-                code: 422,
-            );
+            return $this->failedResponse($result);
         }
 
         // Read after the JSON return, which does not use it.
@@ -103,13 +99,49 @@ abstract class AbstractAttemptEmailPasswordLoginController extends AbstractAuthC
     protected function throttled(Request $request, AuthResult $result): mixed
     {
         if ($request->expectsJson()) {
-            return $this->jsonResponse(
-                status: 'throttled',
-                data: ['retry_after' => $result->retryAfterSeconds],
-                code: 429,
-            );
+            return $this->throttledResponse($result);
         }
 
-        abort(code: 429, message: __('laranail/authkit::messages.too_many_attempts'));
+        abort(code: 429, message: __('laranail/authkit::messages.too_many_attempts'), headers: [
+            'Retry-After' => (string) $result->retryAfterSeconds,
+        ]);
+    }
+
+    /**
+     * The one source for the failed-login envelope, for every caller and every subclass.
+     *
+     * Named rather than inline so a subclass can change the body without re-implementing the
+     * dispatch around it. `Api\LoginController` read an inline copy of this shape until the
+     * envelopes were unified; the copy is gone and both now read this method.
+     */
+    protected function failedResponse(AuthResult $result): \Illuminate\Http\JsonResponse
+    {
+        return $this->jsonResponse(
+            status: 'failed',
+            data: ['message' => __('laranail/authkit::messages.invalid_credentials')],
+            code: 422,
+        );
+    }
+
+    /**
+     * The one source for the throttled envelope, and the only place its headers are set.
+     *
+     * `Retry-After` carries `RateLimiter::availableIn()`, which is what produced
+     * `AuthResult::retryAfterSeconds` and is the same call Laravel's own `ThrottleRequests` uses
+     * for this header. RFC 6585 makes the header a MAY rather than a requirement, so it is here for
+     * consistency with `lockedResponse()` and because a client cannot otherwise know when to retry.
+     *
+     * `Cache-Control: no-store` is the requirement: RFC 6585 section 4 says a 429 "MUST NOT be
+     * stored by a cache". `lockedResponse()` has always set it on its own 429 and this path did not,
+     * which is the half of the inconsistency that was actually normative.
+     */
+    protected function throttledResponse(AuthResult $result): \Illuminate\Http\JsonResponse
+    {
+        return $this->jsonResponse(
+            status: 'throttled',
+            data: ['retry_after' => $result->retryAfterSeconds],
+            code: 429,
+        )->header('Retry-After', (string) $result->retryAfterSeconds)
+            ->header('Cache-Control', 'no-store');
     }
 }

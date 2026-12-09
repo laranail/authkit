@@ -72,7 +72,7 @@ jobs:
           # 56 entries covering 63 errors -- the two numbers differ because one entry carries a
           # count, and asserting the wrong one is how this guard would have passed a grown file.
           # Was 83/100 when Larastan landed; the Authenticatable nullability work closed 27 entries.
-          recorded=14
+          recorded=13
           # Anchored to the indented key: a bare 'count:' also matched this file's own header,
           # which made the guard read one entry too many and fail on a baseline that had shrunk.
           actual=$(grep -cE '^[[:space:]]+count:' phpstan-baseline.neon)

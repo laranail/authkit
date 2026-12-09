@@ -26,7 +26,6 @@ class LoginController extends AbstractAttemptEmailPasswordLoginController
     public function __construct(
         private IssueTokenForUserInterface $issuer,
         private \Illuminate\Contracts\Config\Repository $config,
-        private \Illuminate\Contracts\Cache\Repository $cache,
         private TwoFactorAuthentication $twoFactor,
         private OneTimeCodeLimits $limits,
         private Services\TwoFactorChallenges $challenges,
@@ -48,21 +47,6 @@ class LoginController extends AbstractAttemptEmailPasswordLoginController
             AuthStatus::Failed    => $this->failedResponse($result),
             AuthStatus::Throttled => $this->throttledResponse($result),
         };
-    }
-
-    /**
-     * The one caller of `passed()` that exists, so its behaviour can be pinned.
-     *
-     * `passed()` is protected and unreachable through this controller's routes, which is how an
-     * undefined variable inside it survived a suite run. A test cannot reach it without either
-     * reflection, which passes even when the signature changes, or a seam. This is the seam, and it
-     * is the narrowest one: it forwards and nothing more.
-     *
-     * @internal Not part of the package's API. Present so `ApiLoginDispatchTest` can reach `passed()`.
-     */
-    public function passedForTest(Request $request, AuthResult $result): JsonResponse
-    {
-        return $this->passed(request: $request, result: $result);
     }
 
     protected function guard(): string
@@ -156,31 +140,6 @@ class LoginController extends AbstractAttemptEmailPasswordLoginController
     protected function throttled(Request $request, AuthResult $result): JsonResponse
     {
         return $this->throttledResponse($result);
-    }
-
-    /**
-     * The one source for the failed-login envelope, for `store()` and for `failed()` alike.
-     *
-     * Named rather than inline in the match, so the dispatch seam and the live path cannot answer
-     * different shapes again. That divergence is what this pair of methods existed to demonstrate.
-     */
-    protected function failedResponse(AuthResult $result): JsonResponse
-    {
-        return $this->jsonResponse(
-            status: 'failed',
-            data: ['message' => __('laranail/authkit::messages.invalid_credentials')],
-            code: 422,
-        );
-    }
-
-    /** The one source for the throttled envelope, for `store()` and for `throttled()` alike. */
-    protected function throttledResponse(AuthResult $result): JsonResponse
-    {
-        return $this->jsonResponse(
-            status: 'throttled',
-            data: ['retry_after' => $result->retryAfterSeconds],
-            code: 429,
-        );
     }
 
     /**
