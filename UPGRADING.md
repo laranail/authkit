@@ -52,6 +52,37 @@ Every throttled API endpoint now names a limiter, `laranail-authkit-<endpoint>`,
 - **A published config without a `throttles` block** gets the shipped one, since Laravel merges a
   package's defaults one top-level key deep.
 
+## Account routes check for a locked session
+
+The account, token, browser-session, two-factor management, password-confirmation and
+email-verification API routes now carry the `laranail-authkit-unlocked` middleware, which reads
+`authkit_session_states` on every request. Every session setting is off until set, so nothing is
+locked and nothing expires, but the table must exist.
+
+- **`php artisan migrate` creates it**, as it creates the package's other tables.
+- **With `AUTHKIT_RUN_MIGRATIONS=false`**, publish and run it before deploying, or those routes
+  answer 500 with an error naming the table:
+
+  ```bash
+  php artisan vendor:publish --tag=laranail::authkit-session-migrations
+  php artisan migrate
+  ```
+
+- **The table gains a row for every token and browser that uses those routes.** Schedule
+  `model:prune --model="Simtabi\Laranail\AuthKit\Models\SessionState"`; see
+  [sessions](docs/sessions.md#pruning-the-table).
+- **Turning on `AUTHKIT_SESSIONS_IDLE_LOCK_MINUTES` in the same deploy** locks every token issued
+  longer ago than that on its next use, because a credential seen for the first time counts its idle
+  time from when it was issued. Its user enters their password once.
+- **Your own routes are unaffected** until you add `AuthKit::unlockedMiddleware()` to them.
+
+## `BrowserSessionsInterface` gains `deleteOldestFor()`
+
+The cap on browsers per account (`AUTHKIT_SESSIONS_MAX_PER_ACCOUNT`) ends the least recently active
+sessions through `deleteOldestFor(Authenticatable $user, int $keep): int`. An application that binds
+its own `BrowserSessionsInterface` adds the method; one that only decorates the shipped service
+needs nothing. Return `0` from it to keep browsers uncapped while tokens are capped.
+
 ## `php artisan migrate` creates every table
 
 The package now hands the migrator its own migrations. The next `php artisan migrate` creates every
@@ -286,6 +317,10 @@ automatically; application code should use `app(TheAction::class)` or inject the
 If you manually construct a class or override its constructor, supply its declared dependencies
 and forward inherited ones to the parent. Use `app(TurnstileRule::class)` in manually built rule
 arrays. Existing execution methods, result types and static support methods are unchanged.
+
+Two classes an application may extend gained a constructor parameter in this release:
+`Http\Controllers\Api\LogoutController` and `Services\TokenIssuerRegistry` each take a
+`Contracts\SessionStatesInterface`. A subclass with its own constructor forwards it to the parent.
 
 ## Social login moved to `laranail/authkit-social-login`
 
