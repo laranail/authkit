@@ -53,7 +53,7 @@ abstract class AbstractAttemptEmailPasswordLoginController extends AbstractAuthC
     protected function passed(Request $request, AuthResult $result): mixed
     {
         if ($request->expectsJson()) {
-            return $this->jsonResponse(status: 'passed', data: ['user' => $result->user]);
+            return $this->jsonResponse(status: 'passed', data: ['user' => $result->user === null ? null : $this->presentUser($result->user)]);
         }
 
         return redirect()->intended(default: AuthKit::afterLoginRedirect());

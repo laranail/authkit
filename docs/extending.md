@@ -59,6 +59,7 @@ codes without a constant-time check, is a hole the package can no longer close.
 | `TwoFactorAuthenticationInterface` | `Services\TwoFactorAuthentication` | singleton | [Two-factor authentication](two-factor-authentication.md) |
 | `TwoFactorChallengesInterface` | `Services\TwoFactorChallenges` | per resolve | [Two-factor authentication](two-factor-authentication.md) |
 | `UserValidationInterface` | `Services\UserValidationService` | per resolve | [Registration](registration.md) |
+| `UserPresenterInterface` | `Services\UserPresenter` | per resolve | [API routes](api-routes.md#the-user-in-a-response) |
 
 Each interface is bound to its class's name, so it resolves through that class's own binding and
 keeps the lifetime in the table. A decorator registered with `extend()` keeps it too. A replacement

@@ -32,6 +32,7 @@ final class PasswordlessLoginController
     public function verify(
         CompletePasswordlessLoginRequest $request,
         CompletePasswordlessLoginInterface $complete,
+        \Simtabi\Laranail\AuthKit\Contracts\UserPresenterInterface $presenter,
     ): JsonResponse {
         $validated = $request->validated();
 
@@ -56,7 +57,7 @@ final class PasswordlessLoginController
         return response()->json([
             'status' => 'success',
             // Resolved once: the accessor validates, so calling it twice validates twice.
-            'data' => ['token' => $token->token, 'user' => $token->user],
+            'data' => ['token' => $token->token, 'user' => $presenter->present($token->user)],
         ])->header('Cache-Control', 'no-store');
     }
 }

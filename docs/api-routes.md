@@ -3,9 +3,9 @@
 These routes ship with `laranail/authkit`, so an API-only or Filament consumer installs the core
 alone and has them — no Blade scaffolding required.
 
-With the default Sanctum token driver, the consuming model must use Sanctum's `HasApiTokens` trait
-and the `personal_access_tokens` migration must be installed; `laranail/authkit-preset`'s installer
-does both if you are using it. An OAuth package can register another guard and issuer; AuthKit OAuth
+With the default Sanctum token driver, the consuming model must use Sanctum's `HasApiTokens` trait.
+`php artisan migrate` creates the `personal_access_tokens` table when Sanctum's own migration has not;
+see [Installation](installation.md). An OAuth package can register another guard and issuer; AuthKit OAuth
 adds Passport as an accepted bearer-token guard without changing the Sanctum default.
 The routes are registered when `laranail.authkit.api.enabled` is true; their default prefix is
 `/api/auth` and middleware is `api` plus `throttle:60,1`. The API routes do not render preset Blade views, create a browser session, run the preset CAPTCHA middleware, or replace a client application's authorization policy.
@@ -57,6 +57,23 @@ behind `laranail.authkit.two_factor.enabled`:
 The challenge endpoint uses `laranail-authkit-two-factor-challenge` (10 a minute per address) and the
 code endpoint `laranail-authkit-one-time-code-send` (5 a minute per account); the other management
 endpoints share `laranail-authkit-two-factor-management`. See [throttles](#throttles).
+
+## The user in a response
+
+Every endpoint that returns an account (registration, login, the two-factor challenge and sign-in
+by code) puts it in `data.user` through one seam, `Contracts\UserPresenterInterface`. The shipped
+`Services\UserPresenter` sends the model's own `toArray()`, so the model's `$hidden` and `$appends`
+apply, and then removes `password`, `remember_token`, `two_factor_secret` and
+`two_factor_recovery_codes` whatever the model says. Fortify's two-factor trait does not hide its
+columns, so a model that never listed them would otherwise send them, encrypted, to the client.
+
+To send a different shape from every endpoint at once, bind your own presenter:
+
+```php
+use Simtabi\Laranail\AuthKit\Contracts\UserPresenterInterface;
+
+$this->app->bind(UserPresenterInterface::class, AccountPresenter::class);
+```
 
 ## Throttles
 

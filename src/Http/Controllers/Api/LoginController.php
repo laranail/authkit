@@ -98,7 +98,7 @@ class LoginController extends AbstractAttemptEmailPasswordLoginController
 
         return $this->jsonResponse(status: 'success', data: [
             'token' => $tokenResult->token,
-            'user'  => $tokenResult->user,
+            'user'  => $this->presentUser($tokenResult->user),
         ])->header('Cache-Control', 'no-store');
     }
 

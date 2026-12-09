@@ -20,6 +20,7 @@ final class TwoFactorChallengeController
         private \Illuminate\Contracts\Cache\Repository $cache,
         private \Simtabi\Laranail\AuthKit\Contracts\AccountLockoutInterface $lockout,
         private \Simtabi\Laranail\AuthKit\Contracts\LoginRiskAssessorInterface $risk,
+        private \Simtabi\Laranail\AuthKit\Contracts\UserPresenterInterface $presenter,
     ) {}
 
     public function __invoke(
@@ -76,7 +77,7 @@ final class TwoFactorChallengeController
 
             return response()->json([
                 'status' => 'success',
-                'data'   => ['token' => $token->token, 'user' => $token->user],
+                'data'   => ['token' => $token->token, 'user' => $this->presenter->present($token->user)],
             ])->header('Cache-Control', 'no-store');
         };
 

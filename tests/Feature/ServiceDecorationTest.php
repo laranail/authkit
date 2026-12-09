@@ -23,6 +23,7 @@ dataset('service seams', [
     'two-factor'            => [Contracts\TwoFactorAuthenticationInterface::class, Services\TwoFactorAuthentication::class],
     'two-factor challenges' => [Contracts\TwoFactorChallengesInterface::class, Services\TwoFactorChallenges::class],
     'user validation'       => [Contracts\UserValidationInterface::class, Services\UserValidationService::class],
+    'user presenter'        => [Contracts\UserPresenterInterface::class, Services\UserPresenter::class],
 ]);
 
 it('binds each seam to the shipped class', function (string $seam, string $class): void {

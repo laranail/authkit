@@ -7,6 +7,20 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Security -- API responses no longer carry the encrypted two-factor secret
+
+- **`data.user` went out with `two_factor_secret` and `two_factor_recovery_codes`** whenever the
+  application's user model did not list them in `$hidden`: Fortify's `TwoFactorAuthenticatable`
+  adds the columns without hiding them. Measured against the workbench model, a completed
+  two-factor challenge returned the 256-character ciphertext of the TOTP seed and of the recovery
+  codes. They are encrypted with `APP_KEY`, so a captured or logged response plus a later key leak
+  gives both up.
+- Every endpoint now builds `data.user` through the new `Contracts\UserPresenterInterface`. The
+  shipped presenter sends the model's `toArray()` without `password`, `remember_token` and the two
+  two-factor columns, whatever `$hidden` says. The abstract login and registration controllers use
+  it too, so the preset's JSON login is covered. Bind your own presenter to change the shape.
+- If a client read either attribute from a response, it no longer can; nothing in this family did.
+
 ### Added -- every service can be decorated or replaced
 
 - **Eleven interfaces in `Contracts\`**, one per service: `AccountLockoutInterface`,

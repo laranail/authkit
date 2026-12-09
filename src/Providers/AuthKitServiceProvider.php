@@ -132,6 +132,7 @@ class AuthKitServiceProvider extends PackageServiceProvider
         $this->app->bind(Contracts\TwoFactorAuthenticationInterface::class, Services\TwoFactorAuthentication::class);
         $this->app->bind(Contracts\TwoFactorChallengesInterface::class, Services\TwoFactorChallenges::class);
         $this->app->bind(Contracts\UserValidationInterface::class, Services\UserValidationService::class);
+        $this->app->bind(Contracts\UserPresenterInterface::class, Services\UserPresenter::class);
 
         $this->app->bind(abstract: Contracts\ListBrowserSessionsInterface::class, concrete: Actions\ListBrowserSessions::class);
         $this->app->bind(abstract: Contracts\LogoutOtherBrowserSessionsInterface::class, concrete: Actions\LogoutOtherBrowserSessions::class);
