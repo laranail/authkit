@@ -45,7 +45,7 @@ browser application at AAL2 adds its own, and does not offer "remember me".
 | No periodic password changes | Met: passwords never expire | -- |
 | Force a change on evidence of compromise | **The application's.** Passwords are checked when set, not afterwards | -- |
 | Normalise Unicode passwords before hashing | **Departure**, see below | [Passwords](passwords.md) |
-| No more than 100 consecutive failed attempts on one account | **Off by default**, see below | [Account lockout](account-lockout.md) |
+| No more than 100 consecutive failed attempts on one account | **On by default at 100**; a lock expires after 15 minutes rather than disabling the password, see below | [Account lockout](account-lockout.md) |
 | At AAL2, at least one replay-resistant authenticator | Met: a TOTP code is refused a second time within its window, emailed and texted codes are single-use, and passkeys | [Two-factor](two-factor-authentication.md) |
 | At AAL2, offer at least one phishing-resistant option | Met: passkeys are on by default | [Passkeys](passkeys.md) |
 | Do not use email as an out-of-band authenticator | **Departure**, see below; off by default | [Security](security.md#the-second-factor-is-not-one-strength) |
@@ -75,10 +75,12 @@ one factor, at the assurance of a password-reset link, and never satisfies a sec
 password typed on two keyboards matches. Normalising now would change the hash of every existing
 non-ASCII password and lock those accounts out, so it needs a migration path of its own.
 
-**Account lockout is off by default.** NIST caps consecutive failed attempts on one account at 100.
-The login throttle limits attempts per address and IP, which does not bound an attacker who rotates
-addresses. The [account lockout](account-lockout.md) does, but it needs its own table, so it stays off
-until the migration is published. An application at AAL1 or above should publish it and turn it on.
+**Account lockout expires; NIST's disables the password.** NIST caps consecutive failed attempts on
+one account at 100 and, at the limit, disables the authenticator until the subscriber binds it again,
+with no timed unlock. The [account lockout](account-lockout.md) is on by default at 100, but a lock
+lasts 15 minutes and its expiry starts a new count, so an attacker who rotates addresses gets another
+100 attempts each period. The login throttle limits attempts per address and IP, so it does not bound
+that either. The lockout needs its own table: publish its migration before upgrading.
 
 **The breach check fails open.** When Have I Been Pwned cannot be reached, the bundled list still
 applies and the password is accepted, so an outage cannot stop registrations or resets.
@@ -86,7 +88,7 @@ applies and the password is accepted, so an outage cannot stop registrations or 
 ## OWASP ASVS 5.0
 
 The controls in ASVS's authentication and session-management chapters that live in an
-authentication package are implemented here: credential throttling, optional lockout, the password
+authentication package are implemented here: credential throttling, account lockout, the password
 policy above, single-use recovery codes, TOTP, passkeys, session regeneration at sign-in,
 invalidation at sign-out, every other session and token ended on a password change or reset,
 expiring scoped tokens, a step-up proof before a factor is disabled, and security notices.

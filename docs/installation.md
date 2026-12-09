@@ -48,6 +48,19 @@ php artisan migrate
 Do not add a second migration for an existing token table. The preset installer performs this setup
 when run with `--api`; core-only applications own it. See [API tokens](api-tokens.md).
 
+## Install the account lockout table
+
+[Account lockout](account-lockout.md) is on by default, so its table is required. Until it exists,
+sign-in fails closed with an error that names this tag:
+
+```bash
+php artisan vendor:publish --tag=laranail::authkit-lockout-migrations
+php artisan migrate
+```
+
+To install without it for now, set `AUTHKIT_LOCKOUT_ENABLED=false`. Nothing then bounds password
+guessing from rotating addresses.
+
 ## Optional authentication features
 
 Publish only the migrations for the features you enable:
@@ -55,7 +68,6 @@ Publish only the migrations for the features you enable:
 ```bash
 php artisan vendor:publish --tag=laranail::authkit-passkey-migrations
 php artisan vendor:publish --tag=laranail::authkit-two-factor-migrations
-php artisan vendor:publish --tag=laranail::authkit-lockout-migrations
 php artisan vendor:publish --tag=laranail::authkit-suspicious-login-migrations
 php artisan vendor:publish --tag=laranail::authkit-one-time-code-migrations
 php artisan migrate
@@ -71,12 +83,12 @@ php artisan migrate
 > no-op. See [UPGRADING.md](../UPGRADING.md).
 
 Configure the model and browser client in [Passkeys](passkeys.md), or enable and configure
-[Two-factor authentication](two-factor-authentication.md), [account lockout](account-lockout.md)
-or [suspicious login detection](suspicious-login.md). The one-time-code table backs any feature
+[Two-factor authentication](two-factor-authentication.md) or
+[suspicious login detection](suspicious-login.md). The one-time-code table backs any feature
 that sends a code to a user, and nothing issues one until a feature asks for it — see
 [one-time codes](one-time-codes.md). Publishing a migration alone does not configure any of them:
-each is off until its own `enabled` key is set, and the two that write on the login path — lockout
-and suspicious login — must have their table in place first. Password
+each is off until its own `enabled` key is set, and suspicious login, which writes on the login
+path, must have its table in place first. Password
 reset and verification also need working mail delivery.
 
 ## Verify

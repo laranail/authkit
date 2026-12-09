@@ -79,7 +79,7 @@ one layer down, so the non-disclosure is **structural**:
   "registered but undeliverable" from "not registered".
 
 **What is not equalised, stated plainly.** A lockout check and a verification budget have nothing to
-look up for an account that does not exist, so the account-scoped queries differ by one. Timing
+look up for an account that does not exist, so the account-scoped queries differ by two. Timing
 equalisation is best-effort and is not asserted; the guaranteed properties are the identical status,
 body and header set, no notification, no event, and a bounded query difference that a test pins.
 

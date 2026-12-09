@@ -20,8 +20,8 @@ Laravel's `mergeConfigFrom` merge is shallow.
 | `email_change.expires_after_minutes` | `60` | Pending email-change proof lifetime in minutes. |
 | `email_change.verification_url` | `null` | Optional frontend URL containing `{token}`; defaults to the authenticated API verification URL. See [profile management](profile-management.md). |
 | `identity_linking.intent_ttl_minutes` | `10` | Lifetime of a single-use link attempt. |
-| `lockout.enabled` | `false` | Enable durable account lockout after installing its migration. |
-| `lockout.max_attempts` | `5` | Consecutive failed credential lookups before account lockout. |
+| `lockout.enabled` | `true` | Durable account lockout. Needs its migration: sign-in fails closed without the table. |
+| `lockout.max_attempts` | `100` | Consecutive failed credential lookups before account lockout; NIST SP 800-63B-4's ceiling. |
 | `lockout.duration_minutes` | `15` | Active lock lifetime; attempts do not extend it. |
 | `lockout.connection` | `null` | Shared database connection for lockout records. |
 | `lockout.table` | `authkit_account_lockouts` | Lockout table, configured before migration. |

@@ -174,9 +174,10 @@ it('runs the same queries verifying against a registered and an unregistered ide
     // the attempt reservation, the token comparison, the exhaustion delete -- which is the part an
     // attacker can amplify, and the reason the decoy is a real row rather than an early return.
     // What it cannot equalise is the account-scoped work: a lockout check and a verification budget
-    // have nothing to look up for an account that does not exist. Measured at one query's
-    // difference; asserted as a bound, so widening it goes red rather than passing quietly.
-    expect(abs($knownQueries - $unknownQueries))->toBeLessThanOrEqual(1)
+    // have nothing to look up for an account that does not exist. Measured at two queries'
+    // difference since account lockout is on by default (5 against 3; one with it off), and
+    // asserted as a bound, so widening it goes red rather than passing quietly.
+    expect(abs($knownQueries - $unknownQueries))->toBeLessThanOrEqual(2)
         ->and($unknownQueries)->toBeGreaterThan(1);
 });
 

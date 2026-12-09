@@ -26,9 +26,19 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   change only, and a failing mail transport is reported without undoing the change.
   `AUTHKIT_SECURITY_NOTICES_ENABLED=false` turns them off.
 - **`docs/standards.md`** maps the defaults to NIST SP 800-63B-4 and OWASP ASVS 5.0 item by item,
-  names the departures (email as an opt-in second factor, no Unicode normalisation, lockout off
-  until its table exists, the breach check failing open) and the settings for AAL2.
+  names the departures (email as an opt-in second factor, no Unicode normalisation, a lockout that
+  expires instead of disabling the password, the breach check failing open) and the settings for AAL2.
 - **`RecoveryCodeUsed` event**, carrying `remaining`, dispatched when a recovery code is spent.
+
+### Changed -- BREAKING: account lockout is on by default
+
+- **Account lockout ships on, at 100 consecutive failures per account**, the ceiling NIST SP
+  800-63B-4 sets; it was off, at 5. It needs its own table, so publish
+  `laranail::authkit-lockout-migrations` and migrate before upgrading, or set
+  `AUTHKIT_LOCKOUT_ENABLED=false`. Sign-in fails closed without the table, as it already did for any
+  database failure, and the error now names the table, the tag and the switch instead of surfacing
+  a bare "no such table". A lock still expires after 15 minutes and starts a new count, where NIST
+  disables the password until it is bound again; `docs/standards.md` names the departure.
 
 ### Changed -- BREAKING: new passwords follow NIST SP 800-63B-4
 

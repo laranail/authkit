@@ -44,9 +44,14 @@ return [
         'intent_ttl_minutes' => (int) env(key: 'AUTHKIT_LINK_INTENT_TTL_MINUTES', default: 10),
     ],
 
+    // On by default, at NIST SP 800-63B-4's ceiling of 100 consecutive failed attempts on one
+    // account; a lower number is allowed. It needs its own table, so publish
+    // `laranail::authkit-lockout-migrations` and migrate before upgrading, or set
+    // AUTHKIT_LOCKOUT_ENABLED=false until you have. With the policy on and the table missing,
+    // sign-in fails closed with an error that names this fix.
     'lockout' => [
-        'enabled'          => (bool) env('AUTHKIT_LOCKOUT_ENABLED', false),
-        'max_attempts'     => (int) env('AUTHKIT_LOCKOUT_MAX_ATTEMPTS', 5),
+        'enabled'          => (bool) env('AUTHKIT_LOCKOUT_ENABLED', true),
+        'max_attempts'     => (int) env('AUTHKIT_LOCKOUT_MAX_ATTEMPTS', 100),
         'duration_minutes' => (int) env('AUTHKIT_LOCKOUT_DURATION_MINUTES', 15),
         'connection'       => null,
         'table'            => 'authkit_account_lockouts',

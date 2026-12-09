@@ -1,36 +1,42 @@
 # Account lockout
 
-AuthKit supports an opt-in account lockout policy, separate from request throttling. Password
-failures accumulate against the resolved account, across IP addresses, email/username aliases,
-and web/API login. The configured threshold locks that account for the configured duration.
-Correct credentials do not bypass an active lock.
+AuthKit locks an account after repeated password failures, separately from request throttling. It
+is on by default at 100 consecutive failures, the ceiling NIST SP 800-63B-4 sets. Failures accumulate
+against the resolved account, across IP addresses, email/username aliases, and web/API login. The
+threshold locks that account for the configured duration, and correct credentials do not bypass an
+active lock.
 
 ## Install and enable
 
-Publish and run the lockout migration before enabling the policy:
+The policy is on by default and needs its own table. Publish and run the migration before
+installing or upgrading:
 
 ```bash
 php artisan vendor:publish --tag=laranail::authkit-lockout-migrations
 php artisan migrate
 ```
 
-```env
-AUTHKIT_LOCKOUT_ENABLED=true
-AUTHKIT_LOCKOUT_MAX_ATTEMPTS=5
-AUTHKIT_LOCKOUT_DURATION_MINUTES=15
-```
+The shipped values, which the environment can override:
 
-These map to `laranail.authkit.lockout.enabled`, `max_attempts` and `duration_minutes`. The shipped
-policy is disabled, so upgrading alone adds no database queries or lockout requirement to login.
+| Variable | Default |
+| --- | --- |
+| `AUTHKIT_LOCKOUT_ENABLED` | `true` |
+| `AUTHKIT_LOCKOUT_MAX_ATTEMPTS` | `100` |
+| `AUTHKIT_LOCKOUT_DURATION_MINUTES` | `15` |
+
+These map to `laranail.authkit.lockout.enabled`, `max_attempts` and `duration_minutes`. With the
+policy on, every sign-in reads this table and every password failure writes it. Until the table
+exists, sign-in fails closed with an error that names the migration tag above. To defer installing
+it, set `AUTHKIT_LOCKOUT_ENABLED=false`; nothing then bounds guessing from rotating addresses.
 Both numeric values are positive integers; values below one are clamped to one. There is no
 user-table migration. The separate table stores an account-key hash, failure count and Unix
 lock-expiry timestamp, without raw submitted identifiers or passwords.
 
 The default table is `authkit_account_lockouts` on the default database connection. Configure
 `laranail.authkit.lockout.table` and `connection` before migration if using a dedicated store.
-All application nodes must use the same durable lockout database. Database failure while enabled
-fails authentication closed; do not turn on the policy before its schema is installed. Disable it
-before rolling back that schema.
+All application nodes must use the same durable lockout database. Any database failure fails
+authentication closed, so install the schema before deploying a release that turns the policy on,
+and turn the policy off before rolling the schema back.
 
 ## Threshold and recovery
 
@@ -43,6 +49,15 @@ before rolling back that schema.
   windows do not reset them.
 - Reaching the threshold returns a lockout immediately. Repeated attempts against an active lock
   do not extend it. Expiry makes the account eligible again and starts a new failure sequence.
+- 100 is NIST's upper bound, and a lower number is allowed. The lower it is, the cheaper it is for
+  anyone who knows an address to lock its holder out.
+- **Where this departs from NIST.** NIST disables the authenticator at the limit until the subscriber
+  binds it again, with no timed unlock. Here a lock lasts `duration_minutes` and its expiry starts a
+  new sequence, so an attacker who rotates addresses can make another 100 attempts each period: at
+  the defaults, about 9,600 a day against one account. See [standards](standards.md).
+- A lock shows that the account exists, because an unknown identifier is never locked. Learning that
+  costs 100 failures and locks the holder out, where registration's unique-email check answers it
+  in one request.
 - An authorized application/operator can explicitly clear the account through the service below.
   There is no unauthenticated or public unlock endpoint. Password reset alone does not clear an
   active lock; expiry or explicit clearing still applies.
@@ -72,7 +87,8 @@ The shared credential action returns `AuthStatus::Locked` / `AuthResult::locked(
 Web and API JSON login respond with HTTP `429`, `status: locked`, `data.message`,
 `data.retry_after`, and a `Retry-After` header. Ordinary browser form submissions return `429` with
 that header. Existing request throttles may reject a request before its account is looked up;
-that response remains `status: throttled`. Clients enabling this policy must handle the new status.
+that response remains `status: throttled`. Clients must handle `status: locked`, since the policy is
+on by default.
 
 AuthKit also rejects new core-issued tokens and pending API MFA completion while locked. A login
 event listener rejects direct Laravel session-guard sign-ins, including passkeys/social sign-ins

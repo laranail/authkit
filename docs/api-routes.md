@@ -27,7 +27,7 @@ The routes are registered when `laranail.authkit.api.enabled` is true; their def
 
 ### Account lockout
 
-When enabled after migration, account lockout is enforced across login and new token issuance.
+Account lockout is on by default and enforced across login and new token issuance.
 JSON login returns `429`, `status: locked`, `data.retry_after` and `Retry-After`; this differs from
 request throttling. See [account lockout](account-lockout.md) for expiry and authorized clearing.
 

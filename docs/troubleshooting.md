@@ -51,6 +51,20 @@ Three distinct causes, each naming itself in `errors.method`:
 A refusal leaves no trace: the method is not written, so `GET /user/two-factor` still reports the
 account's real state.
 
+## Every sign-in fails: the lockout table does not exist
+
+The log reads `laranail/authkit account lockout is on, but its table [authkit_account_lockouts] does
+not exist`. [Account lockout](account-lockout.md) is on by default and fails closed without its
+table. Publish and run its migration:
+
+```bash
+php artisan vendor:publish --tag=laranail::authkit-lockout-migrations
+php artisan migrate
+```
+
+Or set `AUTHKIT_LOCKOUT_ENABLED=false` until you can. The table name in the message is the configured
+one, so a custom `laranail.authkit.lockout.table` shows there.
+
 ## A code attempt returns 429 sooner than the configured limit
 
 Read the message. `Too Many Attempts.` is Laravel's route limiter; `Too many attempts. Try again in

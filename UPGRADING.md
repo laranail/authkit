@@ -6,6 +6,23 @@ Breaking changes, and what to do about them. Versions not listed here need no ac
 
 The floor is now `^8.5`. A PHP 8.4 application stays on the previous release.
 
+## Account lockout is on by default
+
+Lockout now ships on, at 100 consecutive password failures per account, the ceiling NIST SP
+800-63B-4 sets. It was off, with a threshold of 5. It needs its own table, and sign-in fails closed
+until the table exists, so publish and run the migration **before** deploying this release:
+
+```bash
+php artisan vendor:publish --tag=laranail::authkit-lockout-migrations
+php artisan migrate
+```
+
+An application that already published it needs nothing more. To defer, set
+`AUTHKIT_LOCKOUT_ENABLED=false`. An application that turned the policy on and relied on the old
+threshold of 5 now locks at 100; set `AUTHKIT_LOCKOUT_MAX_ATTEMPTS=5` to keep 5. JSON clients must
+handle `429` with `status: locked`. A test suite that signs users in needs the table too; see
+[testing](docs/testing.md#account-lockout-in-your-own-suite).
+
 ## Verification results must be used
 
 The methods that decide whether a request passes carry PHP 8.5's `#[\NoDiscard]`:

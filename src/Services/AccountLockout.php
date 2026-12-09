@@ -4,8 +4,12 @@ declare(strict_types=1);
 
 namespace Simtabi\Laranail\AuthKit\Services;
 
+use Closure;
+use Throwable;
 use RuntimeException;
+use Illuminate\Database\Connection;
 use Illuminate\Database\Query\Builder;
+use Illuminate\Database\QueryException;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Contracts\Events\Dispatcher;
@@ -32,7 +36,8 @@ final class AccountLockout
             return 0;
         }
 
-        $until = $this->query()->where('account_key', $this->keyFor($user, $guard))->value('locked_until');
+        $key = $this->keyFor($user, $guard);
+        $until = $this->guarded(fn (): mixed => $this->query()->where('account_key', $key)->value('locked_until'));
 
         return max(0, (int) $until - now()->getTimestamp());
     }
@@ -69,7 +74,8 @@ final class AccountLockout
     public function forget(Authenticatable $user, string $guard): void
     {
         if ($this->enabled()) {
-            $this->query()->where('account_key', $this->keyFor($user, $guard))->delete();
+            $key = $this->keyFor($user, $guard);
+            $this->guarded(fn (): int => $this->query()->where('account_key', $key)->delete());
         }
     }
 
@@ -91,8 +97,7 @@ final class AccountLockout
             return 0;
         }
         $key = $this->keyFor($user, $guard);
-        $connection = $this->db->connection($this->config->get('laranail.authkit.lockout.connection'));
-        $result = $connection->transaction(function () use ($key, $operation): array {
+        $result = $this->guarded(fn (): array => $this->connection()->transaction(function () use ($key, $operation): array {
             // The primary key arbitrates first-use races. Keep a zeroed row after clearing so
             // concurrent success/failure updates cannot race with deletion of the counter row.
             $this->query()->insertOrIgnore(['account_key' => $key, 'failed_attempts' => 0, 'locked_until' => null]);
@@ -106,7 +111,7 @@ final class AccountLockout
             if ($row === null) {
                 throw new RuntimeException(sprintf(
                     'laranail/authkit could not read the lockout counter for an account in [%s].',
-                    (string) $this->config->get('laranail.authkit.lockout.table', 'authkit_account_lockouts'),
+                    $this->table(),
                 ));
             }
 
@@ -121,7 +126,7 @@ final class AccountLockout
             $until = null;
             if ($operation === 'failure') {
                 $attempts++;
-                if ($attempts >= max(1, (int) $this->config->get('laranail.authkit.lockout.max_attempts', 5))) {
+                if ($attempts >= max(1, (int) $this->config->get('laranail.authkit.lockout.max_attempts', 100))) {
                     $until = $now + max(1, (int) $this->config->get('laranail.authkit.lockout.duration_minutes', 15)) * 60;
                 }
             } else {
@@ -134,7 +139,7 @@ final class AccountLockout
                 'locked'   => $until !== null,
                 'unlocked' => $expired ? 'expired' : ($remaining > 0 && $operation === 'clear' ? 'manual' : null),
             ];
-        }, 3);
+        }, 3));
 
         if ($result['unlocked'] !== null) {
             $this->events->dispatch(new AccountUnlocked($user::class, (string) $user->getAuthIdentifier(), $guard, $result['unlocked']));
@@ -146,14 +151,61 @@ final class AccountLockout
         return $result['retry'];
     }
 
+    /**
+     * Run a lockout query, and say what to do when its table is missing.
+     *
+     * The policy is on by default and fails closed, so an application that upgraded without
+     * publishing the migration refuses every sign-in. A bare "no such table" names neither the
+     * policy nor the remedy. Any other database failure is rethrown as it was, and so is the
+     * original when the table check itself cannot run: either way the request is refused.
+     *
+     * @template TResult
+     *
+     * @param Closure(): TResult $operation
+     *
+     * @return TResult
+     */
+    private function guarded(Closure $operation): mixed
+    {
+        try {
+            return $operation();
+        } catch (QueryException $exception) {
+            try {
+                $missing = ! $this->connection()->getSchemaBuilder()->hasTable($this->table());
+            } catch (Throwable) {
+                throw $exception;
+            }
+
+            if (! $missing) {
+                throw $exception;
+            }
+
+            throw new RuntimeException(sprintf(
+                'laranail/authkit account lockout is on, but its table [%s] does not exist. Publish and run its migration '
+                . '(php artisan vendor:publish --tag=laranail::authkit-lockout-migrations, then php artisan migrate), '
+                . 'or set AUTHKIT_LOCKOUT_ENABLED=false until you have.',
+                $this->table(),
+            ), previous: $exception);
+        }
+    }
+
     private function query(): Builder
     {
-        return $this->db->connection($this->config->get('laranail.authkit.lockout.connection'))
-            ->table($this->config->get('laranail.authkit.lockout.table', 'authkit_account_lockouts'));
+        return $this->connection()->table($this->table());
+    }
+
+    private function connection(): Connection
+    {
+        return $this->db->connection($this->config->get('laranail.authkit.lockout.connection'));
+    }
+
+    private function table(): string
+    {
+        return (string) $this->config->get('laranail.authkit.lockout.table', 'authkit_account_lockouts');
     }
 
     private function enabled(): bool
     {
-        return (bool) $this->config->get('laranail.authkit.lockout.enabled', false);
+        return (bool) $this->config->get('laranail.authkit.lockout.enabled', true);
     }
 }
