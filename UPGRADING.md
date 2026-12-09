@@ -6,6 +6,15 @@ Breaking changes, and what to do about them. Versions not listed here need no ac
 
 The floor is now `^8.5`. A PHP 8.4 application stays on the previous release.
 
+## Verification results must be used
+
+The methods that decide whether a request passes carry PHP 8.5's `#[\NoDiscard]`:
+`AttemptEmailPasswordLogin::execute()`, `CompletePasswordlessLogin::execute()`,
+`OneTimeCodes::validate()`, `Turnstile::validate()`, and `TwoFactorAuthentication`'s
+`verifyChallenge()`, `verifyStepUp()`, `verify()` and `confirm()`. A call whose result is ignored now
+raises a warning, which Laravel turns into an exception. Use the result; where ignoring it is
+deliberate, as in a test that burns attempts, write `(void) $codes->validate(...)`.
+
 ## New passwords follow NIST SP 800-63B-4
 
 Registration, reset and password change now validate against `docs/passwords.md`'s policy instead

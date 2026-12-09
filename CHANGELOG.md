@@ -32,6 +32,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed -- BREAKING: new passwords follow NIST SP 800-63B-4
 
+- **PHP 8.5 `#[\NoDiscard]`** on the results a caller must act on: `AttemptEmailPasswordLogin::execute()`,
+  `CompletePasswordlessLogin::execute()`, `OneTimeCodes::validate()`, `Turnstile::validate()`, and
+  `TwoFactorAuthentication`'s `verifyChallenge()`, `verifyStepUp()`, `verify()` and `confirm()`. Ignoring
+  one of these lets a request through as if it passed, so PHP now warns, and Laravel turns the warning
+  into an exception. Code that means to discard one, such as a test burning attempts, casts the call
+  to `(void)`. No caller in `src/` of any authkit package discarded one.
+
 - **A password policy by default** (AKR-AK-004). Registration, reset and change validated against
   `Password::default()` -- 8 characters, nothing else -- unless the application set one. They now
   apply `docs/passwords.md`: 15 characters at least (8 once `two_factor.required` is on), 64 at most,

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Simtabi\Laranail\AuthKit\Services;
 
+use NoDiscard;
 use Throwable;
 use BackedEnum;
 use LogicException;
@@ -179,6 +180,7 @@ final class TwoFactorAuthentication
     /** Confirm enrollment and return one-time recovery codes.     *
      * @return array<int, string>|null The fresh recovery codes, or null when the code was refused.
      */
+    #[NoDiscard('the recovery codes are returned once, and null means the factor was not confirmed')]
     public function confirm(Authenticatable $user, string $code): ?array
     {
         $codes = $this->withUserLock($user, fn (): ?array => $this->confirmLocked($user, $code));
@@ -270,12 +272,14 @@ final class TwoFactorAuthentication
      * own. A boolean parameter switching that is two methods, so they are two methods now, before
      * the behaviour divides.
      */
+    #[NoDiscard('a verification result that is not acted on lets the request through')]
     public function verifyChallenge(Authenticatable $user, string $code): bool
     {
         return $this->withUserLock($user, fn (): bool => $this->verifyLocked($user, $code, OneTimeCodePurpose::TwoFactorChallenge));
     }
 
     /** Consume a factor to authorize a privileged change: disabling it, or rotating recovery codes. */
+    #[NoDiscard('a verification result that is not acted on lets the request through')]
     public function verifyStepUp(Authenticatable $user, string $code): bool
     {
         return $this->withUserLock($user, fn (): bool => $this->verifyLocked($user, $code, OneTimeCodePurpose::TwoFactorStepUp));
@@ -286,6 +290,7 @@ final class TwoFactorAuthentication
      *             change. Kept because `laranail/authkit-preset` and applications call it; may be
      *             removed in the next minor after 0.1.
      */
+    #[NoDiscard('a verification result that is not acted on lets the request through')]
     public function verify(Authenticatable $user, string $code): bool
     {
         return $this->verifyChallenge($user, $code);

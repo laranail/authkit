@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Simtabi\Laranail\AuthKit\Services;
 
+use NoDiscard;
 use RuntimeException;
 use SensitiveParameter;
 use InvalidArgumentException;
@@ -58,6 +59,7 @@ final class OneTimeCodes
      * conditional delete, so two requests with the same code cannot both succeed. A code whose
      * attempts reach the limit is deleted.
      */
+    #[NoDiscard('a verification result that is not acted on lets the request through')]
     public function validate(string $identifier, #[SensitiveParameter] string $token): bool
     {
         // Read once, so a setting changed between the two comparisons cannot let a code through

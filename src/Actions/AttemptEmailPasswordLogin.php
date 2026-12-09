@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Simtabi\Laranail\AuthKit\Actions;
 
+use NoDiscard;
 use Illuminate\Http\Request;
 use Illuminate\Cache\RateLimiter;
 use Illuminate\Contracts\Auth\UserProvider;
@@ -25,6 +26,7 @@ class AttemptEmailPasswordLogin implements AttemptEmailPasswordLoginInterface
         private \Simtabi\Laranail\AuthKit\Services\LoginRiskAssessor $risk,
     ) {}
 
+    #[NoDiscard('a verification result that is not acted on lets the request through')]
     public function execute(Request $request, string $guard): AuthResult
     {
         $identifier = (string) $request->input(AuthKit::loginField());

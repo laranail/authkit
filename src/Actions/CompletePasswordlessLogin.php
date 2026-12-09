@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Simtabi\Laranail\AuthKit\Actions;
 
+use NoDiscard;
 use Throwable;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Contracts\Events\Dispatcher;
@@ -61,6 +62,7 @@ final class CompletePasswordlessLogin implements CompletePasswordlessLoginInterf
         private IssueTokenForUserInterface $issuer,
     ) {}
 
+    #[NoDiscard('a verification result that is not acted on lets the request through')]
     public function execute(string $challengeToken, string $code, ?string $ip, ?string $userAgent): PasswordlessOutcome
     {
         $key = StartPasswordlessLogin::keyFor($challengeToken);
