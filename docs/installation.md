@@ -108,8 +108,18 @@ reset and verification also need working mail delivery.
 
 ```bash
 php artisan config:clear
+php artisan laranail::authkit.doctor
 php artisan route:list --path=api/auth
 ```
+
+`laranail::authkit.doctor` checks what the enabled features need and changes nothing: the
+application key, the user model and whether it can hold Sanctum tokens and passkeys, every table
+and two-factor column an enabled feature uses, on its configured connection. It fails, and exits
+`1`, on anything a feature cannot work without. It warns about settings that work but do less than
+expected: a session driver that keeps no sessions to list, a `log` or `array` mailer that delivers
+no codes or links, and an `array` cache, which forgets two-factor challenges, passkey ceremonies
+and password confirmations between requests. A feature that is switched off is not checked. Run it
+in a deploy step to stop a release that would answer `500` on its first sign-in.
 
 The API is enabled by default. Its prefix and middleware are configurable; use the configured
 prefix in `route:list`. Follow [Getting started](getting-started.md) to register, sign in and use a

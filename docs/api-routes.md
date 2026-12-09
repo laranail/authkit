@@ -43,6 +43,16 @@ The routes are registered when `laranail.authkit.api.enabled` is true; their def
 another driver keeps its tokens elsewhere. Revoking tokens dispatches `TokensRevoked` with scope
 `one` or `others`.
 
+### Passwordless sign-in
+
+Off unless `passwordless.enabled` is on. Both are guest routes, and neither says whether an account
+exists; see [sign-in by one-time code](passwordless-login.md) for bodies, results and why.
+
+| Method and path | Result |
+| --- | --- |
+| `POST /api/auth/passwordless/start` | Always `202` with a `challenge_token`, registered or not. |
+| `POST /api/auth/passwordless/verify` | `200` with a token, `202 mfa_required` when a factor is enrolled, `422` otherwise. |
+
 ### Passkeys
 
 With `passkeys` in `laranail.authkit.fortify.features`, the API registers the passkey ceremonies for

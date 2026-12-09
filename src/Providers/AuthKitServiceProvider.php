@@ -39,6 +39,7 @@ class AuthKitServiceProvider extends PackageServiceProvider
     {
         $package
             ->name('laranail/authkit')
+            ->hasCommand(\Simtabi\Laranail\AuthKit\Commands\DoctorCommand::class)
             ->publish(
                 paths: ['lang' => lang_path('vendor/laranail/authkit')],
                 tag: 'laranail::authkit-translations',

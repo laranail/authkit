@@ -8,7 +8,8 @@ Composer to GitHub when a dependency is private. Do not paste credentials into a
 
 ## API login or registration fails
 
-Inspect `php artisan route:list --path=api/auth`, substituting a custom prefix. Check
+Run `php artisan laranail::authkit.doctor` first: it names a missing table, column or trait
+directly. Then inspect `php artisan route:list --path=api/auth`, substituting a custom prefix. Check
 `AUTHKIT_API_ENABLED`, the guard's provider/model, Sanctum's `HasApiTokens` trait and the token
 migration. Send `Accept: application/json`. Validation errors are `422`, throttles are `429`, and
 enrolled TOTP accounts return `202` until the challenge is completed. See [API routes](api-routes.md).

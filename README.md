@@ -42,9 +42,10 @@ uses, Sanctum's token table included when the application has none:
 
 ```bash
 php artisan migrate
-php artisan route:list --path=api/auth
+php artisan laranail::authkit.doctor
 ```
 
+`laranail::authkit.doctor` says whether anything an enabled feature needs is missing.
 See [Installation](docs/installation.md) for the tables it creates and how to run your own copies.
 The API defaults to `/api/auth`; the package does not ship a browser frontend.
 

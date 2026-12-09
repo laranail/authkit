@@ -7,6 +7,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added -- `laranail::authkit.doctor`, and a guard on the API's documentation
+
+- `php artisan laranail::authkit.doctor` checks the application key, the user model (Sanctum tokens,
+  passkeys), and every table and two-factor column an enabled feature uses, and exits `1` on
+  anything missing. It warns about a session driver, mailer or cache store that quietly does less.
+- Every API route is now named in `docs/`, and every endpoint the docs name exists, both checked by
+  `ApiRouteDocumentationTest`. It found `POST /passwordless/start` and `/verify`, which no page listed
+  as endpoints; `api-routes.md` now does.
+
 ### Added -- passkeys over the token API
 
 - `POST /passkeys/login/options` and `POST /passkeys/login` sign a token client in with a passkey,

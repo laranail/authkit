@@ -30,7 +30,8 @@ final class SoftwareAuthenticator
 
     private int $signCount = 0;
 
-    public function __construct(private string $origin = 'http://localhost', private bool $userVerified = true)
+    /** @param string $origin the origin a browser would report: one of `passkeys.allowed_origins` */
+    public function __construct(private string $origin, private bool $userVerified = true)
     {
         $key = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1']);
 

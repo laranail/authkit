@@ -23,6 +23,12 @@ trait PasskeyApiEnvironment
 
 uses(PasskeyApiEnvironment::class);
 
+/** An authenticator answering from the origin the application allows, whatever `APP_URL` says. */
+function softwareAuthenticator(): SoftwareAuthenticator
+{
+    return new SoftwareAuthenticator((string) config('passkeys.allowed_origins.0'));
+}
+
 function passkeyClient(TestCase $test, ?string $token = null): TestCase
 {
     app('auth')->forgetGuards();
@@ -47,7 +53,7 @@ function registerPasskey(TestCase $test, string $token, SoftwareAuthenticator $a
 beforeEach(function (): void {
     $this->user = User::factory()->create(['password' => Hash::make(TestCredentials::password())]);
     $this->token = $this->user->createToken('phone')->plainTextToken;
-    $this->authenticator = new SoftwareAuthenticator;
+    $this->authenticator = softwareAuthenticator();
 });
 
 it('registers a passkey over a token and lists it', function (): void {
@@ -152,7 +158,7 @@ it('renames and removes only the account\'s own passkeys', function (): void {
 
     $other = User::factory()->create(['password' => Hash::make(TestCredentials::password())]);
     $otherToken = $other->createToken('laptop')->plainTextToken;
-    $theirs = registerPasskey($this, $otherToken, new SoftwareAuthenticator, 'Theirs');
+    $theirs = registerPasskey($this, $otherToken, softwareAuthenticator(), 'Theirs');
 
     passkeyClient($this, $this->token)->patchJson("api/auth/user/passkeys/{$theirs['id']}", ['name' => 'Mine now'])->assertNotFound();
     passkeyClient($this, $this->token)->deleteJson("api/auth/user/passkeys/{$theirs['id']}")->assertNotFound();

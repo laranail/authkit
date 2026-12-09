@@ -1,0 +1,190 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Simtabi\Laranail\AuthKit\Commands;
+
+use Throwable;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Contracts\Config\Repository;
+use Laravel\Passkeys\Contracts\PasskeyUser;
+use Illuminate\Database\Schema\Builder as Schema;
+use Illuminate\Database\ConnectionResolverInterface;
+use Simtabi\Laranail\Package\Tools\Commands\Command;
+use Simtabi\Laranail\AuthKit\Support\UserModelResolver;
+
+/**
+ * Says whether this application has what Auth Kit's enabled features need, and what to do if not.
+ *
+ * It reads only: tables, columns, the user model and a few framework settings. A failure is
+ * something an enabled feature cannot work without; a warning is a setting that works but quietly
+ * does less than the reader probably expects, such as listing browser sessions with a session
+ * driver that keeps none.
+ */
+final class DoctorCommand extends Command
+{
+    protected $signature = 'laranail::authkit.doctor';
+
+    protected $description = 'Check that this application has what Auth Kit\'s enabled features need (laranail/authkit).';
+
+    /** @var list<array{string, string, string}> */
+    private array $rows = [];
+
+    public function handle(Repository $config, ConnectionResolverInterface $db): int
+    {
+        $this->rows = [];
+
+        $this->check('Application key', filled($config->get('app.key')), 'APP_KEY is empty: one-time codes and passkey user handles are keyed on it. Run php artisan key:generate.');
+
+        $model = $this->userModel();
+
+        if ($model !== null) {
+            $this->checkTable($db, null, $model->getTable(), 'Users table', 'Run php artisan migrate.');
+            $this->checkApi($config, $db, $model);
+            $this->checkPasskeys($config, $db, $model);
+            $this->checkTwoFactor($config, $db);
+        }
+
+        if ((bool) $config->get('laranail.authkit.lockout.enabled', true)) {
+            $this->checkConfiguredTable($config, $db, 'lockout', 'Account lockout table');
+        }
+
+        if ((bool) $config->get('laranail.authkit.suspicious_login.enabled', false)) {
+            $this->checkConfiguredTable($config, $db, 'suspicious_login', 'Suspicious-login table');
+        }
+
+        $this->checkConfiguredTable($config, $db, 'one_time_codes', 'One-time code table');
+
+        $this->warnUnless('Session driver', $config->get('session.driver') === 'database', sprintf(
+            'The session driver is [%s], so the API lists no browser sessions and answers supported: false. Use the database driver to list them.',
+            (string) $config->get('session.driver'),
+        ));
+        $this->warnUnless('Mail', ! in_array($config->get('mail.default'), ['log', 'array'], true), sprintf(
+            'The default mailer is [%s]: verification links, reset links and codes are not delivered to anyone.',
+            (string) $config->get('mail.default'),
+        ));
+        $this->warnUnless('Cache', $config->get('cache.default') !== 'array', 'The cache store is [array], which forgets everything between requests: two-factor challenges, passkey ceremonies and password confirmations cannot be completed.');
+
+        $this->table(['Check', 'Status', 'Detail'], $this->rows);
+
+        $failed = count(array_filter($this->rows, static fn (array $row): bool => $row[1] === 'fail'));
+
+        if ($failed > 0) {
+            $this->error(sprintf('%d check(s) failed.', $failed));
+
+            return self::FAILURE;
+        }
+
+        $this->info('Every enabled feature has what it needs.');
+
+        return self::SUCCESS;
+    }
+
+    private function userModel(): ?Model
+    {
+        try {
+            $class = UserModelResolver::resolve();
+        } catch (Throwable $exception) {
+            $this->check('User model', false, $exception->getMessage());
+
+            return null;
+        }
+
+        $this->check('User model', true, $class);
+
+        $model = new $class;
+
+        return $model instanceof Model ? $model : null;
+    }
+
+    private function checkApi(Repository $config, ConnectionResolverInterface $db, Model $model): void
+    {
+        if (! (bool) $config->get('laranail.authkit.api.enabled', true) || $config->get('laranail.authkit.tokens.driver', 'sanctum') !== 'sanctum') {
+            return;
+        }
+
+        $this->check('Sanctum tokens on the user model', method_exists($model, 'createToken'), sprintf(
+            'The REST API issues Sanctum tokens, so [%s] must use Laravel\Sanctum\HasApiTokens.',
+            $model::class,
+        ));
+        $this->checkTable($db, null, 'personal_access_tokens', 'Token table', 'Run php artisan migrate.');
+    }
+
+    private function checkPasskeys(Repository $config, ConnectionResolverInterface $db, Model $model): void
+    {
+        if (! in_array('passkeys', (array) $config->get('laranail.authkit.fortify.features', []), true)) {
+            return;
+        }
+
+        // A warning, not a failure: everything else works, and only passkeys do not.
+        $this->warnUnless('Passkeys on the user model', $model instanceof PasskeyUser, sprintf(
+            'Passkeys are on, but [%s] does not implement Laravel\Fortify\Contracts\PasskeyUser with Simtabi\Laranail\AuthKit\PasskeyAuthenticatable. Add them, or take passkeys out of laranail.authkit.fortify.features.',
+            $model::class,
+        ));
+        $this->checkTable($db, null, 'passkeys', 'Passkey table', 'Run php artisan migrate.');
+    }
+
+    private function checkTwoFactor(Repository $config, ConnectionResolverInterface $db): void
+    {
+        if (! (bool) $config->get('laranail.authkit.two_factor.enabled', false)) {
+            return;
+        }
+
+        $table = (string) $config->get('laranail.authkit.two_factor.table', 'users');
+        $schema = $this->schema($db, null);
+        $missing = $schema === null ? ['(no connection)'] : array_values(array_filter(
+            ['two_factor_secret', 'two_factor_recovery_codes', 'two_factor_confirmed_at', 'two_factor_method'],
+            static fn (string $column): bool => ! $schema->hasColumn($table, $column),
+        ));
+
+        $this->check('Two-factor columns', $missing === [], sprintf('[%s] lacks %s. Run php artisan migrate.', $table, implode(', ', $missing)));
+    }
+
+    private function checkConfiguredTable(Repository $config, ConnectionResolverInterface $db, string $key, string $label): void
+    {
+        $connection = $config->get("laranail.authkit.{$key}.connection");
+
+        $this->checkTable(
+            $db,
+            is_string($connection) ? $connection : null,
+            (string) $config->get("laranail.authkit.{$key}.table"),
+            $label,
+            'Run php artisan migrate.',
+        );
+    }
+
+    private function checkTable(ConnectionResolverInterface $db, ?string $connection, string $table, string $label, string $remedy): void
+    {
+        $schema = $this->schema($db, $connection);
+
+        if ($schema === null) {
+            $this->check($label, false, sprintf('The [%s] connection could not be reached.', $connection ?? 'default'));
+
+            return;
+        }
+
+        $this->check($label, $schema->hasTable($table), sprintf('Table [%s] is missing. %s', $table, $remedy));
+    }
+
+    private function schema(ConnectionResolverInterface $db, ?string $connection): ?Schema
+    {
+        try {
+            $resolved = $db->connection($connection);
+
+            return $resolved instanceof \Illuminate\Database\Connection ? $resolved->getSchemaBuilder() : null;
+        } catch (Throwable) {
+            // An outage reads as unavailable, never as "not installed".
+            return null;
+        }
+    }
+
+    private function check(string $label, bool $passed, string $problem): void
+    {
+        $this->rows[] = [$label, $passed ? 'ok' : 'fail', $passed ? '' : $problem];
+    }
+
+    private function warnUnless(string $label, bool $passed, string $problem): void
+    {
+        $this->rows[] = [$label, $passed ? 'ok' : 'warn', $passed ? '' : $problem];
+    }
+}
