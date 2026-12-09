@@ -49,6 +49,16 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- `TwoFactorAuthentication` names each proof it checks: `beginTotp()` for TOTP enrolment,
+  `verifyChallenge()` for a factor at the login challenge, and `verifyStepUp()` for a factor
+  authorizing a privileged change (disabling the factor, rotating recovery codes). The enrolment
+  proof keeps its own name, `confirm()`. The two verify methods share a body today and will not: a
+  channel challenge consumes a code sent when the challenge was issued, while a step-up mints and
+  sends its own, and a boolean parameter switching that is two methods.
+- `Support\AccountKey` owns the definition of "the same account", which was
+  `AccountLockout::keyFor()`. That method is retained and forwards to it, so no caller changed and
+  keys already stored still match; a feature that can be switched off no longer owns a definition
+  that cannot.
 - `composer test` now passes `--no-coverage`, matching what CI runs. It previously exited 1 on a
   clean tree — 217 tests passing, then `No code coverage driver is available` from the parallel
   runner, because `phpunit.xml` carries a `<coverage>` block while CI sets `coverage: none` and
@@ -70,6 +80,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   floor on the number of event files it inspected rather than merely that the list is non-empty —
   a glob that stops matching would otherwise report a clean result having inspected nothing. Both
   halves were proven able to fail: an object-typed property and a missing file each turn it red.
+
+### Deprecated
+
+- `TwoFactorAuthentication::begin()` and `::verify()`. Both forward -- `begin()` to `beginTotp()`,
+  `verify()` to `verifyChallenge()` -- and keep their behaviour exactly, with a test asserting it.
+  `laranail/authkit-preset` and applications call them, so they stay working; they may be removed
+  in the next minor after 0.1. A caller authorizing a change rather than completing a login should
+  move to `verifyStepUp()` rather than `verifyChallenge()`, because only the first will send its
+  own code once the channels land.
 
 ## [0.1.3] - 2026-11-30
 

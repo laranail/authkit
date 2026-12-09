@@ -26,7 +26,7 @@ beforeEach(function (): void {
 
     $this->user = User::factory()->create();
     $this->twoFactor = app(TwoFactorAuthentication::class);
-    $setup = $this->twoFactor->begin($this->user);
+    $setup = $this->twoFactor->beginTotp($this->user);
     $this->secret = $setup['secret'];
     $codes = $this->twoFactor->confirm($this->user, (new Google2FA)->getCurrentOtp($this->secret));
     cache()->flush();

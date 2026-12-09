@@ -45,7 +45,7 @@ final class TwoFactorChallengeController
                 $this->lockout->assertUnlocked($user, $challenge['guard']);
             }
 
-            if ($user === null || ! $twoFactor->verify($user, $validated['code'])) {
+            if ($user === null || ! $twoFactor->verifyChallenge($user, $validated['code'])) {
                 throw ValidationException::withMessages(['code' => __('laranail/authkit::messages.invalid_verification_code')]);
             }
 

@@ -143,7 +143,7 @@ it('fails a challenge cleanly when the stored secret cannot be decrypted', funct
 
     $twoFactor = app(TwoFactorAuthentication::class);
 
-    expect($twoFactor->verify($this->user->fresh(), '123456'))->toBeFalse();
+    expect($twoFactor->verifyChallenge($this->user->fresh(), '123456'))->toBeFalse();
 });
 
 it('starts a fresh enrolment when the pending secret cannot be decrypted', function (): void {
@@ -153,7 +153,7 @@ it('starts a fresh enrolment when the pending secret cannot be decrypted', funct
         'two_factor_confirmed_at' => null,
     ])->save();
 
-    $setup = app(TwoFactorAuthentication::class)->begin($this->user->fresh());
+    $setup = app(TwoFactorAuthentication::class)->beginTotp($this->user->fresh());
 
     expect($setup['secret'])->toBeString()->not->toBe('')
         ->and($setup['qr_code_url'])->toContain('otpauth://');
@@ -165,13 +165,33 @@ it('verifies without a lock when the cache store cannot provide one', function (
     withoutLockSupport();
 
     $twoFactor = app(TwoFactorAuthentication::class);
-    $setup = $twoFactor->begin($this->user);
+    $setup = $twoFactor->beginTotp($this->user);
     $twoFactor->confirm($this->user, (new PragmaRX\Google2FA\Google2FA)->getCurrentOtp($setup['secret']));
 
     // The positive case is the one that carries the behaviour this test is named for. Asserting
     // only that a wrong code fails passes just as well when the lock-less branch denies
     // everything: measured by making it `return false;`, all three tests in this file stayed
     // green. A correct code has to verify.
+    cache()->flush();
+    $otp = (new PragmaRX\Google2FA\Google2FA)->getCurrentOtp($setup['secret']);
+
+    expect($twoFactor->verifyChallenge($this->user->fresh(), $otp))->toBeTrue()
+        ->and($twoFactor->verifyChallenge($this->user->fresh(), '000000'))->toBeFalse();
+});
+
+// Deprecated, not removed: `laranail/authkit-preset` and applications call `begin()` and `verify()`,
+// and a caller nobody found still works. Both forward, so the old path keeps its behaviour exactly.
+it('keeps the deprecated begin() and verify() working', function (): void {
+    $twoFactor = app(TwoFactorAuthentication::class);
+
+    $setup = $twoFactor->begin($this->user);
+    expect($setup['secret'])->toBeString()->not->toBe('')
+        ->and($setup['qr_code_url'])->toContain('otpauth://');
+
+    $twoFactor->confirm($this->user, (new PragmaRX\Google2FA\Google2FA)->getCurrentOtp($setup['secret']));
+
+    // Fortify's provider is replay-aware and `confirm()` just consumed this window's code, so the
+    // same code is correctly refused a second time. The case above flushes for the same reason.
     cache()->flush();
     $otp = (new PragmaRX\Google2FA\Google2FA)->getCurrentOtp($setup['secret']);
 

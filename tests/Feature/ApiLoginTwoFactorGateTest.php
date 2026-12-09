@@ -52,7 +52,7 @@ beforeEach(function (): void {
     // Enrol and confirm, which needs the flag on; the request under test runs with it off.
     config()->set('laranail.authkit.two_factor.enabled', true);
     $twoFactor = app(TwoFactorAuthentication::class);
-    $setup = $twoFactor->begin($this->user);
+    $setup = $twoFactor->beginTotp($this->user);
     $twoFactor->confirm($this->user, (new Google2FA)->getCurrentOtp($setup['secret']));
     config()->set('laranail.authkit.two_factor.enabled', false);
     cache()->flush();

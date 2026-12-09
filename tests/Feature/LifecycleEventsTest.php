@@ -131,7 +131,7 @@ it('emits factor lifecycle metadata only after confirmation and excludes recover
     $user = User::factory()->create();
     Event::fake([Events\TwoFactorEnabled::class, Events\TwoFactorDisabled::class, Events\RecoveryCodesRegenerated::class]);
     $factor = app(TwoFactorAuthentication::class);
-    $setup = $factor->begin($user);
+    $setup = $factor->beginTotp($user);
     Event::assertNotDispatched(Events\TwoFactorEnabled::class);
     expect($factor->confirm($user, 'invalid'))->toBeNull();
     Event::assertNotDispatched(Events\TwoFactorEnabled::class);

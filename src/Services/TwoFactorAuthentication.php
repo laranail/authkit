@@ -31,8 +31,13 @@ final class TwoFactorAuthentication
             && $this->value($user, 'two_factor_confirmed_at') !== null;
     }
 
-    /** Start or resume enrollment. The secret remains inactive until confirm() succeeds. */
-    public function begin(Authenticatable $user): array
+    /**
+     * Start or resume TOTP enrollment. The secret remains inactive until confirm() succeeds.
+     *
+     * Named for its method because a code sent to an address or a phone enrolls differently: there
+     * is no secret to show and nothing to scan. `beginChannel()` joins it when those land.
+     */
+    public function beginTotp(Authenticatable $user): array
     {
         if ($this->enabled($user)) {
             throw new LogicException(__('laranail/authkit::messages.two_factor_already_enabled'));
@@ -75,10 +80,43 @@ final class TwoFactorAuthentication
         return is_array($codes) ? $codes : null;
     }
 
-    /** Consume either a TOTP or a single-use recovery code. */
-    public function verify(Authenticatable $user, string $code): bool
+    /**
+     * @deprecated Use beginTotp(). Kept because `laranail/authkit-preset` and applications call it;
+     *             may be removed in the next minor after 0.1.
+     */
+    public function begin(Authenticatable $user): array
+    {
+        return $this->beginTotp($user);
+    }
+
+    /**
+     * Consume a factor at the login challenge: either a TOTP code or a single-use recovery code.
+     *
+     * Three proofs, three names. The enrolment proof is `confirm()`, which already has its own name
+     * and its own body. These two share a body today and will not: a channel challenge consumes a
+     * code that was sent when the challenge was issued, while a step-up has to mint and send its
+     * own. A boolean parameter switching that is two methods, so they are two methods now, before
+     * the behaviour divides.
+     */
+    public function verifyChallenge(Authenticatable $user, string $code): bool
     {
         return $this->withUserLock($user, fn (): bool => $this->verifyLocked($user, $code));
+    }
+
+    /** Consume a factor to authorize a privileged change: disabling it, or rotating recovery codes. */
+    public function verifyStepUp(Authenticatable $user, string $code): bool
+    {
+        return $this->withUserLock($user, fn (): bool => $this->verifyLocked($user, $code));
+    }
+
+    /**
+     * @deprecated Use verifyChallenge() at a login challenge or verifyStepUp() to authorize a
+     *             change. Kept because `laranail/authkit-preset` and applications call it; may be
+     *             removed in the next minor after 0.1.
+     */
+    public function verify(Authenticatable $user, string $code): bool
+    {
+        return $this->verifyChallenge($user, $code);
     }
 
     public function disable(Authenticatable $user): void

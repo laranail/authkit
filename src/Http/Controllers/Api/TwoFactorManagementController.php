@@ -43,7 +43,7 @@ final class TwoFactorManagementController
             abort(409, __('laranail/authkit::messages.two_factor_already_enabled'));
         }
 
-        $setup = $twoFactor->begin($user);
+        $setup = $twoFactor->beginTotp($user);
 
         return response()->json(['status' => 'success', 'data' => $setup])->header('Cache-Control', 'no-store');
     }
@@ -68,7 +68,7 @@ final class TwoFactorManagementController
         $validated = $request->validate(['code' => ['required', 'string', 'min:6', 'max:21']]);
         $user = $request->user();
 
-        if (! $twoFactor->verify($user, $validated['code'])) {
+        if (! $twoFactor->verifyStepUp($user, $validated['code'])) {
             throw ValidationException::withMessages(['code' => __('laranail/authkit::messages.invalid_authenticator_or_recovery_code')]);
         }
 
@@ -82,7 +82,7 @@ final class TwoFactorManagementController
         $validated = $request->validate(['code' => ['required', 'string', 'min:6', 'max:21']]);
         $user = $request->user();
 
-        if (! $twoFactor->verify($user, $validated['code'])) {
+        if (! $twoFactor->verifyStepUp($user, $validated['code'])) {
             throw ValidationException::withMessages(['code' => __('laranail/authkit::messages.invalid_authenticator_or_recovery_code')]);
         }
 
