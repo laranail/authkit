@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace Simtabi\Laranail\AuthKit\Support;
 
 use Closure;
+use InvalidArgumentException;
+use Illuminate\Validation\Rules\Password;
+use Simtabi\Laranail\AuthKit\Enums\PolicySetting;
 use Simtabi\Laranail\AuthKit\Rules\TurnstileRule;
 
 class AuthKit
@@ -154,7 +157,90 @@ class AuthKit
     public static function twoFactorEnabled(): bool
     {
         // @facade-call-exempt: Public static compatibility API resolves current configuration/request at call time, never retaining request state.
-        return (bool) config(key: 'laranail.authkit.two_factor.enabled', default: false);
+        return (bool) config(key: 'laranail.authkit.two_factor.enabled', default: false) || self::twoFactorRequired();
+    }
+
+    /**
+     * Whether every account must hold a second factor.
+     *
+     * Requiring a factor implies offering one, so this turns `twoFactorEnabled()` on: an
+     * application that required a factor while leaving enrolment off would refuse every account
+     * at the middleware and give it no way to comply.
+     */
+    public static function twoFactorRequired(): bool
+    {
+        // @facade-call-exempt: Public static compatibility API resolves current configuration/request at call time, never retaining request state.
+        return (bool) config(key: 'laranail.authkit.two_factor.required', default: false);
+    }
+
+    /**
+     * The middleware on the routes that change an account: its password, profile, email and its
+     * existence.
+     *
+     * The token middleware always. With `two_factor.required` on, the two-factor middleware too, so
+     * a token issued on a password alone can enrol a factor and sign out -- those routes do not use
+     * this list -- and change nothing else until it has answered one.
+     *
+     * @return list<string>
+     */
+    public static function accountMiddleware(): array
+    {
+        // Always present, and decided per request, so a session setting changed at runtime takes
+        // effect without rebuilding the routes.
+        return self::twoFactorRequired()
+            ? [self::apiTokenMiddleware(), \Simtabi\Laranail\AuthKit\Providers\AuthKitServiceProvider::TWO_FACTOR_MIDDLEWARE, self::unlockedMiddleware()]
+            : [self::apiTokenMiddleware(), self::unlockedMiddleware()];
+    }
+
+    /** The middleware that refuses a locked or expired token or browser session. */
+    public static function unlockedMiddleware(): string
+    {
+        return \Simtabi\Laranail\AuthKit\Providers\AuthKitServiceProvider::UNLOCKED_MIDDLEWARE;
+    }
+
+    /**
+     * The rules a new password must satisfy, spliced between `string` and `confirmed`.
+     *
+     * Static for the reason the requests' own `rulesFor()` are: Fortify calls the actions without
+     * an HTTP request, and both paths must validate against the same rules.
+     *
+     * @return list<mixed>
+     */
+    public static function passwordRules(): array
+    {
+        // @facade-call-exempt: Public static compatibility API resolves current configuration/request at call time, never retaining request state.
+        $policy = config(key: 'laranail.authkit.passwords.policy', default: 'nist');
+
+        if ($policy === 'application') {
+            return [Password::default()];
+        }
+
+        if ($policy !== 'nist') {
+            // An unknown value must not fall back to anything weaker than what was asked for.
+            throw new InvalidArgumentException(sprintf(
+                "laranail.authkit.passwords.policy must be 'nist' or 'application', got %s.",
+                var_export($policy, true),
+            ));
+        }
+
+        // The lengths and the breach check may come from the settings store; the policy itself may not.
+        // @facade-call-exempt: Public static compatibility API resolves current configuration/request at call time, never retaining request state.
+        $settings = app(\Simtabi\Laranail\AuthKit\Contracts\AuthKitSettingsInterface::class);
+        $minimum = self::twoFactorRequired()
+            ? ($settings->integer(PolicySetting::PasswordsMinLengthWithSecondFactor) ?? PasswordPolicy::MULTI_FACTOR_MINIMUM)
+            : ($settings->integer(PolicySetting::PasswordsMinLength) ?? PasswordPolicy::SINGLE_FACTOR_MINIMUM);
+
+        return new PasswordPolicy(
+            minLength: $minimum,
+            maxLength: $settings->integer(PolicySetting::PasswordsMaxLength) ?? PasswordPolicy::ACCEPTED_LENGTH,
+            checkBreached: $settings->boolean(PolicySetting::PasswordsCheckBreached, default: true),
+        )->rules(
+            // @facade-call-exempt: Public static compatibility API resolves current configuration/request at call time, never retaining request state.
+            serviceName: (string) config(key: 'app.name', default: ''),
+            contextFields: array_values(array_unique(['email', 'name', ...self::loginIdentifiers()])),
+            // @facade-call-exempt: Public static compatibility API resolves current configuration/request at call time, never retaining request state.
+            hashDriver: (string) config(key: 'hashing.driver', default: 'bcrypt'),
+        );
     }
 
     /**
@@ -188,6 +274,13 @@ class AuthKit
         $channels = (array) config(key: 'laranail.authkit.passwordless.channels', default: ['email' => true]);
 
         return array_values(array_keys(array_filter($channels, static fn (mixed $on): bool => (bool) $on)));
+    }
+
+    /** The token backend `tokens.driver` names: `sanctum` by default, or one a sibling package registers. */
+    public static function tokenDriver(): string
+    {
+        // @facade-call-exempt: Public static compatibility API resolves current configuration/request at call time, never retaining request state.
+        return (string) config(key: 'laranail.authkit.tokens.driver', default: 'sanctum');
     }
 
     public static function apiPrefix(): string

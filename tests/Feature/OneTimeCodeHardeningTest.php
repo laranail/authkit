@@ -35,8 +35,8 @@ it('still accepts the right code before the limit is reached (F-002)', function 
     $codes = app(OneTimeCodes::class);
     $code = $codes->generate('kofi@example.com');
 
-    $codes->validate('kofi@example.com', wrongCodeFor($code->token));
-    $codes->validate('kofi@example.com', wrongCodeFor($code->token));
+    (void) $codes->validate('kofi@example.com', wrongCodeFor($code->token));
+    (void) $codes->validate('kofi@example.com', wrongCodeFor($code->token));
 
     expect($codes->validate('kofi@example.com', $code->token))->toBeTrue();
 });
@@ -47,8 +47,8 @@ it('counts wrong guesses per identifier, not across identifiers (F-002)', functi
     $mine = $codes->generate('ama@example.com');
     $codes->generate('kofi@example.com');
 
-    $codes->validate('kofi@example.com', '999999');
-    $codes->validate('kofi@example.com', '999999');
+    (void) $codes->validate('kofi@example.com', '999999');
+    (void) $codes->validate('kofi@example.com', '999999');
 
     expect($codes->validate('ama@example.com', $mine->token))->toBeTrue();
 });
@@ -85,7 +85,7 @@ it('reserves an attempt before comparing the code, so parallel guesses cannot ex
 
     DB::enableQueryLog();
     DB::flushQueryLog();
-    $codes->validate('ama@example.com', wrongCodeFor($code->token));
+    (void) $codes->validate('ama@example.com', wrongCodeFor($code->token));
     $queries = collect(DB::getQueryLog())->pluck('query')->map(fn (string $sql): string => strtolower($sql));
     DB::disableQueryLog();
 
@@ -116,7 +116,7 @@ it('does not count a guess against an expired code (F-002)', function (): void {
     $code = $codes->generate('ama@example.com');
     OneTimeCode::query()->where('identifier', 'ama@example.com')->update(['expires_at' => now()->subMinute()]);
 
-    $codes->validate('ama@example.com', wrongCodeFor($code->token));
+    (void) $codes->validate('ama@example.com', wrongCodeFor($code->token));
 
     expect(OneTimeCode::query()->where('identifier', 'ama@example.com')->value('attempts'))->toBe(0);
 });

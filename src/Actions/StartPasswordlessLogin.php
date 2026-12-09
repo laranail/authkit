@@ -9,12 +9,12 @@ use Illuminate\Contracts\Config\Repository;
 use Simtabi\Laranail\AuthKit\Support\AuthKit;
 use Illuminate\Contracts\Cache\Repository as Cache;
 use Simtabi\Laranail\AuthKit\Enums\TwoFactorMethod;
-use Simtabi\Laranail\AuthKit\Services\OneTimeCodes;
 use Simtabi\Laranail\AuthKit\Enums\OneTimeCodePurpose;
 use Simtabi\Laranail\AuthKit\Support\UserModelResolver;
-use Simtabi\Laranail\AuthKit\Services\OneTimeCodeLimits;
 use Simtabi\Laranail\AuthKit\Services\OneTimeCodeIdentity;
 use Simtabi\Laranail\AuthKit\Support\PasswordlessChallenge;
+use Simtabi\Laranail\AuthKit\Contracts\OneTimeCodesInterface;
+use Simtabi\Laranail\AuthKit\Contracts\OneTimeCodeLimitsInterface;
 use Simtabi\Laranail\AuthKit\Contracts\StartPasswordlessLoginInterface;
 
 /**
@@ -48,9 +48,9 @@ final class StartPasswordlessLogin implements StartPasswordlessLoginInterface
     public function __construct(
         private Repository $config,
         private Cache $cache,
-        private OneTimeCodes $codes,
+        private OneTimeCodesInterface $codes,
         private OneTimeCodeIdentity $identity,
-        private OneTimeCodeLimits $limits,
+        private OneTimeCodeLimitsInterface $limits,
         private SendTwoFactorCode $sender,
     ) {}
 

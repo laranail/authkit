@@ -7,12 +7,12 @@ namespace Simtabi\Laranail\AuthKit\Http\Middleware;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
-use Simtabi\Laranail\AuthKit\Services\TwoFactorAuthentication;
+use Simtabi\Laranail\AuthKit\Contracts\TwoFactorAuthenticationInterface;
 
 final class RequireTwoFactorAuthentication
 {
     public function __construct(
-        private TwoFactorAuthentication $twoFactor,
+        private TwoFactorAuthenticationInterface $twoFactor,
     ) {}
 
     public function handle(Request $request, Closure $next): Response
@@ -23,18 +23,37 @@ final class RequireTwoFactorAuthentication
             abort(401);
         }
 
-        abort_unless($this->twoFactor->enabled($user), 403, __('laranail/authkit::messages.two_factor_required'));
+        if (! $this->twoFactor->enabled($user)) {
+            return $this->refuse($request, 'two_factor_enrolment_required', __('laranail/authkit::messages.two_factor_required'));
+        }
 
         $token = method_exists($user, 'currentAccessToken') ? $user->currentAccessToken() : null;
 
         if ($token !== null) {
             $abilities = $token->abilities ?? $token->oauth_scopes ?? $token->scopes ?? [];
-            abort_unless(is_array($abilities) && in_array('two-factor:verified', $abilities, true), 403, __('laranail/authkit::messages.mfa_required'));
+            $verified = is_array($abilities) && in_array('two-factor:verified', $abilities, true);
         } else {
-            abort_unless($request->hasSession(), 403, __('laranail/authkit::messages.mfa_required'));
-            abort_unless($request->session()->get('authkit.two_factor_verified') === true, 403, __('laranail/authkit::messages.mfa_required'));
+            $verified = $request->hasSession() && $request->session()->get('authkit.two_factor_verified') === true;
+        }
+
+        if (! $verified) {
+            return $this->refuse($request, 'mfa_required', __('laranail/authkit::messages.mfa_required'));
         }
 
         return $next($request);
+    }
+
+    /**
+     * 403 either way. A JSON client also gets a `status` it can branch on -- enrol, or answer the
+     * challenge -- because a translated message is not something a client should parse. A browser
+     * gets the framework's own 403 page, as before.
+     */
+    private function refuse(Request $request, string $status, string $message): Response
+    {
+        if ($request->expectsJson()) {
+            return new \Illuminate\Http\JsonResponse(['status' => $status, 'message' => $message], 403);
+        }
+
+        abort(403, $message);
     }
 }

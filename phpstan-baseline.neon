@@ -13,12 +13,6 @@ parameters:
 			path: src/Actions/CreateNewUser.php
 
 		-
-			message: '#^Method Simtabi\\Laranail\\AuthKit\\Actions\\ListBrowserSessions\:\:execute\(\) should return Illuminate\\Support\\Collection\<int, object\> but returns Illuminate\\Support\\Collection\<int, object\{id\: string, ip_address\: string\|null, user_agent\: string\|null, last_activity\: int, is_current_device\: bool\}\>\.$#'
-			identifier: return.type
-			count: 1
-			path: src/Actions/ListBrowserSessions.php
-
-		-
 			message: '#^Access to an undefined property Simtabi\\Laranail\\AuthKit\\Models\\OneTimeCode\:\:\$token\.$#'
 			identifier: property.notFound
 			count: 1
@@ -35,12 +29,6 @@ parameters:
 			identifier: argument.type
 			count: 1
 			path: src/Http/Controllers/AbstractVerifyEmailController.php
-
-		-
-			message: '#^Parameter \#2 \$method of method Simtabi\\Laranail\\AuthKit\\Services\\TwoFactorAuthentication\:\:beginChannel\(\) expects Simtabi\\Laranail\\AuthKit\\Enums\\TwoFactorMethod, Simtabi\\Laranail\\AuthKit\\Enums\\TwoFactorMethod\|null given\.$#'
-			identifier: argument.type
-			count: 1
-			path: src/Http/Controllers/Api/TwoFactorManagementController.php
 
 		-
 			message: '#^Parameter \#2 \$models of method Simtabi\\Laranail\\AuthKit\\Http\\Middleware\\AuthorizeForGuard\:\:arguments\(\) expects list\<string\>, array\<int\<0, max\>\|string, string\> given\.$#'

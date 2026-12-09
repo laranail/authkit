@@ -1,0 +1,433 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Simtabi\Laranail\AuthKit\Services;
+
+use Closure;
+use Throwable;
+use RuntimeException;
+use DateTimeInterface;
+use SensitiveParameter;
+use Illuminate\Http\Request;
+use Illuminate\Database\Connection;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\QueryException;
+use Illuminate\Database\DatabaseManager;
+use Illuminate\Contracts\Config\Repository;
+use Illuminate\Contracts\Events\Dispatcher;
+use Illuminate\Contracts\Auth\StatefulGuard;
+use Illuminate\Contracts\Auth\Authenticatable;
+use Simtabi\Laranail\AuthKit\Support\Savepoint;
+use Simtabi\Laranail\AuthKit\Support\AccountKey;
+use Simtabi\Laranail\AuthKit\Enums\PolicySetting;
+use Simtabi\Laranail\AuthKit\Enums\SessionVerdict;
+use Simtabi\Laranail\AuthKit\Events\SessionLocked;
+use Simtabi\Laranail\AuthKit\Events\TokensRevoked;
+use Simtabi\Laranail\AuthKit\Events\SessionUnlocked;
+use Illuminate\Contracts\Auth\Factory as AuthFactory;
+use Simtabi\Laranail\AuthKit\Contracts\SessionStatesInterface;
+use Simtabi\Laranail\AuthKit\Contracts\BrowserSessionsInterface;
+use Simtabi\Laranail\AuthKit\Contracts\PasswordConfirmationsInterface;
+
+final class SessionStates implements SessionStatesInterface
+{
+    /**
+     * Where a browser session keeps the random value its state is keyed on, and when it signed in.
+     *
+     * Not the session id: Laravel rotates that, and a new id would be a new, unlocked row. Session
+     * data survives the rotation, so the lock does too; signing in again or out starts afresh.
+     */
+    private const string SESSION_KEY = 'laranail_authkit_session_state';
+
+    /** Activity is written at most this often, so a busy client costs one write a minute, not one a request. */
+    private const int ACTIVITY_RESOLUTION_SECONDS = 60;
+
+    public function __construct(
+        private DatabaseManager $db,
+        private Repository $config,
+        private Dispatcher $events,
+        private AccountKey $accounts,
+        private PasswordConfirmationsInterface $confirmations,
+        private AuthFactory $auth,
+        private BrowserSessionsInterface $browserSessions,
+        private \Simtabi\Laranail\AuthKit\Contracts\AuthKitSettingsInterface $settings,
+    ) {}
+
+    public function inspect(Request $request): SessionVerdict
+    {
+        $credential = $this->credential($request);
+
+        if ($credential === null) {
+            return SessionVerdict::Active;
+        }
+
+        $now = now()->getTimestamp();
+        $state = $this->state($credential, $now);
+
+        if ($this->hasExpired($state, $now)) {
+            $this->expire($request, $credential);
+
+            return SessionVerdict::Expired;
+        }
+
+        if ($state['locked_at'] !== null) {
+            return SessionVerdict::Locked;
+        }
+
+        $idle = $this->positive(PolicySetting::SessionsIdleLockMinutes);
+
+        if ($idle !== null && $now - $state['last_active_at'] >= $idle * 60) {
+            $this->markLocked($credential, $now, 'idle');
+
+            return SessionVerdict::Locked;
+        }
+
+        if ($now - $state['last_active_at'] >= self::ACTIVITY_RESOLUTION_SECONDS) {
+            $this->guarded(fn (): int => $this->query()->where('credential_key', $credential['key'])->update(['last_active_at' => $now]));
+        }
+
+        return SessionVerdict::Active;
+    }
+
+    public function signedIn(Request $request): void
+    {
+        if (! $request->hasSession()) {
+            return;
+        }
+
+        $session = $request->session();
+        $previous = self::stamp($session->get(self::SESSION_KEY));
+        $session->put(self::SESSION_KEY, ['key' => bin2hex(random_bytes(32)), 'started_at' => now()->getTimestamp()]);
+
+        // A fresh sign-in is a stronger proof than an unlock: whatever the browser held before,
+        // for this account or another one, does not carry over.
+        if ($previous !== null) {
+            $this->guarded(fn (): int => $this->query()->where('credential_key', self::sessionKey($previous['key']))->delete());
+        }
+    }
+
+    public function lock(Request $request): void
+    {
+        $credential = $this->credential($request) ?? throw new RuntimeException('There is no signed-in token or session to lock.');
+        $now = now()->getTimestamp();
+
+        $this->state($credential, $now);
+        $this->markLocked($credential, $now, 'request');
+    }
+
+    public function unlock(Request $request, Authenticatable $user, #[SensitiveParameter] string $password): SessionVerdict
+    {
+        $credential = $this->credential($request) ?? throw new RuntimeException('There is no signed-in token or session to unlock.');
+        $now = now()->getTimestamp();
+
+        if ($this->hasExpired($this->state($credential, $now), $now)) {
+            $this->expire($request, $credential);
+
+            return SessionVerdict::Expired;
+        }
+
+        // Throws on a wrong password, having counted it toward account lockout.
+        $this->confirmations->check($user, $password);
+
+        $this->guarded(fn (): int => $this->query()->where('credential_key', $credential['key'])->update(['locked_at' => null, 'last_active_at' => $now]));
+        $this->events->dispatch(new SessionUnlocked($user::class, (string) $user->getAuthIdentifier()));
+
+        return SessionVerdict::Active;
+    }
+
+    public function status(Request $request): array
+    {
+        $credential = $this->credential($request);
+        $idle = $this->positive(PolicySetting::SessionsIdleLockMinutes);
+        $absolute = $this->positive(PolicySetting::SessionsAbsoluteLifetimeMinutes);
+
+        if ($credential === null) {
+            return ['locked' => false, 'idle_lock_minutes' => $idle, 'locks_in' => null, 'expires_in' => null];
+        }
+
+        // Read without recording activity: asking whether the session is locked must not keep it open.
+        $now = now()->getTimestamp();
+        $state = $this->state($credential, $now);
+        $locked = $state['locked_at'] !== null || ($idle !== null && $now - $state['last_active_at'] >= $idle * 60);
+
+        return [
+            'locked'            => $locked,
+            'idle_lock_minutes' => $idle,
+            'locks_in'          => $idle === null || $locked ? null : $state['last_active_at'] + $idle * 60 - $now,
+            'expires_in'        => $absolute === null ? null : max(0, $state['started_at'] + $absolute * 60 - $now),
+        ];
+    }
+
+    public function end(Request $request): void
+    {
+        $credential = $this->credential($request);
+
+        if ($credential !== null) {
+            $this->guarded(fn (): int => $this->query()->where('credential_key', $credential['key'])->delete());
+        }
+    }
+
+    public function forget(Authenticatable $user): void
+    {
+        $this->guarded(fn (): int => $this->query()->where('account_key', $this->accountKey($user))->delete());
+    }
+
+    public function enforceTokenCap(Authenticatable $user): int
+    {
+        $max = $this->positive(PolicySetting::SessionsMaxPerAccount);
+
+        if ($max === null || ! method_exists($user, 'tokens')) {
+            return 0;
+        }
+
+        $tokens = $user->tokens()->get()->all();
+
+        // Most recently used first; a token never used counts from when it was issued, and a tie
+        // (several issued in the same second) keeps the newest, which is the one just issued.
+        usort($tokens, static fn (Model $a, Model $b): int => [self::usedAt($b), (int) $b->getKey()] <=> [self::usedAt($a), (int) $a->getKey()]);
+
+        $evicted = array_slice($tokens, $max);
+
+        if ($evicted === []) {
+            return 0;
+        }
+
+        $keys = array_map(static fn (Model $token): mixed => $token->getKey(), $evicted);
+        $user->tokens()->whereKey($keys)->delete();
+        $this->guarded(fn (): int => $this->query()->whereIn('credential_key', array_map($this->tokenKey(...), $evicted))->delete());
+
+        $this->events->dispatch(new TokensRevoked($user::class, (string) $user->getAuthIdentifier(), 'evicted'));
+
+        return count($evicted);
+    }
+
+    public function enforceBrowserSessionCap(Authenticatable $user): int
+    {
+        $max = $this->positive(PolicySetting::SessionsMaxPerAccount);
+
+        // The sign-in under way writes its own row when the request ends, so keep one fewer.
+        return $max === null ? 0 : $this->browserSessions->deleteOldestFor($user, max(0, $max - 1));
+    }
+
+    private static function issuedAt(Model $token): int
+    {
+        $created = $token->getAttribute('created_at');
+
+        return $created instanceof DateTimeInterface ? $created->getTimestamp() : now()->getTimestamp();
+    }
+
+    private static function usedAt(Model $token): int
+    {
+        $used = $token->getAttribute('last_used_at') ?? $token->getAttribute('created_at');
+
+        return $used instanceof DateTimeInterface ? $used->getTimestamp() : 0;
+    }
+
+    /** @return array{key: string, started_at: int}|null */
+    private static function stamp(mixed $value): ?array
+    {
+        if (! is_array($value) || ! is_string($value['key'] ?? null) || strlen($value['key']) !== 64 || ! is_int($value['started_at'] ?? null)) {
+            return null;
+        }
+
+        return ['key' => $value['key'], 'started_at' => $value['started_at']];
+    }
+
+    private static function sessionKey(string $value): string
+    {
+        return hash('sha256', 'session|' . $value);
+    }
+
+    /**
+     * The request's credential, or null when it was not signed in by a token or a session.
+     *
+     * @return array{key: string, started_at: int, user: Authenticatable, token: Model|null}|null
+     */
+    private function credential(Request $request): ?array
+    {
+        $user = $request->user();
+
+        if (! $user instanceof Authenticatable) {
+            return null;
+        }
+
+        $token = method_exists($user, 'currentAccessToken') ? $user->currentAccessToken() : null;
+
+        if ($token instanceof Model && $token->getKey() !== null) {
+            return ['key' => $this->tokenKey($token), 'started_at' => self::issuedAt($token), 'user' => $user, 'token' => $token];
+        }
+
+        if (! $request->hasSession()) {
+            return null;
+        }
+
+        $session = $request->session();
+        $stamp = self::stamp($session->get(self::SESSION_KEY));
+
+        // Signed in without the Login event (Auth::setUser, or before this package was installed):
+        // count from now, and keep the stamp so the count never restarts.
+        if ($stamp === null) {
+            $stamp = ['key' => bin2hex(random_bytes(32)), 'started_at' => now()->getTimestamp()];
+            $session->put(self::SESSION_KEY, $stamp);
+        }
+
+        return ['key' => self::sessionKey($stamp['key']), 'started_at' => $stamp['started_at'], 'user' => $user, 'token' => null];
+    }
+
+    /**
+     * The credential's row, created on first sight.
+     *
+     * A new row counts both clocks from sign-in -- a token's issue, a browser's Login -- not from
+     * now. So a token first used after the idle window is locked on that use, and a row that
+     * `model:prune` removed comes back as locked as it would have been.
+     *
+     * @param array{key: string, started_at: int, user: Authenticatable, token: Model|null} $credential
+     *
+     * @return array{started_at: int, last_active_at: int, locked_at: int|null}
+     */
+    private function state(array $credential, int $now): array
+    {
+        return $this->guarded(function () use ($credential, $now): array {
+            $row = $this->query()->where('credential_key', $credential['key'])->first();
+
+            if ($row === null) {
+                // A concurrent first request may have inserted it; either row is the same row.
+                $this->query()->insertOrIgnore([
+                    'credential_key' => $credential['key'],
+                    'account_key'    => $this->accountKey($credential['user']),
+                    'started_at'     => $credential['started_at'],
+                    'last_active_at' => min($now, $credential['started_at']),
+                    'locked_at'      => null,
+                ]);
+
+                $row = $this->query()->where('credential_key', $credential['key'])->first();
+            }
+
+            return [
+                'started_at'     => (int) ($row->started_at ?? $credential['started_at']),
+                'last_active_at' => (int) ($row->last_active_at ?? $now),
+                'locked_at'      => isset($row->locked_at) ? (int) $row->locked_at : null,
+            ];
+        });
+    }
+
+    /** @param array{started_at: int, last_active_at: int, locked_at: int|null} $state */
+    private function hasExpired(array $state, int $now): bool
+    {
+        $absolute = $this->positive(PolicySetting::SessionsAbsoluteLifetimeMinutes);
+
+        return $absolute !== null && $now - $state['started_at'] >= $absolute * 60;
+    }
+
+    /** @param array{key: string, started_at: int, user: Authenticatable, token: Model|null} $credential */
+    private function markLocked(array $credential, int $now, string $reason): void
+    {
+        $this->guarded(fn (): int => $this->query()->where('credential_key', $credential['key'])->update(['locked_at' => $now]));
+
+        $user = $credential['user'];
+        $this->events->dispatch(new SessionLocked($user::class, (string) $user->getAuthIdentifier(), $reason));
+    }
+
+    /**
+     * End a credential past its absolute lifetime: revoke the token, or sign the browser out.
+     *
+     * The browser is signed out through its guard rather than by clearing the session alone, so a
+     * remember-me cookie cannot sign it straight back in and restart the clock.
+     *
+     * @param array{key: string, started_at: int, user: Authenticatable, token: Model|null} $credential
+     */
+    private function expire(Request $request, array $credential): void
+    {
+        $this->guarded(fn (): int => $this->query()->where('credential_key', $credential['key'])->delete());
+        $user = $credential['user'];
+
+        if ($credential['token'] !== null) {
+            $credential['token']->delete();
+            $this->events->dispatch(new TokensRevoked($user::class, (string) $user->getAuthIdentifier(), 'expired'));
+
+            return;
+        }
+
+        $guard = $this->auth->guard((string) $this->config->get('laranail.authkit.guard', 'web'));
+
+        if ($guard instanceof StatefulGuard) {
+            $guard->logout();
+        }
+
+        $request->session()->invalidate();
+        $request->session()->regenerateToken();
+    }
+
+    private function tokenKey(Model $token): string
+    {
+        return hash('sha256', 'token|' . $token::class . '|' . $token->getKey());
+    }
+
+    private function accountKey(Authenticatable $user): string
+    {
+        return $this->accounts->for($user, (string) $this->config->get('laranail.authkit.guard', 'web'));
+    }
+
+    /** A positive whole number of minutes (or tokens) from `sessions.*`, or null for off. */
+    private function positive(PolicySetting $setting): ?int
+    {
+        $value = $this->settings->integer($setting);
+
+        return $value !== null && $value > 0 ? $value : null;
+    }
+
+    /**
+     * Run a query, turning a missing table into an error that says what to do.
+     *
+     * Fails closed, as account lockout does: a route that must check whether a session is locked
+     * does not answer as though it were unlocked because the check could not run.
+     *
+     * On PostgreSQL the query runs in a savepoint when a caller's transaction is open (account
+     * deletion holds one), so the failed statement cannot abort that transaction before the table
+     * check below has run.
+     *
+     * @template T
+     *
+     * @param Closure(): T $operation
+     *
+     * @return T
+     */
+    private function guarded(Closure $operation): mixed
+    {
+        try {
+            return Savepoint::around($this->connection(), $operation);
+        } catch (QueryException $exception) {
+            try {
+                $missing = ! $this->connection()->getSchemaBuilder()->hasTable($this->table());
+            } catch (Throwable) {
+                throw $exception;
+            }
+
+            if (! $missing) {
+                throw $exception;
+            }
+
+            throw new RuntimeException(sprintf(
+                'laranail/authkit keeps session state in [%s], which does not exist. Run php artisan migrate, or publish the laranail::authkit-session-migrations tag first.',
+                $this->table(),
+            ), previous: $exception);
+        }
+    }
+
+    private function query(): Builder
+    {
+        return $this->connection()->table($this->table());
+    }
+
+    private function connection(): Connection
+    {
+        return $this->db->connection($this->config->get('laranail.authkit.sessions.connection'));
+    }
+
+    private function table(): string
+    {
+        return (string) $this->config->get('laranail.authkit.sessions.table', 'authkit_session_states');
+    }
+}

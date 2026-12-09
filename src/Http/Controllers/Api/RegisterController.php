@@ -37,7 +37,7 @@ class RegisterController extends AbstractRegisterController
 
         return $this->jsonResponse(status: 'success', data: [
             'token' => $tokenResult->token,
-            'user'  => $tokenResult->user,
+            'user'  => $this->presentUser($tokenResult->user),
         ], code: 201);
     }
 
@@ -55,7 +55,7 @@ class RegisterController extends AbstractRegisterController
 
         return response()->json([
             'token' => $tokenResult->token,
-            'user'  => $tokenResult->user,
+            'user'  => $this->presentUser($tokenResult->user),
         ], 201);
     }
 }

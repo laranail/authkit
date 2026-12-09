@@ -4,26 +4,41 @@ declare(strict_types=1);
 
 namespace Simtabi\Laranail\AuthKit\Services;
 
+use Closure;
+use Throwable;
 use RuntimeException;
+use Illuminate\Database\Connection;
 use Illuminate\Database\Query\Builder;
+use Illuminate\Database\QueryException;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Contracts\Auth\Authenticatable;
+use Simtabi\Laranail\AuthKit\Support\Savepoint;
 use Illuminate\Contracts\Translation\Translator;
 use Simtabi\Laranail\AuthKit\Support\AccountKey;
 use Simtabi\Laranail\AuthKit\Events\AccountLocked;
 use Simtabi\Laranail\AuthKit\Events\AccountUnlocked;
+use Simtabi\Laranail\AuthKit\Contracts\AccountLockoutInterface;
 use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
 
-final class AccountLockout
+final class AccountLockout implements AccountLockoutInterface
 {
+    /**
+     * How `locked_until` stores a lock with no expiry. A timed lock stores a Unix time in the
+     * future, which is never zero, so the two cannot be confused. The terms are fixed when the
+     * lock is made: changing `duration_minutes` or `max_attempts` later neither lifts nor
+     * shortens a lock already in place.
+     */
+    private const int NO_EXPIRY = 0;
+
     public function __construct(
         private DatabaseManager $db,
         private Repository $config,
         private Dispatcher $events,
         private Translator $translator,
         private AccountKey $accountKey,
+        private \Simtabi\Laranail\AuthKit\Contracts\AuthKitSettingsInterface $settings,
     ) {}
 
     public function retryAfter(Authenticatable $user, string $guard): int
@@ -32,20 +47,37 @@ final class AccountLockout
             return 0;
         }
 
-        $until = $this->query()->where('account_key', $this->keyFor($user, $guard))->value('locked_until');
+        $key = $this->keyFor($user, $guard);
+        $until = $this->guarded(fn (): mixed => $this->query()->where('account_key', $key)->value('locked_until'));
 
-        return max(0, (int) $until - now()->getTimestamp());
+        return $this->remaining($until, now()->getTimestamp());
     }
 
     public function assertUnlocked(Authenticatable $user, string $guard): void
     {
         $remaining = $this->retryAfter($user, $guard);
         if ($remaining > 0) {
-            throw new TooManyRequestsHttpException($remaining, $this->translator->get(
-                'laranail/authkit::messages.account_locked',
-                ['seconds' => $remaining],
-            ));
+            throw $this->lockedException($remaining);
         }
+    }
+
+    /**
+     * The 429 a locked account answers. A lock that lasts until a reset sends no `Retry-After`,
+     * because waiting does not lift it, and its message says to reset the password.
+     */
+    public function lockedException(int $retryAfter): TooManyRequestsHttpException
+    {
+        return new TooManyRequestsHttpException(
+            $retryAfter === self::UNTIL_RESET ? null : $retryAfter,
+            $this->lockedMessage($retryAfter),
+        );
+    }
+
+    public function lockedMessage(int $retryAfter): string
+    {
+        return $retryAfter === self::UNTIL_RESET
+            ? $this->translator->get('laranail/authkit::messages.account_locked_until_reset')
+            : $this->translator->get('laranail/authkit::messages.account_locked', ['seconds' => $retryAfter]);
     }
 
     public function recordFailure(Authenticatable $user, string $guard): int
@@ -59,17 +91,25 @@ final class AccountLockout
         return $this->change($user, $guard, 'success');
     }
 
-    /** Privileged callers own authorization; this service exposes no public unlock endpoint. */
-    public function clear(Authenticatable $user, string $guard): void
+    /**
+     * Lift a lock and zero the count.
+     *
+     * Privileged callers own authorization; this service exposes no public unlock endpoint.
+     * `$reason` becomes `AccountUnlocked::$reason`: `manual` for an operator, `password_reset` and
+     * `password_changed` for the two actions that bind a new password. An application with its own
+     * reset flow calls this with `password_reset` once the new password is saved.
+     */
+    public function clear(Authenticatable $user, string $guard, string $reason = 'manual'): void
     {
-        $this->change($user, $guard, 'clear');
+        $this->change($user, $guard, 'clear', $reason);
     }
 
     /** Remove retained state after account deletion, rather than creating a zeroed counter. */
     public function forget(Authenticatable $user, string $guard): void
     {
         if ($this->enabled()) {
-            $this->query()->where('account_key', $this->keyFor($user, $guard))->delete();
+            $key = $this->keyFor($user, $guard);
+            $this->guarded(fn (): int => $this->query()->where('account_key', $key)->delete());
         }
     }
 
@@ -85,14 +125,13 @@ final class AccountLockout
         return $this->accountKey->for($user, $guard);
     }
 
-    private function change(Authenticatable $user, string $guard, string $operation): int
+    private function change(Authenticatable $user, string $guard, string $operation, string $reason = 'manual'): int
     {
         if (! $this->enabled()) {
             return 0;
         }
         $key = $this->keyFor($user, $guard);
-        $connection = $this->db->connection($this->config->get('laranail.authkit.lockout.connection'));
-        $result = $connection->transaction(function () use ($key, $operation): array {
+        $result = $this->guarded(fn (): array => $this->connection()->transaction(function () use ($key, $operation, $reason): array {
             // The primary key arbitrates first-use races. Keep a zeroed row after clearing so
             // concurrent success/failure updates cannot race with deletion of the counter row.
             $this->query()->insertOrIgnore(['account_key' => $key, 'failed_attempts' => 0, 'locked_until' => null]);
@@ -106,23 +145,30 @@ final class AccountLockout
             if ($row === null) {
                 throw new RuntimeException(sprintf(
                     'laranail/authkit could not read the lockout counter for an account in [%s].',
-                    (string) $this->config->get('laranail.authkit.lockout.table', 'authkit_account_lockouts'),
+                    $this->table(),
                 ));
             }
 
             $now = now()->getTimestamp();
-            $remaining = max(0, (int) $row->locked_until - $now);
+            $remaining = $this->remaining($row->locked_until, $now);
             if ($remaining > 0 && $operation !== 'clear') {
                 return ['retry' => $remaining, 'locked' => false, 'unlocked' => null];
             }
 
+            // Only a timed lock can expire; one with no expiry is still active here.
             $expired = $row->locked_until !== null && $remaining === 0;
             $attempts = $expired ? 0 : (int) $row->failed_attempts;
             $until = null;
+            $retry = 0;
             if ($operation === 'failure') {
                 $attempts++;
-                if ($attempts >= max(1, (int) $this->config->get('laranail.authkit.lockout.max_attempts', 5))) {
-                    $until = $now + max(1, (int) $this->config->get('laranail.authkit.lockout.duration_minutes', 15)) * 60;
+                if ($attempts >= max(1, $this->settings->integer(\Simtabi\Laranail\AuthKit\Enums\PolicySetting::LockoutMaxAttempts) ?? 100)) {
+                    // NIST SP 800-63B-4 3.2.2: at the limit the password is disabled until it is
+                    // bound again, which here is a reset or a change. A duration is the opt-in
+                    // departure, a lock that lifts by time and restarts the count.
+                    $minutes = $this->config->get('laranail.authkit.lockout.duration_minutes');
+                    $until = $minutes === null ? self::NO_EXPIRY : $now + max(1, (int) $minutes) * 60;
+                    $retry = $minutes === null ? self::UNTIL_RESET : $until - $now;
                 }
             } else {
                 $attempts = 0;
@@ -130,11 +176,11 @@ final class AccountLockout
             $this->query()->where('account_key', $key)->update(['failed_attempts' => $attempts, 'locked_until' => $until]);
 
             return [
-                'retry'    => $until === null ? 0 : $until - $now,
+                'retry'    => $retry,
                 'locked'   => $until !== null,
-                'unlocked' => $expired ? 'expired' : ($remaining > 0 && $operation === 'clear' ? 'manual' : null),
+                'unlocked' => $expired ? 'expired' : ($remaining > 0 && $operation === 'clear' ? $reason : null),
             ];
-        }, 3);
+        }, 3));
 
         if ($result['unlocked'] !== null) {
             $this->events->dispatch(new AccountUnlocked($user::class, (string) $user->getAuthIdentifier(), $guard, $result['unlocked']));
@@ -146,14 +192,76 @@ final class AccountLockout
         return $result['retry'];
     }
 
+    /**
+     * Run a lockout query, and say what to do when its table is missing.
+     *
+     * The policy is on by default and fails closed, so an application that upgraded without
+     * publishing the migration refuses every sign-in. A bare "no such table" names neither the
+     * policy nor the remedy. Any other database failure is rethrown as it was, and so is the
+     * original when the table check itself cannot run: either way the request is refused.
+     *
+     * On PostgreSQL the query runs in a savepoint when a caller's transaction is open (account
+     * deletion holds one), so the failed statement cannot abort that transaction before the table
+     * check below has run.
+     *
+     * @template TResult
+     *
+     * @param Closure(): TResult $operation
+     *
+     * @return TResult
+     */
+    private function guarded(Closure $operation): mixed
+    {
+        try {
+            return Savepoint::around($this->connection(), $operation);
+        } catch (QueryException $exception) {
+            try {
+                $missing = ! $this->connection()->getSchemaBuilder()->hasTable($this->table());
+            } catch (Throwable) {
+                throw $exception;
+            }
+
+            if (! $missing) {
+                throw $exception;
+            }
+
+            throw new RuntimeException(sprintf(
+                'laranail/authkit account lockout is on, but its table [%s] does not exist. Run php artisan migrate; '
+                . 'with AUTHKIT_RUN_MIGRATIONS=false, publish the migration first '
+                . '(php artisan vendor:publish --tag=laranail::authkit-lockout-migrations). '
+                . 'Or set AUTHKIT_LOCKOUT_ENABLED=false until you have.',
+                $this->table(),
+            ), previous: $exception);
+        }
+    }
+
+    /** Seconds left on a stored lock, UNTIL_RESET for one with no expiry, or 0 when none is active. */
+    private function remaining(mixed $lockedUntil, int $now): int
+    {
+        if ($lockedUntil === null) {
+            return 0;
+        }
+
+        return (int) $lockedUntil === self::NO_EXPIRY ? self::UNTIL_RESET : max(0, (int) $lockedUntil - $now);
+    }
+
     private function query(): Builder
     {
-        return $this->db->connection($this->config->get('laranail.authkit.lockout.connection'))
-            ->table($this->config->get('laranail.authkit.lockout.table', 'authkit_account_lockouts'));
+        return $this->connection()->table($this->table());
+    }
+
+    private function connection(): Connection
+    {
+        return $this->db->connection($this->config->get('laranail.authkit.lockout.connection'));
+    }
+
+    private function table(): string
+    {
+        return (string) $this->config->get('laranail.authkit.lockout.table', 'authkit_account_lockouts');
     }
 
     private function enabled(): bool
     {
-        return (bool) $this->config->get('laranail.authkit.lockout.enabled', false);
+        return (bool) $this->config->get('laranail.authkit.lockout.enabled', true);
     }
 }

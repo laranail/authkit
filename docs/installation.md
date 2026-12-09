@@ -5,8 +5,8 @@ when you want its browser UI.
 
 ## Requirements
 
-- PHP `^8.4.1 || ^8.5`, Laravel `^13.0`.
-- Fortify `^1.38` and Sanctum `^4.0`, installed through Composer.
+- PHP `^8.5`, Laravel `^13.0`. CI gates on PHP 8.5 and runs PHP 8.6 as an informational leg until Laravel lists it.
+- Fortify `^1.43`, `laravel/passkeys` `^0.3` and Sanctum `^4.0`, installed through Composer.
 - An Eloquent authenticatable model and its users table, owned by the application.
 - One of four databases: SQLite, MySQL 8.4, MariaDB 11.4 or PostgreSQL 17. These are the four CI
   runs the package's own migrations up and down against on every change; a migration refuses any
@@ -29,37 +29,64 @@ family; console, captcha and database tools are not core requirements.
 
 ```bash
 composer require laranail/authkit
-php artisan vendor:publish --tag=laranail::authkit-config
+php artisan migrate
 ```
 
-Laravel discovers `AuthKitServiceProvider` automatically. The config is published to
-`config/laranail/authkit.php` and read under `laranail.authkit`.
+Laravel discovers `AuthKitServiceProvider` automatically, and `php artisan migrate` creates every
+table the package uses; nothing has to be published first. The shipped settings are read under
+`laranail.authkit` and can be overridden from the environment. To change one that has no
+variable, publish the config to `config/laranail/authkit.php`:
+
+```bash
+php artisan vendor:publish --tag=laranail::authkit-config
+```
 
 ## Prepare API tokens
 
 With the default Sanctum issuer, add `Laravel\Sanctum\HasApiTokens` to the authenticatable model.
-Publish Sanctum's migration if the application does not already have `personal_access_tokens`:
+Sanctum's guard refuses a token whose owner lacks it. `php artisan migrate` creates Sanctum's
+`personal_access_tokens` table when the application has none; an application that already ran
+`php artisan install:api` or published `sanctum-migrations` keeps its own table, and the package's
+copy does nothing. See [API tokens](api-tokens.md).
+
+## The tables `php artisan migrate` creates
+
+| Table or columns | Used by |
+| --- | --- |
+| `authkit_account_lockouts` | [Account lockout](account-lockout.md), on by default |
+| `authkit_one_time_codes` | [One-time codes](one-time-codes.md): emailed or texted second factors and passwordless sign-in |
+| `passkeys` | [Passkeys](passkeys.md) |
+| `authkit_login_attempts` | [Suspicious login detection](suspicious-login.md) |
+| `authkit_session_states` | [Session lock, lifetime and limits](sessions.md), off until configured |
+| `two_factor_*` columns on `users` | [Two-factor authentication](two-factor-authentication.md) |
+| `personal_access_tokens` | Sanctum tokens, only when the application has none |
+
+Each table is created whether or not its feature is on, so turning a feature on later needs no
+migration. The table and connection names are configurable under each feature's key; set them
+before migrating. The two-factor columns go on `laranail.authkit.two_factor.table`, `users` by
+default, which must exist when the migration runs.
+
+## Run your own copies instead
+
+Set `AUTHKIT_RUN_MIGRATIONS=false` and the package hands the migrator nothing. Publish the
+migrations you want, edit them if needed, and migrate:
 
 ```bash
-php artisan vendor:publish --tag=sanctum-migrations
-php artisan migrate
-```
-
-Do not add a second migration for an existing token table. The preset installer performs this setup
-when run with `--api`; core-only applications own it. See [API tokens](api-tokens.md).
-
-## Optional authentication features
-
-Publish only the migrations for the features you enable:
-
-```bash
+php artisan vendor:publish --tag=laranail::authkit-lockout-migrations
 php artisan vendor:publish --tag=laranail::authkit-passkey-migrations
 php artisan vendor:publish --tag=laranail::authkit-two-factor-migrations
-php artisan vendor:publish --tag=laranail::authkit-lockout-migrations
 php artisan vendor:publish --tag=laranail::authkit-suspicious-login-migrations
 php artisan vendor:publish --tag=laranail::authkit-one-time-code-migrations
+php artisan vendor:publish --tag=laranail::authkit-session-migrations
 php artisan migrate
 ```
+
+Account lockout is on by default and fails sign-in closed until its table exists; the account routes fail closed the same way until the session-state table exists. Sanctum's table
+then comes from `php artisan install:api` or `vendor:publish --tag=sanctum-migrations`.
+
+A published copy keeps the shipped file name, and the migrator records migrations by name, so
+publishing with `AUTHKIT_RUN_MIGRATIONS` left on never runs a migration twice: the application's
+copy is the one that runs.
 
 > **Upgrading an existing install:** the two-factor migration set gained a second file that
 > relaxes `two_factor_method` from a two-value enum to a plain string, so a method added later can
@@ -71,20 +98,30 @@ php artisan migrate
 > no-op. See [UPGRADING.md](../UPGRADING.md).
 
 Configure the model and browser client in [Passkeys](passkeys.md), or enable and configure
-[Two-factor authentication](two-factor-authentication.md), [account lockout](account-lockout.md)
-or [suspicious login detection](suspicious-login.md). The one-time-code table backs any feature
+[Two-factor authentication](two-factor-authentication.md) or
+[suspicious login detection](suspicious-login.md). The one-time-code table backs any feature
 that sends a code to a user, and nothing issues one until a feature asks for it — see
 [one-time codes](one-time-codes.md). Publishing a migration alone does not configure any of them:
-each is off until its own `enabled` key is set, and the two that write on the login path — lockout
-and suspicious login — must have their table in place first. Password
+each is off until its own `enabled` key is set, and suspicious login, which writes on the login
+path, must have its table in place first. Password
 reset and verification also need working mail delivery.
 
 ## Verify
 
 ```bash
 php artisan config:clear
+php artisan laranail::authkit.doctor
 php artisan route:list --path=api/auth
 ```
+
+`laranail::authkit.doctor` checks what the enabled features need and changes nothing: the
+application key, the user model and whether it can hold Sanctum tokens and passkeys, every table
+and two-factor column an enabled feature uses, on its configured connection. It fails, and exits
+`1`, on anything a feature cannot work without. It warns about settings that work but do less than
+expected: a session driver that keeps no sessions to list, a `log` or `array` mailer that delivers
+no codes or links, and an `array` cache, which forgets two-factor challenges, passkey ceremonies
+and password confirmations between requests. A feature that is switched off is not checked. Run it
+in a deploy step to stop a release that would answer `500` on its first sign-in.
 
 The API is enabled by default. Its prefix and middleware are configurable; use the configured
 prefix in `route:list`. Follow [Getting started](getting-started.md) to register, sign in and use a

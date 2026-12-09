@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace Simtabi\Laranail\AuthKit\Services;
 
+use NoDiscard;
 use Throwable;
+use Simtabi\Laranail\AuthKit\Contracts\TurnstileInterface;
 
-class Turnstile
+class Turnstile implements TurnstileInterface
 {
     public function __construct(
         protected string $url,
@@ -14,6 +16,7 @@ class Turnstile
         private \Illuminate\Http\Client\Factory $http,
     ) {}
 
+    #[NoDiscard('a verification result that is not acted on lets the request through')]
     public function validate(string $token): bool
     {
         if ($token === '' || $this->secretKey === '' || $this->url === '') {

@@ -2,6 +2,157 @@
 
 Breaking changes, and what to do about them. Versions not listed here need no action.
 
+## PHP 8.5
+
+The floor is now `^8.5`. A PHP 8.4 application stays on the previous release.
+
+## Account lockout is on by default
+
+Lockout now ships on, at 100 consecutive password failures per account, the ceiling NIST SP
+800-63B-4 sets. It was off, with a threshold of 5 and a 15-minute lock. At the threshold the password
+is now disabled until it is reset or changed, as NIST requires: time alone no longer lifts a lock.
+It needs its own table, and sign-in fails closed
+until the table exists, so run `php artisan migrate` **before** deploying this release: the
+package now hands the migrator its own migrations (see below).
+
+An application that already published it needs nothing more. To defer, set
+`AUTHKIT_LOCKOUT_ENABLED=false`.
+
+- **A published `config/laranail/authkit.php` keeps its own `lockout` block.** Laravel merges a
+  package's defaults one top-level key deep, so a copy published before this release still reads
+  `enabled` false, 5 attempts and 15 minutes. Update that block, or delete it to take the shipped one.
+- **A timed lock is still available.** `AUTHKIT_LOCKOUT_DURATION_MINUTES` is now unset by default,
+  meaning no expiry. An `.env` that sets it, as the old docs showed, keeps a timed lock; remove it to
+  follow NIST. An application that relied on the old threshold of 5 sets
+  `AUTHKIT_LOCKOUT_MAX_ATTEMPTS=5`.
+- **`data.retry_after` can be null.** JSON clients must handle `429` with `status: locked`; a lock
+  with no expiry answers `retry_after: null` and no `Retry-After` header. `AccountLockout::retryAfter()`
+  returns `AccountLockout::UNTIL_RESET` for it, which is above zero, so a `> 0` check still refuses.
+- **A reset flow of your own must lift the lock.** `ResetUserPassword` and `UpdateUserPassword` do it
+  themselves. Code that saves a new password another way calls
+  `$lockout->clear($user, 'web', 'password_reset')` afterwards.
+- **`UpdateUserPassword`'s constructor gains `AccountLockout`**, as `ResetUserPassword`'s does (see
+  [A password reset signs every other browser out](#a-password-reset-signs-every-other-browser-out));
+  a subclass that calls `parent::__construct()` passes it.
+- A test suite that signs users in needs the table too; see
+  [testing](docs/testing.md#account-lockout-in-your-own-suite).
+
+## API throttles are named limiters
+
+Every throttled API endpoint now names a limiter, `laranail-authkit-<endpoint>`, whose budget is
+`laranail.authkit.throttles.<endpoint>`; the defaults are the numbers the routes carried before. See
+[API routes](docs/api-routes.md#throttles) for the table.
+
+- **Code that matched the route middleware string** (`throttle:10,1,authkit-register:`) now sees
+  `throttle:laranail-authkit-register`.
+- **A limiter replaced under an old name keeps working.** `authkit-two-factor-challenge`,
+  `authkit-passwordless` and `authkit-one-time-code-send` are deprecated but still registered, and the
+  renamed limiter defers to a replacement registered under the old name. Move the replacement to the
+  new name before 1.0.
+- **A published config without a `throttles` block** gets the shipped one, since Laravel merges a
+  package's defaults one top-level key deep.
+
+## Account routes check for a locked session
+
+The account, token, browser-session, two-factor management, password-confirmation and
+email-verification API routes now carry the `laranail-authkit-unlocked` middleware, which reads
+`authkit_session_states` on every request. Every session setting is off until set, so nothing is
+locked and nothing expires, but the table must exist.
+
+- **`php artisan migrate` creates it**, as it creates the package's other tables.
+- **With `AUTHKIT_RUN_MIGRATIONS=false`**, publish and run it before deploying, or those routes
+  answer 500 with an error naming the table:
+
+  ```bash
+  php artisan vendor:publish --tag=laranail::authkit-session-migrations
+  php artisan migrate
+  ```
+
+- **The table gains a row for every token and browser that uses those routes.** Schedule
+  `model:prune --model="Simtabi\Laranail\AuthKit\Models\SessionState"`; see
+  [sessions](docs/sessions.md#pruning-the-table).
+- **Turning on `AUTHKIT_SESSIONS_IDLE_LOCK_MINUTES` in the same deploy** locks every token issued
+  longer ago than that on its next use, because a credential seen for the first time counts its idle
+  time from when it was issued. Its user enters their password once.
+- **Your own routes are unaffected** until you add `AuthKit::unlockedMiddleware()` to them.
+
+## `BrowserSessionsInterface` gains `deleteOldestFor()`
+
+The cap on browsers per account (`AUTHKIT_SESSIONS_MAX_PER_ACCOUNT`) ends the least recently active
+sessions through `deleteOldestFor(Authenticatable $user, int $keep): int`. An application that binds
+its own `BrowserSessionsInterface` adds the method; one that only decorates the shipped service
+needs nothing. Return `0` from it to keep browsers uncapped while tokens are capped.
+
+## `php artisan migrate` creates every table
+
+The package now hands the migrator its own migrations. The next `php artisan migrate` creates every
+table the package uses that the application does not have yet: `authkit_account_lockouts`,
+`authkit_one_time_codes`, `passkeys`, `authkit_login_attempts`, the two-factor columns on
+`laranail.authkit.two_factor.table`, and Sanctum's `personal_access_tokens` when there is none.
+
+- **Migrations you already published and ran are not run again.** A published copy keeps the
+  shipped file name, which is what the migrator records.
+- **A copy you published and renamed would run twice** and fail on an existing table. Restore the
+  shipped name, or set `AUTHKIT_RUN_MIGRATIONS=false` and keep running your own copies.
+- **The two-factor columns alter the application's `users` table** if they are missing, which on a
+  large MySQL or MariaDB table is worth scheduling. Fortify's own columns are left alone.
+- **An existing `personal_access_tokens` is never touched**, whether `install:api` or
+  `sanctum-migrations` made it; rolling back the package's migration leaves it in place.
+
+## Verification results must be used
+
+The methods that decide whether a request passes carry PHP 8.5's `#[\NoDiscard]`:
+`AttemptEmailPasswordLogin::execute()`, `CompletePasswordlessLogin::execute()`,
+`OneTimeCodes::validate()`, `Turnstile::validate()`, and `TwoFactorAuthentication`'s
+`verifyChallenge()`, `verifyStepUp()`, `verify()` and `confirm()`. A call whose result is ignored now
+raises a warning, which Laravel turns into an exception. Use the result; where ignoring it is
+deliberate, as in a test that burns attempts, write `(void) $codes->validate(...)`.
+
+## New passwords follow NIST SP 800-63B-4
+
+Registration, reset and password change now validate against `docs/passwords.md`'s policy instead
+of `Password::default()`: at least 15 characters, at most 64, no composition rules, and refusal of
+common, repetitive and breached passwords and of the account's own details. **Existing passwords keep
+working**; only a password being set is checked.
+
+Three things may need action:
+
+- **An application with its own `Password::defaults()`** keeps it with one line:
+  `AUTHKIT_PASSWORD_POLICY=application`.
+- **Outbound requests.** The breach check calls `api.pwnedpasswords.com` with five characters of the
+  password's SHA-1 hash. Where the server cannot reach it, set `AUTHKIT_PASSWORD_CHECK_BREACHED=false`;
+  an unreachable service never blocks a sign-up either way.
+- **Tests that register users with short passwords** now fail validation. Generate 15 characters or
+  more, and fake the breach API (`Http::fake(['api.pwnedpasswords.com/*' => Http::response('')])`) so
+  the suite never reaches the network.
+
+## A password reset signs every other browser out
+
+`ResetUserPassword` now deletes the account's rows from the sessions table, as a password change
+already did for every session but the current one. Set `AUTHKIT_PASSWORD_RESET_ENDS_SESSIONS=false`
+to keep them. Its constructor gains `BrowserSessionService`, the config repository and
+`AccountLockout`; a subclass that calls `parent::__construct()` must pass all three.
+
+## Security notices are sent by default
+
+Applications now send mail when an account's password, email address, second factor, recovery
+codes or passkeys change; an email change goes to the previous address. Make sure a mail transport
+is configured, and that the user model uses `Notifiable`.
+
+An application that already sends its own:
+
+```env
+AUTHKIT_SECURITY_NOTICES_ENABLED=false
+```
+
+## Vulnerable passkey libraries are refused
+
+`composer.json` now conflicts with `web-auth/webauthn-lib` below 5.3.18, `spomky-labs/pki-framework`
+below 1.6.4 and `spomky-labs/cbor-php` below 3.4.3, which arrive through `laravel/fortify` and
+`laravel/passkeys`. An application whose lockfile pins an older one gets a resolution error on
+`composer update`; run `composer update web-auth/webauthn-lib spomky-labs/pki-framework
+spomky-labs/cbor-php`.
+
 ## The API login's dispatch seams answer one envelope
 
 `Api\LoginController` overrides `store()` and answers all four `AuthStatus` cases itself, so the
@@ -166,6 +317,10 @@ automatically; application code should use `app(TheAction::class)` or inject the
 If you manually construct a class or override its constructor, supply its declared dependencies
 and forward inherited ones to the parent. Use `app(TurnstileRule::class)` in manually built rule
 arrays. Existing execution methods, result types and static support methods are unchanged.
+
+Two classes an application may extend gained a constructor parameter in this release:
+`Http\Controllers\Api\LogoutController` and `Services\TokenIssuerRegistry` each take a
+`Contracts\SessionStatesInterface`. A subclass with its own constructor forwards it to the parent.
 
 ## Social login moved to `laranail/authkit-social-login`
 

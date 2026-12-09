@@ -15,11 +15,14 @@ class LogoutController extends AbstractLogoutController
 {
     public function __construct(
         private TokenIssuerRegistryInterface $issuers,
+        private \Simtabi\Laranail\AuthKit\Contracts\SessionStatesInterface $sessions,
     ) {}
 
     public function __invoke(Request $request, LogoutUserInterface $action): JsonResponse
     {
         $user = $request->user();
+        // Before the token goes: its state is keyed on it.
+        $this->sessions->end($request);
         $action->execute(guard: $this->guard());
         if ($user !== null) {
             $this->issuers->revokeCurrent($user);

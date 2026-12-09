@@ -5,14 +5,14 @@ declare(strict_types=1);
 namespace Simtabi\Laranail\AuthKit\Rules;
 
 use Closure;
-use Simtabi\Laranail\AuthKit\Services\Turnstile;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Translation\PotentiallyTranslatedString;
+use Simtabi\Laranail\AuthKit\Contracts\TurnstileInterface;
 
 class TurnstileRule implements ValidationRule
 {
     public function __construct(
-        private Turnstile $turnstile,
+        private TurnstileInterface $turnstile,
     ) {}
 
     /**

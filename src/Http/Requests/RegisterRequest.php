@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Simtabi\Laranail\AuthKit\Http\Requests;
 
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\Rules\Password;
 use Illuminate\Foundation\Http\FormRequest;
 use Simtabi\Laranail\AuthKit\Support\AuthKit;
 use Simtabi\Laranail\AuthKit\Support\UserModelResolver;
@@ -29,7 +28,7 @@ class RegisterRequest extends FormRequest
         return array_merge([
             'name'     => ['required', 'string', 'max:255'],
             'email'    => ['required', 'string', 'email', 'max:255', Rule::unique(table: UserModelResolver::resolve())],
-            'password' => ['required', 'string', Password::default(), 'confirmed'],
+            'password' => ['required', 'string', ...AuthKit::passwordRules(), 'confirmed'],
         ], [
             // @facade-call-exempt: The public static validation API shares rules with non-HTTP Fortify callers.
             config(key: 'laranail.authkit.turnstile.input', default: 'cf-turnstile-response') => AuthKit::turnstileRules(),

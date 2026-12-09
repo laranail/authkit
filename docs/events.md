@@ -10,7 +10,7 @@ passwords, bearer/provider tokens, authorization codes, recovery values or clien
 | Event | Public payload | Dispatch point |
 | --- | --- | --- |
 | `AccountLocked` | `userType: string`, `userId: string`, `guard: string` | A failed credential lookup reaches the configured account threshold. Repeated blocked requests do not repeat this event. |
-| `AccountUnlocked` | `userType: string`, `userId: string`, `guard: string`, `reason: string` | An explicit clear removes an active lock (`manual`), or a counter update observes expiry (`expired`). Expiry itself needs no scheduled job. |
+| `AccountUnlocked` | `userType: string`, `userId: string`, `guard: string`, `reason: string` | An explicit clear removes an active lock (`manual`), a password reset or change lifts it (`password_reset`, `password_changed`), or a counter update observes a timed lock's expiry (`expired`). Expiry itself needs no scheduled job. |
 | `SuspiciousLoginDetected` | `userType: string`, `userId: string`, `guard: string`, `score: int`, `reasons: array` | A successful sign-in scores at or above `suspicious_login.threshold`. Carries the reason keys that fired, never the address or the client string — the package holds only digests of those. See [suspicious login detection](suspicious-login.md). |
 | `AccountDeleting` | `userType: string`, `userId: string` | After current-password proof, before credential cleanup and deletion, inside the account transaction. Synchronous listeners can clean up dependent data or veto deletion. |
 | `AccountDeleted` | `userType: string`, `userId: string` | After the deletion action transaction succeeds. Does not fire when validation, cleanup or model deletion fails. |
@@ -21,12 +21,16 @@ passwords, bearer/provider tokens, authorization codes, recovery values or clien
 | `EmailChangeCancelled` | `userType: string`, `userId: string` | After explicit cancellation removes a pending record. |
 | `ProfileUpdated` | `userType: string`, `userId: string` | After the profile action completes, including initiation of a pending email change. Field values are excluded. |
 | `RecoveryCodesRegenerated` | `userType: string`, `userId: string` | After replacement recovery codes are stored. No codes are included. |
+| `RecoveryCodeUsed` | `userType: string`, `userId: string`, `remaining: int` | After a recovery code is spent, at a sign-in challenge or a step-up. The code is not included; `remaining` is how many unspent codes are left. |
+| `PolicySettingChanged` | `key: string`, `scope: string` | A policy value authkit reads was saved or removed in laranail/settings, while `settings.store` is `laranail-settings`. Carries the key, never the value. See [policy settings](policy-settings.md). |
+| `SessionLocked` | `userType: string`, `userId: string`, `reason: string` | A token or browser session was locked without signing out: `reason` is `idle` or `request`. See [sessions](sessions.md). |
+| `SessionUnlocked` | `userType: string`, `userId: string` | A locked token or session was unlocked with the password. |
 | `SessionAuthenticated` | `userType: string`, `userId: string`, `guard: string`, `remember: bool` | After `LoginUser` authenticates the guard and regenerates the session; credential checks alone do not emit this. |
 | `SessionLoggedOut` | `userType: ?string`, `userId: ?string`, `guard: string` | After guard logout, session invalidation and CSRF rotation. User metadata may be null when no session user existed. |
 | `TokenIssued` | `userType: string`, `userId: string`, `driver: string` | After the core issuer registry returns a token; `driver` is the selected issuer. Direct backend calls are outside this hook. |
-| `TokensRevoked` | `userType: string`, `userId: string`, `scope: string` | After the owning registry/issuer completes a revocation operation. `scope` is `current` or `all`; this is not a count of changed tokens. |
+| `TokensRevoked` | `userType: string`, `userId: string`, `scope: string` | After the owning registry/issuer completes a revocation operation. `scope` is `current` (logout), `all` (password change or reset, account deletion), `one` (`DELETE /user/tokens/{token}`), `others` (`DELETE /user/tokens/others`), `evicted` (over `sessions.max_per_account`) or `expired` (past `sessions.absolute_lifetime_minutes`); this is not a count of changed tokens. |
 | `TwoFactorDisabled` | `userType: string`, `userId: string` | After disabling an enabled factor; an already-disabled account does not emit a second event. |
-| `TwoFactorEnabled` | `userType: string`, `userId: string` | After valid TOTP enrollment confirmation; beginning enrollment and invalid confirmation do not emit it. |
+| `TwoFactorEnabled` | `userType: string`, `userId: string` | After a factor's enrolment is confirmed, whichever method; beginning enrolment and an invalid confirmation do not emit it. |
 | `UserRegistered` | `userType: string`, `userId: string` | After the core registration action persists a user; independent of the HTTP-only Laravel `Registered` event. |
 
 `userType`/`actorType` are the authenticatable PHP class names; IDs are strings so UUID and integer

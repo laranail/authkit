@@ -8,15 +8,18 @@ Composer to GitHub when a dependency is private. Do not paste credentials into a
 
 ## API login or registration fails
 
-Inspect `php artisan route:list --path=api/auth`, substituting a custom prefix. Check
+Run `php artisan laranail::authkit.doctor` first: it names a missing table, column or trait
+directly. Then inspect `php artisan route:list --path=api/auth`, substituting a custom prefix. Check
 `AUTHKIT_API_ENABLED`, the guard's provider/model, Sanctum's `HasApiTokens` trait and the token
 migration. Send `Accept: application/json`. Validation errors are `422`, throttles are `429`, and
 enrolled TOTP accounts return `202` until the challenge is completed. See [API routes](api-routes.md).
 
 ## Missing migrations or factor setup
 
-Publish only the migrations your chosen features need, then migrate. Configure the TOTP table
-before migrating a non-`users` authenticatable model. Preserve the application key; changing it
+Run `php artisan migrate`, which creates every table the package uses. With
+`AUTHKIT_RUN_MIGRATIONS=false`, publish the migrations first; see
+[Installation](installation.md#run-your-own-copies-instead). Configure the TOTP table before
+migrating a non-`users` authenticatable model. Preserve the application key; changing it
 makes encrypted factor secrets unreadable. See [Two-factor authentication](two-factor-authentication.md).
 
 ## Recovery code is rejected
@@ -51,11 +54,27 @@ Three distinct causes, each naming itself in `errors.method`:
 A refusal leaves no trace: the method is not written, so `GET /user/two-factor` still reports the
 account's real state.
 
+## Every sign-in fails: the lockout table does not exist
+
+The log reads `laranail/authkit account lockout is on, but its table [authkit_account_lockouts] does
+not exist`. [Account lockout](account-lockout.md) is on by default and fails closed without its
+table. Run `php artisan migrate`; with `AUTHKIT_RUN_MIGRATIONS=false`, publish the migration first:
+
+```bash
+php artisan vendor:publish --tag=laranail::authkit-lockout-migrations
+php artisan migrate
+```
+
+Or set `AUTHKIT_LOCKOUT_ENABLED=false` until you can. The table name in the message is the configured
+one, so a custom `laranail.authkit.lockout.table` shows there.
+
 ## A code attempt returns 429 sooner than the configured limit
 
 Read the message. `Too Many Attempts.` is Laravel's route limiter; `Too many attempts. Try again in
-N seconds.` is Auth Kit's per-account budget; `This account is temporarily locked…` is
-[account lockout](account-lockout.md). Three different mechanisms with three different remedies.
+N seconds.` is Auth Kit's per-account budget; `This account is temporarily locked…` or `This
+account is locked after too many failed sign-in attempts…` is [account lockout](account-lockout.md).
+Three different mechanisms with three different remedies; the second lockout message lifts only
+with a password reset or change.
 
 If it is the route limiter and the count looks half what you configured, a stacked `throttle` is
 likely: see the note in [API routes](api-routes.md).

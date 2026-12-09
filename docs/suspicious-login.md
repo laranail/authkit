@@ -10,8 +10,9 @@ the account holder.
 
 ## Install and enable
 
-Publish and run the migration before enabling the feature. The login path writes to this table,
-so enabling it without the table in place would fail every sign-in:
+Migrate before enabling the feature: `php artisan migrate` creates the table. The login path writes
+to it, so enabling the feature without it would fail every sign-in. With
+`AUTHKIT_RUN_MIGRATIONS=false`, publish the migration first:
 
 ```bash
 php artisan vendor:publish --tag=laranail::authkit-suspicious-login-migrations
@@ -64,6 +65,14 @@ knowing:
 - **Rotating `app.key` unlinks the stored history.** Past sign-ins stop matching, so the next
   sign-in on a known device scores as new, once. That is the intended trade: rotation makes the
   retained data unreadable rather than leaving it correlatable for ever.
+
+Browser sign-ins are recorded from Laravel's `Login` and `Failed` events. API sign-ins mint a token
+without logging a guard in, so they are recorded where they complete instead: the token issued on the
+password alone, the token issued after a two-factor challenge, and a sign-in by code with no factor
+owed. A password that passes but still owes a second factor is not a sign-in yet, and is recorded
+when the challenge is answered. A wrong password against a known account is recorded as a failure on
+every path; an identifier that matches no account records nothing, because there is no account to
+attribute it to.
 
 Failed attempts are counted and nothing more. `Illuminate\Auth\Events\Failed` carries the
 submitted credentials; none of that payload is read by AuthKit or written to the table.

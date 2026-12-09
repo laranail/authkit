@@ -27,7 +27,8 @@ see [security](security.md).
 
 ## Enable
 
-Publish the migration and run it:
+`php artisan migrate` adds the columns. With `AUTHKIT_RUN_MIGRATIONS=false`, publish the
+migration first:
 
 ```sh
 php artisan vendor:publish --tag=laranail::authkit-two-factor-migrations
@@ -36,7 +37,36 @@ php artisan migrate
 
 For an API-only Auth Kit installation, set `laranail.authkit.two_factor.enabled` to `true` in the published Auth Kit config. The preset enables this core setting when `Features::twoFactorAuthentication()` is present in the preset feature list. The installer accepts `--two-factor-authentication`.
 
-The migration adds `two_factor_method` (`none` or `totp`, default `none`), the encrypted TOTP secret and recovery-code columns, and a confirmation timestamp. Configure `laranail.authkit.two_factor.table` if the authentication model uses a table other than `users` before running the migration.
+The migration adds `two_factor_method` (`none`, `totp`, `email` or `sms`, default `none`), the encrypted TOTP secret and recovery-code columns, and a confirmation timestamp. Configure `laranail.authkit.two_factor.table` if the authentication model uses a table other than `users` before running the migration.
+
+## Requiring a second factor
+
+Two-factor is optional per account unless the application requires it:
+
+```env
+AUTHKIT_TWO_FACTOR_REQUIRED=true
+```
+
+That is NIST SP 800-63B-4's AAL2: every sign-in uses two factors. Which level an application needs
+is its own risk decision. Requiring a factor:
+
+- **turns two-factor on**, so enrolment is always reachable;
+- **guards the package's own account routes** -- password, profile, email change and deletion -- with
+  the `laranail-authkit-two-factor` middleware. A token issued on a password alone can still enrol a
+  factor and sign out, and nothing else. The refusal is a 403 whose JSON carries a `status` a client
+  can branch on: `two_factor_enrolment_required` before enrolment, `mfa_required` when the token has
+  not answered the factor. After enrolling, sign in again to answer the challenge;
+- **lowers the password minimum to 8 characters**, NIST's minimum for a password that is always one
+  of two factors. See [Passwords](passwords.md).
+
+Put the same middleware on the application's own routes, or on a whole group, for AAL2 across the
+application:
+
+```php
+Route::middleware(['auth:sanctum', 'laranail-authkit-two-factor'])->group(function (): void {
+    // ...
+});
+```
 
 ## Enrol a delivered code
 

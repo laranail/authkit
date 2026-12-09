@@ -7,16 +7,17 @@ namespace Simtabi\Laranail\AuthKit\Http\Controllers\Api;
 use Throwable;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
-use Simtabi\Laranail\AuthKit\Services;
 use Simtabi\Laranail\AuthKit\Support\AuthKit;
 use Simtabi\Laranail\AuthKit\Enums\AuthStatus;
 use Simtabi\Laranail\AuthKit\Support\AuthResult;
 use Simtabi\Laranail\AuthKit\Enums\TwoFactorMethod;
 use Simtabi\Laranail\AuthKit\Enums\OneTimeCodePurpose;
-use Simtabi\Laranail\AuthKit\Services\OneTimeCodeLimits;
 use Simtabi\Laranail\AuthKit\Contracts\LoginUserInterface;
-use Simtabi\Laranail\AuthKit\Services\TwoFactorAuthentication;
 use Simtabi\Laranail\AuthKit\Contracts\IssueTokenForUserInterface;
+use Simtabi\Laranail\AuthKit\Contracts\LoginRiskAssessorInterface;
+use Simtabi\Laranail\AuthKit\Contracts\OneTimeCodeLimitsInterface;
+use Simtabi\Laranail\AuthKit\Contracts\TwoFactorChallengesInterface;
+use Simtabi\Laranail\AuthKit\Contracts\TwoFactorAuthenticationInterface;
 use Simtabi\Laranail\AuthKit\Contracts\AttemptEmailPasswordLoginInterface;
 use Simtabi\Laranail\AuthKit\Http\Requests\AttemptEmailPasswordLoginRequest;
 use Simtabi\Laranail\AuthKit\Http\Controllers\AbstractAttemptEmailPasswordLoginController;
@@ -26,9 +27,10 @@ class LoginController extends AbstractAttemptEmailPasswordLoginController
     public function __construct(
         private IssueTokenForUserInterface $issuer,
         private \Illuminate\Contracts\Config\Repository $config,
-        private TwoFactorAuthentication $twoFactor,
-        private OneTimeCodeLimits $limits,
-        private Services\TwoFactorChallenges $challenges,
+        private TwoFactorAuthenticationInterface $twoFactor,
+        private OneTimeCodeLimitsInterface $limits,
+        private TwoFactorChallengesInterface $challenges,
+        private LoginRiskAssessorInterface $risk,
     ) {}
 
     public function store(
@@ -41,12 +43,22 @@ class LoginController extends AbstractAttemptEmailPasswordLoginController
             guard: $this->guard(),
         );
 
-        return match ($result->status) {
+        $response = match ($result->status) {
             AuthStatus::Locked    => $this->lockedResponse($result),
             AuthStatus::Passed    => $this->apiPassed(result: $result),
             AuthStatus::Failed    => $this->failedResponse($result),
             AuthStatus::Throttled => $this->throttledResponse($result),
         };
+
+        // A sign-in counts once it completes. A 202 means the password passed and a second factor
+        // is still owed, so the challenge endpoint records it when the factor is answered -- the
+        // same point at which the browser's `Login` event fires. Recording the 202 as well would
+        // score a sign-in that may never happen, and count a two-factor sign-in twice.
+        if ($result->isPassed() && $response->getStatusCode() === 200) {
+            $this->risk->record($result->authenticated(), $this->guard(), $request->ip(), $request->userAgent(), successful: true);
+        }
+
+        return $response;
     }
 
     protected function guard(): string
@@ -86,7 +98,7 @@ class LoginController extends AbstractAttemptEmailPasswordLoginController
 
         return $this->jsonResponse(status: 'success', data: [
             'token' => $tokenResult->token,
-            'user'  => $tokenResult->user,
+            'user'  => $this->presentUser($tokenResult->user),
         ])->header('Cache-Control', 'no-store');
     }
 

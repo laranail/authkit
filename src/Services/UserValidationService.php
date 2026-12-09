@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Simtabi\Laranail\AuthKit\Services;
 
 use Illuminate\Validation\Validator as ConcreteValidator;
+use Simtabi\Laranail\AuthKit\Contracts\UserValidationInterface;
 use Illuminate\Contracts\Validation\Factory as ValidationFactory;
 
 /**
@@ -20,7 +21,7 @@ use Illuminate\Contracts\Validation\Factory as ValidationFactory;
  * Keeping the factory injected rather than reaching for the Validator facade is what lets a test
  * or a consumer substitute the whole mechanism.
  */
-class UserValidationService
+class UserValidationService implements UserValidationInterface
 {
     public function __construct(private readonly ValidationFactory $validator) {}
 

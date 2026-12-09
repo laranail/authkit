@@ -17,7 +17,8 @@ Content-Type: application/json
 
 Success returns `204 No Content` with `Cache-Control: no-store`. Missing authentication returns
 `401`; missing or incorrect password returns `422`; the deletion throttle returns `429` after six
-attempts per minute, in addition to the API group throttle. The action checks the password on a
+attempts a minute by default (`laranail.authkit.throttles.account_deletion`), in addition to the API
+group throttle. The action checks the password on a
 fresh locked account row, including when the authenticated model contains a stale password hash.
 
 There is no target account in the path. The handler always uses the accepted guard's authenticated

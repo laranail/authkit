@@ -1,0 +1,115 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Simtabi\Laranail\AuthKit\Services;
+
+use SensitiveParameter;
+use Illuminate\Http\Request;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Contracts\Hashing\Hasher;
+use Illuminate\Contracts\Config\Repository;
+use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Validation\ValidationException;
+use Illuminate\Contracts\Cache\Repository as Cache;
+use Simtabi\Laranail\AuthKit\Contracts\AccountLockoutInterface;
+use Simtabi\Laranail\AuthKit\Contracts\PasswordConfirmationsInterface;
+
+final class PasswordConfirmations implements PasswordConfirmationsInterface
+{
+    /** Laravel's own key, so a browser confirmation here and one through `password.confirm` agree. */
+    private const string SESSION_KEY = 'auth.password_confirmed_at';
+
+    public function __construct(
+        private Cache $cache,
+        private Repository $config,
+        private Hasher $hasher,
+        private AccountLockoutInterface $lockout,
+    ) {}
+
+    public function confirm(Request $request, Authenticatable $user, #[SensitiveParameter] string $password): int
+    {
+        $this->check($user, $password);
+
+        $now = now()->getTimestamp();
+        $key = $this->tokenKey($request);
+
+        if ($key !== null) {
+            $this->cache->put($key, $now, $this->timeoutSeconds());
+        } elseif ($request->hasSession()) {
+            $request->session()->put(self::SESSION_KEY, $now);
+        }
+
+        return $now;
+    }
+
+    public function check(Authenticatable $user, #[SensitiveParameter] string $password): void
+    {
+        $guard = (string) $this->config->get('laranail.authkit.guard', 'web');
+
+        // Refused before the hash is checked: a lock lasts until the password is reset, and a
+        // right password must not be learnable from an account that is locked.
+        $this->lockout->assertUnlocked($user, $guard);
+
+        if (! $this->hasher->check($password, $user->getAuthPassword())) {
+            // Counted like a failed sign-in. A stolen token must not become an unlimited way to
+            // guess the password behind it, which is the proof this endpoint exists to ask for.
+            $retryAfter = $this->lockout->recordFailure($user, $guard);
+
+            if ($retryAfter > 0) {
+                throw $this->lockout->lockedException($retryAfter);
+            }
+
+            throw ValidationException::withMessages(['password' => __('laranail/authkit::messages.incorrect_password')]);
+        }
+
+        $this->lockout->recordSuccess($user, $guard);
+    }
+
+    public function isFresh(Request $request): bool
+    {
+        $confirmedAt = $this->confirmedAt($request);
+
+        return $confirmedAt !== null && now()->getTimestamp() - $confirmedAt < $this->timeoutSeconds();
+    }
+
+    public function confirmedAt(Request $request): ?int
+    {
+        $key = $this->tokenKey($request);
+
+        if ($key !== null) {
+            $value = $this->cache->get($key);
+
+            return is_int($value) ? $value : null;
+        }
+
+        if ($request->hasSession()) {
+            $value = $request->session()->get(self::SESSION_KEY);
+
+            return is_numeric($value) ? (int) $value : null;
+        }
+
+        return null;
+    }
+
+    public function timeoutSeconds(): int
+    {
+        return max(1, (int) $this->config->get('laranail.authkit.password_confirmation.timeout_seconds', 10800));
+    }
+
+    /**
+     * The cache key for the token behind this request, or null when it was not authenticated by a
+     * stored token -- a browser session, or Sanctum's cookie-based `TransientToken`.
+     */
+    private function tokenKey(Request $request): ?string
+    {
+        $user = $request->user();
+        $token = $user !== null && method_exists($user, 'currentAccessToken') ? $user->currentAccessToken() : null;
+
+        if (! $token instanceof Model || $token->getKey() === null) {
+            return null;
+        }
+
+        return 'laranail-authkit:password-confirmed:' . hash('sha256', $token::class . '|' . $token->getKey());
+    }
+}

@@ -87,7 +87,7 @@ it('throttles repeated failed credentials', function (): void {
     $action = app(AttemptEmailPasswordLogin::class);
     $request = loginRequest(['email' => 'ada@example.com', 'password' => TestCredentials::password('wrong')]);
 
-    $action->execute(request: $request, guard: 'web');
+    (void) $action->execute(request: $request, guard: 'web');
     $result = $action->execute(request: $request, guard: 'web');
 
     expect($result->status)->toBe(AuthStatus::Throttled);
@@ -103,7 +103,7 @@ it('throttles per ip address', function (): void {
 
     $action = app(AttemptEmailPasswordLogin::class);
 
-    $action->execute(
+    (void) $action->execute(
         request: loginRequest(['email' => 'ada@example.com', 'password' => TestCredentials::password('wrong')], ip: '10.0.0.1'),
         guard: 'web',
     );
@@ -127,7 +127,7 @@ it('throttles same ip with same email', function (): void {
 
     $action = app(AttemptEmailPasswordLogin::class);
 
-    $action->execute(
+    (void) $action->execute(
         request: loginRequest(['email' => 'ada@example.com', 'password' => TestCredentials::password('wrong')], ip: '10.0.0.1'),
         guard: 'web',
     );
@@ -154,7 +154,7 @@ it('clears the throttle limit on successful login', function (): void {
 
     expect(TestCredentials::password('wrong'))->not->toBe($password);
 
-    $action->execute(
+    (void) $action->execute(
         request: loginRequest(['email' => 'ada@example.com', 'password' => TestCredentials::password('wrong')]),
         guard: 'web',
     );

@@ -6,6 +6,14 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Database\Schema\Blueprint;
 
+// The provider loads the two-factor migration, so the lazy refresh runs it against whatever
+// `two_factor.table` names when the database is first touched. Each test below points that key at
+// a table it has not created yet, so touch the database first and let the refresh finish on the
+// default `users` table.
+beforeEach(function (): void {
+    expect(Schema::hasTable('users'))->toBeTrue();
+});
+
 it('adds and removes the two-factor fields on the configured user table', function (): void {
     $table = 'authkit_two_factor_migration_users';
 

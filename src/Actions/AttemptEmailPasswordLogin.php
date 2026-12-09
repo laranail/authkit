@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Simtabi\Laranail\AuthKit\Actions;
 
+use NoDiscard;
 use Illuminate\Http\Request;
 use Illuminate\Cache\RateLimiter;
 use Illuminate\Contracts\Auth\UserProvider;
@@ -11,7 +12,7 @@ use Simtabi\Laranail\AuthKit\Support\AuthKit;
 use Simtabi\Laranail\AuthKit\Enums\AuthStatus;
 use Simtabi\Laranail\AuthKit\Support\AuthResult;
 use Illuminate\Contracts\Auth\Factory as AuthFactory;
-use Simtabi\Laranail\AuthKit\Services\AccountLockout;
+use Simtabi\Laranail\AuthKit\Contracts\AccountLockoutInterface;
 use Simtabi\Laranail\AuthKit\Contracts\AttemptEmailPasswordLoginInterface;
 
 class AttemptEmailPasswordLogin implements AttemptEmailPasswordLoginInterface
@@ -19,11 +20,13 @@ class AttemptEmailPasswordLogin implements AttemptEmailPasswordLoginInterface
     public function __construct(
         private AuthFactory $auth,
         private RateLimiter $limiter,
-        private AccountLockout $lockout,
+        private AccountLockoutInterface $lockout,
         private \Illuminate\Contracts\Config\Repository $config,
         private \Illuminate\Contracts\Events\Dispatcher $events,
+        private \Simtabi\Laranail\AuthKit\Contracts\LoginRiskAssessorInterface $risk,
     ) {}
 
+    #[NoDiscard('a verification result that is not acted on lets the request through')]
     public function execute(Request $request, string $guard): AuthResult
     {
         $identifier = (string) $request->input(AuthKit::loginField());
@@ -45,6 +48,8 @@ class AttemptEmailPasswordLogin implements AttemptEmailPasswordLoginInterface
             identifier: $identifier,
             password: $password,
             guard: $guard,
+            ip: $ip,
+            userAgent: $request->userAgent(),
         );
 
         if ($result->isPassed()) {
@@ -74,7 +79,7 @@ class AttemptEmailPasswordLogin implements AttemptEmailPasswordLoginInterface
      * Lock checks precede password hashing, and failures are recorded only when no candidate
      * can authenticate.
      */
-    private function retrieve(UserProvider $provider, string $identifier, string $password, string $guard): AuthResult
+    private function retrieve(UserProvider $provider, string $identifier, string $password, string $guard, ?string $ip, ?string $userAgent): AuthResult
     {
         $candidates = [];
         $retryAfter = 0;
@@ -109,8 +114,12 @@ class AttemptEmailPasswordLogin implements AttemptEmailPasswordLoginInterface
         }
         // Count only a fully failed lookup: a successful username/email collision must not
         // penalize the other candidate, and aliases resolving to the same account count once.
+        // Risk scoring is fed here too: nothing on this path fires `Illuminate\Auth\Events\Failed`,
+        // so the provider's listener never saw a failed password from this action -- on the API or
+        // on the package's own web controller. Recorded per account, as the lockout counter is.
         foreach ($candidates as $user) {
             $retryAfter = max($retryAfter, $this->lockout->recordFailure($user, $guard));
+            $this->risk->record($user, $guard, $ip, $userAgent, successful: false);
         }
 
         return $retryAfter > 0 ? AuthResult::locked($retryAfter) : AuthResult::failed();

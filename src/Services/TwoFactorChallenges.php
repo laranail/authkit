@@ -7,6 +7,7 @@ namespace Simtabi\Laranail\AuthKit\Services;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Cache\Repository as Cache;
+use Simtabi\Laranail\AuthKit\Contracts\TwoFactorChallengesInterface;
 
 /**
  * Mints the short-lived token that stands between a proved first factor and a second one.
@@ -19,7 +20,7 @@ use Illuminate\Contracts\Cache\Repository as Cache;
  * The cache holds the token's digest, never the token: a cache dump is then not a list of usable
  * challenge tokens.
  */
-final class TwoFactorChallenges
+final class TwoFactorChallenges implements TwoFactorChallengesInterface
 {
     public function __construct(
         private Repository $config,

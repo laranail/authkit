@@ -10,22 +10,24 @@ use Illuminate\Contracts\Cache\LockProvider;
 use Illuminate\Validation\ValidationException;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Simtabi\Laranail\AuthKit\Support\UserModelResolver;
-use Simtabi\Laranail\AuthKit\Services\OneTimeCodeLimits;
-use Simtabi\Laranail\AuthKit\Services\TwoFactorAuthentication;
 use Simtabi\Laranail\AuthKit\Contracts\IssueTokenForUserInterface;
+use Simtabi\Laranail\AuthKit\Contracts\OneTimeCodeLimitsInterface;
+use Simtabi\Laranail\AuthKit\Contracts\TwoFactorAuthenticationInterface;
 
 final class TwoFactorChallengeController
 {
     public function __construct(
         private \Illuminate\Contracts\Cache\Repository $cache,
-        private \Simtabi\Laranail\AuthKit\Services\AccountLockout $lockout,
+        private \Simtabi\Laranail\AuthKit\Contracts\AccountLockoutInterface $lockout,
+        private \Simtabi\Laranail\AuthKit\Contracts\LoginRiskAssessorInterface $risk,
+        private \Simtabi\Laranail\AuthKit\Contracts\UserPresenterInterface $presenter,
     ) {}
 
     public function __invoke(
         Request $request,
-        TwoFactorAuthentication $twoFactor,
+        TwoFactorAuthenticationInterface $twoFactor,
         IssueTokenForUserInterface $issuer,
-        OneTimeCodeLimits $limits,
+        OneTimeCodeLimitsInterface $limits,
     ): JsonResponse {
         $validated = $request->validate([
             'challenge_token' => ['required', 'string', 'size:64'],
@@ -40,7 +42,7 @@ final class TwoFactorChallengeController
 
         $key = \Simtabi\Laranail\AuthKit\Services\TwoFactorChallenges::keyFor($validated['challenge_token']);
 
-        $consume = function () use ($key, $validated, $twoFactor, $issuer, $limits): JsonResponse {
+        $consume = function () use ($key, $validated, $twoFactor, $issuer, $limits, $request): JsonResponse {
             $challenge = $this->cache->get($key);
 
             if (! is_array($challenge) || ! isset($challenge['user_id'], $challenge['guard'])) {
@@ -69,10 +71,13 @@ final class TwoFactorChallengeController
             $this->cache->forget($key);
             $limits->clearVerifyFailures($user);
             $token = $issuer->execute(user: $user, name: 'api-login', twoFactorVerified: true);
+            // The one place a two-factor API sign-in completes, whether it began with a password or
+            // with a code, so it is recorded here and nowhere earlier.
+            $this->risk->record($user, (string) $challenge['guard'], $request->ip(), $request->userAgent(), successful: true);
 
             return response()->json([
                 'status' => 'success',
-                'data'   => ['token' => $token->token, 'user' => $token->user],
+                'data'   => ['token' => $token->token, 'user' => $this->presenter->present($token->user)],
             ])->header('Cache-Control', 'no-store');
         };
 

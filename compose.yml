@@ -1,0 +1,52 @@
+# Disposable databases for the MySQL, MariaDB and PostgreSQL legs of the test suite, matching the
+# `database` matrix in .github/workflows/tests.yml. Data lives in tmpfs, so a restart is a clean
+# slate: never point a development application at these.
+#
+#   docker compose up -d --wait      start all three, or do nothing if they already run
+#   docker compose down -v           stop and remove them
+#
+# Ports are not the defaults, so a database already installed on the host keeps its own.
+# The credentials are throwaway values shared with CI's service containers, used nowhere else.
+services:
+  mysql:
+    image: mysql:8.4
+    ports: ["33306:3306"]
+    tmpfs: [/var/lib/mysql]
+    environment:
+      MYSQL_DATABASE: authkit_test
+      MYSQL_USER: authkit
+      MYSQL_PASSWORD: secret
+      MYSQL_ROOT_PASSWORD: secret
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD"]
+      interval: 2s
+      retries: 30
+
+  mariadb:
+    image: mariadb:11.4
+    ports: ["33307:3306"]
+    tmpfs: [/var/lib/mysql]
+    environment:
+      MARIADB_DATABASE: authkit_test
+      MARIADB_USER: authkit
+      MARIADB_PASSWORD: secret
+      MARIADB_ROOT_PASSWORD: secret
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 2s
+      retries: 30
+
+  pgsql:
+    # The tmpfs path is postgres:17's PGDATA; the postgres:18 image moved it, so change both together.
+    image: postgres:17
+    ports: ["55432:5432"]
+    tmpfs: [/var/lib/postgresql/data]
+    command: ["postgres", "-c", "fsync=off", "-c", "synchronous_commit=off", "-c", "full_page_writes=off"]
+    environment:
+      POSTGRES_DB: authkit_test
+      POSTGRES_USER: authkit
+      POSTGRES_PASSWORD: secret
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U authkit -d authkit_test"]
+      interval: 2s
+      retries: 30

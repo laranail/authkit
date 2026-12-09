@@ -7,6 +7,12 @@ return [
 
     'user_model' => env(key: 'AUTHKIT_USER_MODEL'),
 
+    // Every table this package uses is created by a plain `php artisan migrate`, with nothing to
+    // publish first: lockout, one-time codes, passkeys, suspicious login, the two-factor columns,
+    // and Sanctum's token table when the application has none. Set false to publish the
+    // migrations and run your own copies instead (see docs/installation.md).
+    'run_migrations' => (bool) env(key: 'AUTHKIT_RUN_MIGRATIONS', default: true),
+
     'login' => [
         /*
          * The request input the identifier arrives in.
@@ -44,10 +50,18 @@ return [
         'intent_ttl_minutes' => (int) env(key: 'AUTHKIT_LINK_INTENT_TTL_MINUTES', default: 10),
     ],
 
+    // On by default, at NIST SP 800-63B-4's ceiling of 100 consecutive failed attempts on one
+    // account; a lower number is allowed. At the limit the password is disabled until it is reset
+    // or changed, as NIST requires. Setting `duration_minutes` makes the lock lift after that many
+    // minutes and restart the count instead, a departure from NIST that limits how long someone
+    // who knows an address can keep its holder out. It needs its own table, so publish
+    // `laranail::authkit-lockout-migrations` and migrate before upgrading, or set
+    // AUTHKIT_LOCKOUT_ENABLED=false until you have. With the policy on and the table missing,
+    // sign-in fails closed with an error that names this fix.
     'lockout' => [
-        'enabled'          => (bool) env('AUTHKIT_LOCKOUT_ENABLED', false),
-        'max_attempts'     => (int) env('AUTHKIT_LOCKOUT_MAX_ATTEMPTS', 5),
-        'duration_minutes' => (int) env('AUTHKIT_LOCKOUT_DURATION_MINUTES', 15),
+        'enabled'          => (bool) env('AUTHKIT_LOCKOUT_ENABLED', true),
+        'max_attempts'     => (int) env('AUTHKIT_LOCKOUT_MAX_ATTEMPTS', 100),
+        'duration_minutes' => is_numeric(env('AUTHKIT_LOCKOUT_DURATION_MINUTES')) ? (int) env('AUTHKIT_LOCKOUT_DURATION_MINUTES') : null,
         'connection'       => null,
         'table'            => 'authkit_account_lockouts',
     ],
@@ -80,9 +94,74 @@ return [
         ],
     ],
 
+    // Emails an account's holder when a way of signing in changes: the password (changed or
+    // reset), the email address (sent to the previous one), a second factor enabled or disabled,
+    // recovery codes regenerated or spent, a passkey added or removed. NIST SP 800-63B-4 asks for
+    // these, so a hijacked account's holder hears about it from the change itself. On by default;
+    // an application that sends its own sets this to false.
+    'security_notices' => [
+        'enabled' => (bool) env('AUTHKIT_SECURITY_NOTICES_ENABLED', true),
+    ],
+
     'rate_limit' => [
         'max_attempts'  => (int) env(key: 'AUTHKIT_RATE_LIMIT_MAX_ATTEMPTS', default: 5),
         'decay_minutes' => (int) env(key: 'AUTHKIT_RATE_LIMIT_DECAY_MINUTES', default: 1),
+    ],
+
+    // Requests per window for each throttled API endpoint, counted per signed-in account or, for a
+    // guest, per client address. Every endpoint has its own counter, apart from the api group's own
+    // `throttle:60,1` and from `rate_limit` above. `email_change` covers the profile update too,
+    // since it can change the address. An application can also replace any limiter by registering
+    // its name (`laranail-authkit-<endpoint>`) from its own provider.
+    'throttles' => [
+        'register'              => ['max_attempts' => 10, 'decay_minutes' => 1],
+        'login'                 => ['max_attempts' => 10, 'decay_minutes' => 1],
+        'password_email'        => ['max_attempts' => 10, 'decay_minutes' => 1],
+        'password_reset'        => ['max_attempts' => 10, 'decay_minutes' => 1],
+        'verification_send'     => ['max_attempts' => 6, 'decay_minutes' => 1],
+        'verification_verify'   => ['max_attempts' => 6, 'decay_minutes' => 1],
+        'two_factor_management' => ['max_attempts' => 10, 'decay_minutes' => 1],
+        'account_deletion'      => ['max_attempts' => 6, 'decay_minutes' => 1],
+        'email_change'          => ['max_attempts' => 6, 'decay_minutes' => 1],
+        'password_confirmation' => ['max_attempts' => 6, 'decay_minutes' => 1],
+        'token_management'      => ['max_attempts' => 10, 'decay_minutes' => 1],
+        'session_management'    => ['max_attempts' => 6, 'decay_minutes' => 1],
+        'passkey_login'         => ['max_attempts' => 10, 'decay_minutes' => 1],
+        'passkey_management'    => ['max_attempts' => 10, 'decay_minutes' => 1],
+        'session_lock'          => ['max_attempts' => 6, 'decay_minutes' => 1],
+    ],
+
+    // What happens to a signed-in token or browser session after sign-in. Every value is off (`null`)
+    // until set. NIST SP 800-63B-4 asks AAL2 to reauthenticate after at most an hour without use and
+    // at least once every 24 hours: `idle_lock_minutes` 60 and `absolute_lifetime_minutes` 1440.
+    //
+    // A lock does not sign out: routes behind `laranail-authkit-unlocked` answer 423 until
+    // `POST /user/unlock` is sent the password. `max_per_account` caps the tokens an account holds,
+    // and with the `database` session driver its browsers too, by revoking the least recently used.
+    // State lives in its own table, created by `migrate`, so clearing the cache unlocks nothing.
+    'sessions' => [
+        'idle_lock_minutes'         => is_numeric(env('AUTHKIT_SESSIONS_IDLE_LOCK_MINUTES')) ? (int) env('AUTHKIT_SESSIONS_IDLE_LOCK_MINUTES') : null,
+        'absolute_lifetime_minutes' => is_numeric(env('AUTHKIT_SESSIONS_ABSOLUTE_LIFETIME_MINUTES')) ? (int) env('AUTHKIT_SESSIONS_ABSOLUTE_LIFETIME_MINUTES') : null,
+        'max_per_account'           => is_numeric(env('AUTHKIT_SESSIONS_MAX_PER_ACCOUNT')) ? (int) env('AUTHKIT_SESSIONS_MAX_PER_ACCOUNT') : null,
+        'connection'                => null,
+        'table'                     => 'authkit_session_states',
+    ],
+
+    // Where an administrator's policy values come from. `config` uses this file alone.
+    // `laranail-settings` reads overrides from laranail/settings under `<prefix>.<key>`, such as
+    // `authkit.lockout.max_attempts`. Only the keys docs/policy-settings.md lists can be changed
+    // there, and each stored value is clamped to its bounds. An application with its own table
+    // binds `SettingsStoreInterface` instead.
+    'settings' => [
+        'store'  => env('AUTHKIT_SETTINGS_STORE', 'config'),
+        'prefix' => 'authkit',
+    ],
+
+    // How long `POST /user/confirm-password` stays fresh for the token (or browser session) that
+    // made it. Routes behind the `laranail-authkit-password-confirmed` middleware answer 423 once it
+    // has lapsed. Laravel's own `auth.password_timeout` defaults to the same three hours.
+    'password_confirmation' => [
+        'timeout_seconds' => (int) env(key: 'AUTHKIT_PASSWORD_CONFIRMATION_TIMEOUT_SECONDS', default: 10800),
     ],
 
     'turnstile' => [
@@ -106,8 +185,43 @@ return [
         ],
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Passwords
+    |--------------------------------------------------------------------------
+    |
+    | `nist` applies NIST SP 800-63B-4 section 3.1.1.2: at least 15 characters while a password can
+    | be an account's only factor, 8 once `two_factor.required` makes it always one of two; at
+    | least 64 accepted; no composition rules; the bundled common-password list, repetition and the
+    | account's own details refused; and, by default, a Have I Been Pwned range check. `application`
+    | hands every rule to the application's own `Password::defaults()` instead -- the one-line way
+    | out for an application that already sets a policy of its own. docs/passwords.md has the why.
+    |
+    | `end_sessions_on_reset` signs every other browser out when a password is reset. A reset is
+    | how someone takes an account back, so a session that survives it is the intruder's.
+    |
+    */
+
+    'passwords' => [
+        'policy'                        => env(key: 'AUTHKIT_PASSWORD_POLICY', default: 'nist'),
+        'min_length'                    => (int) env(key: 'AUTHKIT_PASSWORD_MIN_LENGTH', default: 15),
+        'min_length_with_second_factor' => (int) env(key: 'AUTHKIT_PASSWORD_MIN_LENGTH_WITH_SECOND_FACTOR', default: 8),
+        'max_length'                    => (int) env(key: 'AUTHKIT_PASSWORD_MAX_LENGTH', default: 64),
+        'check_breached'                => (bool) env(key: 'AUTHKIT_PASSWORD_CHECK_BREACHED', default: true),
+        'end_sessions_on_reset'         => (bool) env(key: 'AUTHKIT_PASSWORD_RESET_ENDS_SESSIONS', default: true),
+    ],
+
     'two_factor' => [
-        'enabled'                       => (bool) env('AUTHKIT_TWO_FACTOR_ENABLED', false),
+        'enabled' => (bool) env('AUTHKIT_TWO_FACTOR_ENABLED', false),
+
+        /*
+         * Every account must hold a second factor (NIST AAL2). Turns two-factor on, puts the
+         * package's own account routes behind the two-factor middleware -- so a password-only
+         * session can enrol and do nothing else -- and lowers the password minimum to
+         * `passwords.min_length_with_second_factor`. Which level an application needs is its own
+         * risk decision; docs/standards.md maps each setting to AAL1 and AAL2.
+         */
+        'required'                      => (bool) env('AUTHKIT_TWO_FACTOR_REQUIRED', false),
         'table'                         => env('AUTHKIT_TWO_FACTOR_TABLE', 'users'),
         'challenge_expiration_minutes'  => (int) env('AUTHKIT_TWO_FACTOR_CHALLENGE_EXPIRATION_MINUTES', 5),
         'challenge_attempts_per_minute' => (int) env('AUTHKIT_TWO_FACTOR_CHALLENGE_ATTEMPTS_PER_MINUTE', 10),

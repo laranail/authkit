@@ -38,8 +38,8 @@ it('reports failed and throttled password attempts without claiming a session', 
     config()->set('laranail.authkit.rate_limit.max_attempts', 1);
     $request = Request::create('/login', 'POST', ['email' => 'absent@example.test', 'password' => TestCredentials::password('attempt')]);
     $attempt = app(Actions\AttemptEmailPasswordLogin::class);
-    $attempt->execute($request, 'web');
-    $attempt->execute($request, 'web');
+    (void) $attempt->execute($request, 'web');
+    (void) $attempt->execute($request, 'web');
 
     Event::assertDispatchedTimes(Events\AuthenticationFailed::class, 2);
     Event::assertDispatched(Events\AuthenticationFailed::class, fn ($event) => $event->reason === 'invalid_credentials' && $event->guard === 'web');
@@ -130,7 +130,7 @@ it('emits factor lifecycle metadata only after confirmation and excludes recover
     Event::assertNotDispatched(Events\TwoFactorEnabled::class);
     expect($factor->confirm($user, 'invalid'))->toBeNull();
     Event::assertNotDispatched(Events\TwoFactorEnabled::class);
-    $factor->confirm($user, (new Google2FA)->getCurrentOtp($setup['secret']));
+    (void) $factor->confirm($user, (new Google2FA)->getCurrentOtp($setup['secret']));
     Event::assertDispatchedTimes(Events\TwoFactorEnabled::class, 1);
     $codes = $factor->rotateRecoveryCodes($user);
     Event::assertDispatchedTimes(Events\RecoveryCodesRegenerated::class, 1);

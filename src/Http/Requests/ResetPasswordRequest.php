@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Simtabi\Laranail\AuthKit\Http\Requests;
 
-use Illuminate\Validation\Rules\Password;
 use Illuminate\Foundation\Http\FormRequest;
+use Simtabi\Laranail\AuthKit\Support\AuthKit;
 
 class ResetPasswordRequest extends FormRequest
 {
@@ -13,7 +13,7 @@ class ResetPasswordRequest extends FormRequest
     public static function rulesFor(): array
     {
         return [
-            'password' => ['required', 'string', Password::default(), 'confirmed'],
+            'password' => ['required', 'string', ...AuthKit::passwordRules(), 'confirmed'],
         ];
     }
 

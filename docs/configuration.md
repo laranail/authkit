@@ -15,18 +15,20 @@ Laravel's `mergeConfigFrom` merge is shallow.
 | --- | --- | --- |
 | `guard` | `web` | Session guard used by credential and Fortify flows. |
 | `user_model` | `null` | Optional explicit authenticatable model; otherwise resolved from the configured auth provider. |
+| `run_migrations` | `true` | Hand the package's migrations to the migrator, so `php artisan migrate` creates every table. `false` to publish and run your own copies. |
 | `login.field` | `email` | Input field containing the login identifier. |
 | `login.identifiers` | `['email']` | User columns checked in order; add application-owned `username` when needed. |
 | `email_change.expires_after_minutes` | `60` | Pending email-change proof lifetime in minutes. |
 | `email_change.verification_url` | `null` | Optional frontend URL containing `{token}`; defaults to the authenticated API verification URL. See [profile management](profile-management.md). |
 | `identity_linking.intent_ttl_minutes` | `10` | Lifetime of a single-use link attempt. |
-| `lockout.enabled` | `false` | Enable durable account lockout after installing its migration. |
-| `lockout.max_attempts` | `5` | Consecutive failed credential lookups before account lockout. |
-| `lockout.duration_minutes` | `15` | Active lock lifetime; attempts do not extend it. |
+| `lockout.enabled` | `true` | Durable account lockout. Needs its migration: sign-in fails closed without the table. |
+| `lockout.max_attempts` | `100` | Consecutive failed credential lookups before account lockout; NIST SP 800-63B-4's ceiling. |
+| `lockout.duration_minutes` | `null` | Unset: a lock lasts until the password is reset or changed (NIST). A number makes the lock lift after that many minutes, a departure. |
 | `lockout.connection` | `null` | Shared database connection for lockout records. |
 | `lockout.table` | `authkit_account_lockouts` | Lockout table, configured before migration. |
 | `suspicious_login.enabled` | `false` | Score each successful sign-in, after installing its migration. |
 | `suspicious_login.notify` | `true` | Email the account holder when a sign-in is reported. |
+| `security_notices.enabled` | `true` | Email the account holder when a password, email address, second factor, recovery code or passkey changes. See [security notices](security.md#security-notices). |
 | `suspicious_login.threshold` | `25` | Points at which a sign-in is reported. |
 | `suspicious_login.failure_burst` | `3` | Failures within the window that count as a burst. |
 | `suspicious_login.failure_window_minutes` | `60` | Window the burst is counted over. |
@@ -36,8 +38,30 @@ Laravel's `mergeConfigFrom` merge is shallow.
 | `suspicious_login.checks` | three shipped checks | Classes implementing `LoginRiskCheckInterface`. |
 | `rate_limit.max_attempts` | `5` | Credential failures allowed per throttle key. |
 | `rate_limit.decay_minutes` | `1` | Credential-throttle window. Independent of account lockout. |
+| `throttles.<endpoint>.max_attempts` | `10` or `6` | Requests per window for one API endpoint, per account or, for a guest, per address. Endpoints: `register`, `login`, `password_email`, `password_reset`, `verification_send`, `verification_verify`, `two_factor_management`, `account_deletion`, `email_change`, `password_confirmation`, `token_management`, `session_management`, `passkey_login`, `passkey_management`, `session_lock`. See [API routes](api-routes.md#throttles). |
+| `throttles.<endpoint>.decay_minutes` | `1` | That endpoint's window. |
+| `sessions.idle_lock_minutes` | `null` | Lock a token or session after this many idle minutes, without signing out. See [sessions](sessions.md). |
+| `sessions.absolute_lifetime_minutes` | `null` | End a token or session this long after sign-in. |
+| `sessions.max_per_account` | `null` | Revoke the least recently used tokens (and, with the database session driver, browsers) beyond this many. |
+| `sessions.connection`, `sessions.table` | `null`, `authkit_session_states` | Where session state is kept. |
+| `settings.store` | `config` | Where an administrator's policy values come from: `config` or `laranail-settings`. See [policy settings](policy-settings.md). |
+| `settings.prefix` | `authkit` | The key prefix in laranail/settings. |
+| `password_confirmation.timeout_seconds` | `10800` | How long `POST /user/confirm-password` stays fresh for the token or session that made it. See [API routes](api-routes.md#password-confirmation). |
 
 See [Account lockout](account-lockout.md), [Login](login.md) and [Identity linking](identity-linking.md) for validation and session rules.
+
+## Passwords
+
+Every new password is checked against these. See [Passwords](passwords.md).
+
+| Key | Default | Purpose |
+| --- | --- | --- |
+| `passwords.policy` | `nist` | `nist` applies NIST SP 800-63B-4; `application` uses the application's own `Password::defaults()`. |
+| `passwords.min_length` | `15` | Minimum while a password can be an account's only factor. Below 8 is refused. |
+| `passwords.min_length_with_second_factor` | `8` | Minimum once `two_factor.required` makes every account hold a second factor. |
+| `passwords.max_length` | `64` | Longest password accepted. Below 64 is refused. |
+| `passwords.check_breached` | `true` | Refuse a password found in Have I Been Pwned's range API; an outage lets it through. |
+| `passwords.end_sessions_on_reset` | `true` | Sign every browser out after a password reset. |
 
 ## Fortify and factors
 
@@ -46,6 +70,7 @@ See [Account lockout](account-lockout.md), [Login](login.md) and [Identity linki
 | `fortify.views` | `false` | Fortify view registration. The core supplies no Blade pages. |
 | `fortify.features` | reset, profile, password, email verification, passkeys, account deletion | Exact feature names below. |
 | `two_factor.enabled` | `false` | Exposes the TOTP enrollment/challenge API routes. Enrolled accounts still require a factor at login. |
+| `two_factor.required` | `false` | Every account must hold a second factor (NIST AAL2): turns two-factor on, guards the account routes, lowers the password minimum to 8. See [requiring a second factor](two-factor-authentication.md#requiring-a-second-factor). |
 | `two_factor.table` | `users` | Table targeted by the published TOTP migration. |
 | `two_factor.challenge_expiration_minutes` | `5` | Login-challenge lifetime. |
 

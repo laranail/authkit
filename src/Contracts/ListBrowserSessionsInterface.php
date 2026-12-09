@@ -17,7 +17,7 @@ interface ListBrowserSessionsInterface
      * see BrowserSessionService::isSupported() to tell those apart before rendering "no other
      * devices" to someone checking their account security.
      *
-     * @return Collection<int, object>
+     * @return Collection<int, object{id: string, ip_address: ?string, user_agent: ?string, last_activity: int, is_current_device: bool}>
      */
     public function execute(Authenticatable $user, ?string $currentSessionId = null): Collection;
 }

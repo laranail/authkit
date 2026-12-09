@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Simtabi\Laranail\AuthKit\Services;
 
+use NoDiscard;
 use Throwable;
 use BackedEnum;
 use LogicException;
@@ -13,9 +14,11 @@ use Illuminate\Contracts\Auth\Authenticatable;
 use Simtabi\Laranail\AuthKit\Enums\TwoFactorMethod;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Simtabi\Laranail\AuthKit\Enums\OneTimeCodePurpose;
+use Simtabi\Laranail\AuthKit\Contracts\OneTimeCodesInterface;
 use Laravel\Fortify\Contracts\TwoFactorAuthenticationProvider;
+use Simtabi\Laranail\AuthKit\Contracts\TwoFactorAuthenticationInterface;
 
-final class TwoFactorAuthentication
+final class TwoFactorAuthentication implements TwoFactorAuthenticationInterface
 {
     /** `RecoveryCode::generate()` emits 21 characters; asserted, not assumed, in RecoveryCodeTest. */
     private const int RECOVERY_CODE_LENGTH = 21;
@@ -37,7 +40,7 @@ final class TwoFactorAuthentication
 
     public function __construct(
         private TwoFactorAuthenticationProvider $provider,
-        private OneTimeCodes $codes,
+        private OneTimeCodesInterface $codes,
         private OneTimeCodeIdentity $identity,
         private \Simtabi\Laranail\AuthKit\Actions\SendTwoFactorCode $codeSender,
         private \Illuminate\Contracts\Config\Repository $config,
@@ -179,6 +182,7 @@ final class TwoFactorAuthentication
     /** Confirm enrollment and return one-time recovery codes.     *
      * @return array<int, string>|null The fresh recovery codes, or null when the code was refused.
      */
+    #[NoDiscard('the recovery codes are returned once, and null means the factor was not confirmed')]
     public function confirm(Authenticatable $user, string $code): ?array
     {
         $codes = $this->withUserLock($user, fn (): ?array => $this->confirmLocked($user, $code));
@@ -270,12 +274,14 @@ final class TwoFactorAuthentication
      * own. A boolean parameter switching that is two methods, so they are two methods now, before
      * the behaviour divides.
      */
+    #[NoDiscard('a verification result that is not acted on lets the request through')]
     public function verifyChallenge(Authenticatable $user, string $code): bool
     {
         return $this->withUserLock($user, fn (): bool => $this->verifyLocked($user, $code, OneTimeCodePurpose::TwoFactorChallenge));
     }
 
     /** Consume a factor to authorize a privileged change: disabling it, or rotating recovery codes. */
+    #[NoDiscard('a verification result that is not acted on lets the request through')]
     public function verifyStepUp(Authenticatable $user, string $code): bool
     {
         return $this->withUserLock($user, fn (): bool => $this->verifyLocked($user, $code, OneTimeCodePurpose::TwoFactorStepUp));
@@ -286,6 +292,7 @@ final class TwoFactorAuthentication
      *             change. Kept because `laranail/authkit-preset` and applications call it; may be
      *             removed in the next minor after 0.1.
      */
+    #[NoDiscard('a verification result that is not acted on lets the request through')]
     public function verify(Authenticatable $user, string $code): bool
     {
         return $this->verifyChallenge($user, $code);
@@ -415,6 +422,7 @@ final class TwoFactorAuthentication
                     ? null
                     : $this->encrypter->encryptString(json_encode(array_values($codes), JSON_THROW_ON_ERROR)),
             ]);
+            $this->events->dispatch(new \Simtabi\Laranail\AuthKit\Events\RecoveryCodeUsed($user::class, (string) $user->getAuthIdentifier(), count($codes)));
 
             return true;
         }

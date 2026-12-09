@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace Simtabi\Laranail\AuthKit\Services;
 
+use NoDiscard;
 use RuntimeException;
 use SensitiveParameter;
 use InvalidArgumentException;
 use Illuminate\Support\Carbon;
 use Illuminate\Contracts\Config\Repository;
 use Simtabi\Laranail\AuthKit\Models\OneTimeCode;
+use Simtabi\Laranail\AuthKit\Contracts\OneTimeCodesInterface;
 
 /**
  * An identifier-keyed store of expiring one-time codes with a per-code attempt budget.
@@ -23,7 +25,7 @@ use Simtabi\Laranail\AuthKit\Models\OneTimeCode;
  * an application that changed a setting afterwards kept the values resolved first -- which is why
  * its own suite needed a forgetInstance()/clearResolvedInstance() helper at eight call sites.
  */
-final class OneTimeCodes
+final class OneTimeCodes implements OneTimeCodesInterface
 {
     public function __construct(private Repository $config) {}
 
@@ -58,6 +60,7 @@ final class OneTimeCodes
      * conditional delete, so two requests with the same code cannot both succeed. A code whose
      * attempts reach the limit is deleted.
      */
+    #[NoDiscard('a verification result that is not acted on lets the request through')]
     public function validate(string $identifier, #[SensitiveParameter] string $token): bool
     {
         // Read once, so a setting changed between the two comparisons cannot let a code through
@@ -115,8 +118,8 @@ final class OneTimeCodes
      * Called where an outstanding code must not outlive the thing it was issued against: disabling
      * the factor, deleting the account, and a delivery that failed after the row was written.
      *
-     * The table is checked rather than the failure caught. The migration is publish-only, so an
-     * application that never enabled a code feature does not have the table -- and `DeleteUser`
+     * The table is checked rather than the failure caught. An application that set
+     * `run_migrations` false and never published this migration does not have the table -- and `DeleteUser`
      * runs inside a transaction, where a failed statement aborts the whole transaction on
      * PostgreSQL, so catching afterwards would take the account deletion down with it.
      */

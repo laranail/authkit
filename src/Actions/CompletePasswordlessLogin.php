@@ -4,23 +4,28 @@ declare(strict_types=1);
 
 namespace Simtabi\Laranail\AuthKit\Actions;
 
+use NoDiscard;
 use Throwable;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Validation\ValidationException;
 use Illuminate\Contracts\Cache\Repository as Cache;
-use Simtabi\Laranail\AuthKit\Services\OneTimeCodes;
 use Simtabi\Laranail\AuthKit\Services\AccountLockout;
 use Simtabi\Laranail\AuthKit\Support\UserModelResolver;
 use Simtabi\Laranail\AuthKit\Services\LoginRiskAssessor;
 use Simtabi\Laranail\AuthKit\Services\OneTimeCodeLimits;
 use Simtabi\Laranail\AuthKit\Support\PasswordlessOutcome;
-use Simtabi\Laranail\AuthKit\Services\TwoFactorChallenges;
+use Simtabi\Laranail\AuthKit\Contracts\OneTimeCodesInterface;
 use Simtabi\Laranail\AuthKit\Events\PasswordlessCodeAccepted;
 use Simtabi\Laranail\AuthKit\Events\PasswordlessCodeRejected;
 use Simtabi\Laranail\AuthKit\Services\TwoFactorAuthentication;
+use Simtabi\Laranail\AuthKit\Contracts\AccountLockoutInterface;
 use Simtabi\Laranail\AuthKit\Contracts\IssueTokenForUserInterface;
+use Simtabi\Laranail\AuthKit\Contracts\LoginRiskAssessorInterface;
+use Simtabi\Laranail\AuthKit\Contracts\OneTimeCodeLimitsInterface;
+use Simtabi\Laranail\AuthKit\Contracts\TwoFactorChallengesInterface;
+use Simtabi\Laranail\AuthKit\Contracts\TwoFactorAuthenticationInterface;
 use Simtabi\Laranail\AuthKit\Contracts\CompletePasswordlessLoginInterface;
 
 /**
@@ -52,15 +57,16 @@ final class CompletePasswordlessLogin implements CompletePasswordlessLoginInterf
         private Repository $config,
         private Cache $cache,
         private Dispatcher $events,
-        private OneTimeCodes $codes,
-        private OneTimeCodeLimits $limits,
-        private AccountLockout $lockout,
-        private LoginRiskAssessor $risk,
-        private TwoFactorAuthentication $twoFactor,
-        private TwoFactorChallenges $challenges,
+        private OneTimeCodesInterface $codes,
+        private OneTimeCodeLimitsInterface $limits,
+        private AccountLockoutInterface $lockout,
+        private LoginRiskAssessorInterface $risk,
+        private TwoFactorAuthenticationInterface $twoFactor,
+        private TwoFactorChallengesInterface $challenges,
         private IssueTokenForUserInterface $issuer,
     ) {}
 
+    #[NoDiscard('a verification result that is not acted on lets the request through')]
     public function execute(string $challengeToken, string $code, ?string $ip, ?string $userAgent): PasswordlessOutcome
     {
         $key = StartPasswordlessLogin::keyFor($challengeToken);
@@ -106,7 +112,6 @@ final class CompletePasswordlessLogin implements CompletePasswordlessLoginInterf
 
         $this->cache->forget($key);
         $this->limits->clearVerifyFailures($user);
-        $this->risk->record($user, (string) $entry['guard'], $ip, $userAgent, successful: true);
 
         $secondFactor = $this->twoFactor->enabled($user);
 
@@ -134,6 +139,11 @@ final class CompletePasswordlessLogin implements CompletePasswordlessLoginInterf
 
             return PasswordlessOutcome::needsSecondFactor($challenge);
         }
+
+        // Recorded only now that the code has signed the user in. With a factor still owed, the
+        // challenge endpoint records the sign-in when it completes; recording it above as well
+        // counted a sign-in that might never finish, and counted a finished one twice.
+        $this->risk->record($user, (string) $entry['guard'], $ip, $userAgent, successful: true);
 
         return PasswordlessOutcome::signedIn($this->issuer->execute(
             user: $user,

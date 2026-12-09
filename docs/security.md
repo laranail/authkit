@@ -2,7 +2,7 @@
 
 Review the published `config/laranail/authkit.php` before production. Set the intended guard and user model, keep credential rate limits enabled, and configure HTTPS, secure session cookies, CSRF protection, trusted hosts/proxies, and a working mail transport in the consuming Laravel application.
 
-Auth Kit's implemented safeguards are credential throttling by email, IP, and guard; optional durable [account lockout](account-lockout.md); optional [suspicious login detection](suspicious-login.md), which retains only keyed digests of the address and client string and makes no network call; session regeneration on login; session invalidation and CSRF-token regeneration on logout; reset/password-change revocation of personal tokens; and password-change invalidation of other compatible guard sessions. They complement—not replace—Laravel's application and deployment security configuration. Social account-linking safeguards are provided by [`laranail/authkit-social-login`](https://github.com/laranail/authkit-social-login); see its [social login guide](https://github.com/laranail/authkit-social-login/blob/main/docs/social-login.md).
+Auth Kit's implemented safeguards are a [NIST SP 800-63B-4 password policy](passwords.md); [security notices](#security-notices) when a way of signing in changes; credential throttling by email, IP, and guard; durable [account lockout](account-lockout.md), on by default; optional [suspicious login detection](suspicious-login.md), which retains only keyed digests of the address and client string and makes no network call; session regeneration on login; session invalidation and CSRF-token regeneration on logout; reset/password-change revocation of personal tokens; and the end of every other session after a password change or reset. They complement—not replace—Laravel's application and deployment security configuration. [Standards](standards.md) maps them to NIST SP 800-63B-4 and OWASP ASVS 5.0, item by item, and names what the application still owns. Social account-linking safeguards are provided by [`laranail/authkit-social-login`](https://github.com/laranail/authkit-social-login); see its [social login guide](https://github.com/laranail/authkit-social-login/blob/main/docs/social-login.md).
 
 ## The second factor is not one strength
 
@@ -30,6 +30,34 @@ disable the factor locking it out.
 identifier are both keyed with it. That matches what key rotation already does to a stored TOTP
 secret, and it fails closed: codes stop verifying rather than start verifying for the wrong account.
 
+## Security notices
+
+An account's holder is emailed when a way of signing in to it changes, so the holder of a hijacked
+account hears about it from the change itself. NIST SP 800-63B-4 asks for this when an authenticator
+is bound or removed and when an account is recovered. On by default:
+
+| Change | Sent to |
+| --- | --- |
+| Password changed, or reset | the account |
+| Email address changed | **the previous address**, which is the one its holder still reads if the change was not theirs |
+| Two-factor turned on or off | the account |
+| Recovery codes regenerated, or one spent | the account |
+| Passkey added or removed | the account |
+
+A notice names the change and nothing else: no address, client or code. It is sent after the change
+is made, and a mail transport that fails is reported to the application's exception handler while
+the change stands, because failing the request would tell someone whose password did change that it
+had not. A user model without Laravel's `Notifiable` trait is skipped.
+
+An application that sends its own notices turns these off:
+
+```env
+AUTHKIT_SECURITY_NOTICES_ENABLED=false
+```
+
+Every notice is `Simtabi\Laranail\AuthKit\Notifications\AccountSecurityChanged`, carrying a
+`SecurityChange` case; the [events](events.md) behind them stay available to listeners either way.
+
 ## A stacked route throttle does not do what it reads like
 
 For a guest, `ThrottleRequests::resolveRequestSignature()` is `sha1($domain . '|' . $ip)` — neither
@@ -38,7 +66,7 @@ that adds its own `throttle` on top of the group's spends two hits per request a
 budget. Measured on Laravel 13.44.1, `POST /two-factor/challenge` behind `api` + `throttle:60,1` +
 `throttle:5,1` refused the **second** code attempt.
 
-The two code routes therefore use named limiters with explicit `by()` keys. When adding a rate limit
+Every route throttle this package sets is therefore a named limiter with an explicit `by()` key, budgeted in `laranail.authkit.throttles` (see [API routes](api-routes.md#throttles)). When adding a rate limit
 to a route of your own, prefer a named limiter for the same reason — and do not read a bare
 `throttle:n,1` beside a group throttle as a per-route limit of `n`.
 

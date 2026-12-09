@@ -5,12 +5,11 @@ declare(strict_types=1);
 namespace Simtabi\Laranail\AuthKit\Actions;
 
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Validation\Rules\Password;
-use Simtabi\Laranail\AuthKit\Support\AuthKit;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Laravel\Fortify\Contracts\UpdatesUserPasswords;
-use Simtabi\Laranail\AuthKit\Services\BrowserSessionService;
-use Simtabi\Laranail\AuthKit\Services\UserValidationService;
+use Simtabi\Laranail\AuthKit\Contracts\AccountLockoutInterface;
+use Simtabi\Laranail\AuthKit\Contracts\UserValidationInterface;
+use Simtabi\Laranail\AuthKit\Contracts\BrowserSessionsInterface;
 use Simtabi\Laranail\AuthKit\Http\Requests\UpdatePasswordRequest;
 use Simtabi\Laranail\AuthKit\Contracts\TokenIssuerRegistryInterface;
 
@@ -18,12 +17,13 @@ class UpdateUserPassword implements UpdatesUserPasswords
 {
     public function __construct(
         private \Illuminate\Contracts\Hashing\Hasher $hasher,
-        private UserValidationService $validation,
+        private UserValidationInterface $validation,
         private TokenIssuerRegistryInterface $issuers,
         private \Illuminate\Contracts\Auth\Factory $auth,
         private \Illuminate\Http\Request $request,
-        private BrowserSessionService $sessions,
+        private BrowserSessionsInterface $sessions,
         private \Illuminate\Contracts\Events\Dispatcher $events,
+        private AccountLockoutInterface $lockout,
     ) {}
 
     /**
@@ -34,7 +34,12 @@ class UpdateUserPassword implements UpdatesUserPasswords
      */
     public function update($user, array $input): void
     {
-        $guard = AuthKit::guard();
+        // The guard that authenticated this request, not the configured one. `auth:<guard>` makes
+        // its guard the default for the rest of the request, so on the API this is `sanctum` and on
+        // a second web guard it is that guard. Checking the configured `web` guard instead found no
+        // user on every token request, so `current_password` failed and the API route could never
+        // change a password.
+        $guard = $this->auth->getDefaultDriver();
 
         $this->validation->validate(
             input: $input,
@@ -54,16 +59,21 @@ class UpdateUserPassword implements UpdatesUserPasswords
 
         if ($guardInstance->id() === $user->getAuthIdentifier() && method_exists($guardInstance, 'logoutOtherDevices')) {
             $guardInstance->logoutOtherDevices($input['password']);
-
-            // logoutOtherDevices() only rotates the remembered password hash, which stops the
-            // other browsers on their next request but leaves their rows in the sessions table.
-            // Those rows keep the devices listed as active, so someone who changed their password
-            // precisely because a laptop was stolen still sees it signed in. Remove them too.
-            $this->sessions->deleteOthersFor(
-                user: $user,
-                currentSessionId: $this->request->hasSession() ? $this->request->session()->getId() : null,
-            );
         }
+
+        // logoutOtherDevices() only rotates the remembered password hash, which stops the other
+        // browsers on their next request but leaves their rows in the sessions table. Those rows
+        // keep the devices listed as active, so someone who changed their password precisely
+        // because a laptop was stolen still sees it signed in. Remove them too -- on the API as
+        // well, where there is no session guard to call and no current session to keep.
+        $this->sessions->deleteOthersFor(
+            user: $user,
+            currentSessionId: $this->request->hasSession() ? $this->request->session()->getId() : null,
+        );
+
+        // A signed-in holder who proves the current password binds a new one, which lifts a lock
+        // that disabled the old one (NIST SP 800-63B-4 3.2.2), as a reset does.
+        $this->lockout->clear($user, $guard, 'password_changed');
 
         $this->events->dispatch(new \Simtabi\Laranail\AuthKit\Events\PasswordUpdated($user::class, (string) $user->getAuthIdentifier(), 'update'));
     }

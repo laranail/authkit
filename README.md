@@ -7,7 +7,7 @@
 
 > Headless Laravel authentication: actions, contracts, result objects and a token-based REST API.
 
-Requires PHP `^8.4.1 || ^8.5` and Laravel `^13.0`. This package is pre-1.0; review
+Requires PHP `^8.5` and Laravel `^13.0`. This package is pre-1.0; review
 [feature scope](docs/feature-scope.md) before choosing the flows to enable.
 
 ## Install
@@ -29,7 +29,6 @@ Then:
 
 ```bash
 composer require laranail/authkit
-php artisan vendor:publish --tag=laranail::authkit-config
 ```
 
 See [installation](docs/installation.md) for the full walkthrough.
@@ -38,15 +37,16 @@ See [installation](docs/installation.md) for the full walkthrough.
 
 ### Getting started
 
-Use a model with Sanctum's `HasApiTokens` trait, publish its token migration if needed, and migrate:
+Use a model with Sanctum's `HasApiTokens` trait and migrate. That creates every table the package
+uses, Sanctum's token table included when the application has none:
 
 ```bash
-php artisan vendor:publish --tag=sanctum-migrations
 php artisan migrate
-php artisan route:list --path=api/auth
+php artisan laranail::authkit.doctor
 ```
 
-See [Installation](docs/installation.md) for model setup and optional passkey/TOTP migrations.
+`laranail::authkit.doctor` says whether anything an enabled feature needs is missing.
+See [Installation](docs/installation.md) for the tables it creates and how to run your own copies.
 The API defaults to `/api/auth`; the package does not ship a browser frontend.
 
 ### Usage
@@ -93,16 +93,21 @@ The documentation lives in this repository under [`docs/`](docs/).
 - [Getting started](docs/getting-started.md) — authenticate a user with the core alone
 - [Configuration](docs/configuration.md) — guard, rate limits, and Fortify features
 - [Architecture](docs/architecture.md) — layering, what is delegated to Fortify, the extension seams
+- [Extending AuthKit](docs/extending.md) — decorate or replace any service, limiter or setting from the application
 - [Security](docs/security.md) — the guarantees this package makes and the ones it does not
 - [Release](docs/release.md) — versioning, tagging, and ordering across the family
 
 ### Reference
 
 - [Login](docs/login.md) · [Registration](docs/registration.md) · [Logout](docs/logout.md)
+- [Passwords](docs/passwords.md) — the NIST SP 800-63B-4 policy every new password is checked against
+- [Standards](docs/standards.md) — how the defaults map to NIST SP 800-63B-4 and OWASP ASVS 5.0, and where they depart
 - [Password reset](docs/password-reset.md) · [Password updates](docs/password-updates.md)
 - [Account lockout](docs/account-lockout.md) · [Account deletion](docs/account-deletion.md)
 - [Suspicious login detection](docs/suspicious-login.md) · [Route authorization](docs/route-authorization.md)
 - [Profile management](docs/profile-management.md) · [Email verification](docs/email-verification.md)
+- [Policy settings from the database](docs/policy-settings.md) — change the lockout threshold, throttles, session times and password lengths at runtime
+- [Session lock, lifetime and limits](docs/sessions.md) — lock without signing out, an absolute lifetime, a cap per account
 - [Browser sessions](docs/browser-sessions.md) · [API routes](docs/api-routes.md) · [API tokens](docs/api-tokens.md)
 - [Two-factor authentication](docs/two-factor-authentication.md) · [One-time codes](docs/one-time-codes.md)
 - [Sign in with a one-time code](docs/passwordless-login.md) — an opt-in password alternative that never satisfies a second factor.

@@ -7,6 +7,225 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added -- the server-database legs run locally
+
+- `compose.yml` starts MySQL 8.4, MariaDB 11.4 and PostgreSQL 17 on ports 33306, 33307 and 55432,
+  the servers CI's database matrix runs, so those legs can be run before a push.
+  `docker compose up -d --wait` does nothing when they are already up, where a repeated
+  `docker run --name` fails on the name. `TestDatabaseMatrixTest` fails when the file and CI's
+  matrix name different images. The file is export-ignored and does not ship. `docs/testing.md`
+  has the commands.
+
+### Added -- policy settings from the database
+
+- The lockout threshold, every API throttle's budget, the three session times and the password
+  lengths and breach check are read per request through `AuthKitSettingsInterface`: the config
+  file's value, unless the settings store holds one, which is clamped to NIST's bounds where NIST
+  sets one (no more than 100 attempts, at least 15 characters alone and 8 beside a second factor,
+  at least 64 accepted). A stored value cannot turn a setting off. `two_factor.required` and every
+  route-shaping key stay config-only.
+- `settings.store` (`AUTHKIT_SETTINGS_STORE`) is `config` by default or `laranail-settings`, which
+  reads `authkit.<key>` from laranail/settings (suggested, not required). Bind
+  `SettingsStoreInterface` to read your own table. A store that cannot be read falls back to the
+  config file and is reported; the doctor command checks it.
+- `PolicySettingChanged` announces a saved or removed policy key in laranail/settings, for an
+  audit log. `AccountLockout` and `SessionStates` gain an `AuthKitSettingsInterface` constructor
+  parameter; both are resolved from the container.
+
+### Added -- session lock, absolute lifetime and a cap per account
+
+- A signed-in token or browser session can lock without signing out: after
+  `sessions.idle_lock_minutes` without a request (`AUTHKIT_SESSIONS_IDLE_LOCK_MINUTES`), or on
+  `POST /user/lock`. Routes behind the new `laranail-authkit-unlocked` middleware then answer `423
+  session_locked` until `POST /user/unlock` is sent the password; a wrong one counts toward account
+  lockout. `GET /user/lock` reports the state. Every token-authenticated API route carries the
+  middleware except `GET /user`, logout and the lock routes, held by
+  `UnlockedMiddlewareCoverageTest`.
+- `sessions.absolute_lifetime_minutes` ends a token or session that long after sign-in (`401
+  session_expired`); a browser is signed out through its guard, so remember-me cannot restart it.
+- `sessions.max_per_account` revokes the least recently used tokens beyond the cap (`TokensRevoked`
+  scope `evicted`), and with the `database` session driver the oldest browsers too.
+- All three are off until set. State lives in `authkit_session_states`, created by `migrate`
+  (publish tag `laranail::authkit-session-migrations`), holding digests only; clearing the cache
+  unlocks nothing. Events `SessionLocked` and `SessionUnlocked`; seam `SessionStatesInterface`;
+  limiter `laranail-authkit-session-lock`. The doctor command checks the table.
+- A browser's state starts afresh at every sign-in, so its lifetime counts from sign-in and no lock
+  carries over to another account in the same browser. `Models\SessionState` is `MassPrunable`
+  for `model:prune`; a pruned row comes back as locked as it was, because a new row counts from
+  the credential's issue or sign-in.
+- `BrowserSessionsInterface` gains `deleteOldestFor()`. An application implementing that interface
+  itself adds the method.
+
+### Added -- `laranail::authkit.doctor`, and a guard on the API's documentation
+
+- `php artisan laranail::authkit.doctor` checks the application key, the user model (Sanctum tokens,
+  passkeys), and every table and two-factor column an enabled feature uses, and exits `1` on
+  anything missing. It warns about a session driver, mailer or cache store that quietly does less.
+- Every API route is now named in `docs/`, and every endpoint the docs name exists, both checked by
+  `ApiRouteDocumentationTest`. It found `POST /passwordless/start` and `/verify`, which no page listed
+  as endpoints; `api-routes.md` now does.
+
+### Added -- passkeys over the token API
+
+- `POST /passkeys/login/options` and `POST /passkeys/login` sign a token client in with a passkey,
+  and `GET`/`POST /user/passkeys`, `POST /user/passkeys/options`, `PATCH` and `DELETE
+  /user/passkeys/{id}` manage the account's passkeys. Registering and removing need a fresh password
+  confirmation. Registered when `passkeys` is among the features.
+- A token client has no session to hold a ceremony's options, so they are kept in the cache under a
+  single-use `ceremony_token`; a registration's is bound to the account that began it.
+  `PasskeyCeremoniesInterface` is the seam.
+- The token a passkey sign-in returns carries `two-factor:verified`: the options require user
+  verification, which makes a passkey multi-factor on its own (NIST SP 800-63B-4, AAL2).
+- Two named limiters, `laranail-authkit-passkey-login` and `-passkey-management`, budgeted under
+  `throttles.*`.
+- BREAKING for an application on Fortify 1.38 to 1.42: `laravel/passkeys` is a direct requirement,
+  `^0.3`, and the Fortify floor rises to `^1.43`, the first release that accepts it. The API relies
+  on 0.3 turning a failed assertion into a validation error; on 0.2 an assertion signed by another
+  key escaped as a 500, and 0.2.0 has no `WebAuthn::toBrowserArray()` at all.
+
+### Added -- account, token, session and password-confirmation endpoints
+
+- `GET /user` returns the signed-in account through the user presenter.
+- `GET`/`POST /user/confirm-password` record a password confirmation against the token that sent
+  it (or the browser session), fresh for `password_confirmation.timeout_seconds`
+  (`AUTHKIT_PASSWORD_CONFIRMATION_TIMEOUT_SECONDS`, three hours). The new
+  `laranail-authkit-password-confirmed` middleware answers `423` once it has lapsed. A wrong
+  password counts toward account lockout. `PasswordConfirmationsInterface` is the seam.
+- `GET /user/tokens`, `DELETE /user/tokens/{token}` and `DELETE /user/tokens/others` (the last
+  behind a fresh confirmation) manage the account's Sanctum tokens; registered with the Sanctum
+  driver only.
+- `GET /user/sessions` and `DELETE /user/sessions/others` (current password) list and sign out the
+  account's browser sessions for a token client. The listing never includes a session id.
+- Three named limiters: `laranail-authkit-password-confirmation`, `-token-management` and
+  `-session-management`, budgeted under `throttles.*`.
+- `DELETE /user` with account deletion turned off now answers `405`, not `404`, because `GET /user`
+  shares its path.
+
+### Security -- API responses no longer carry the encrypted two-factor secret
+
+- **`data.user` went out with `two_factor_secret` and `two_factor_recovery_codes`** whenever the
+  application's user model did not list them in `$hidden`: Fortify's `TwoFactorAuthenticatable`
+  adds the columns without hiding them. Measured against the workbench model, a completed
+  two-factor challenge returned the 256-character ciphertext of the TOTP seed and of the recovery
+  codes. They are encrypted with `APP_KEY`, so a captured or logged response plus a later key leak
+  gives both up.
+- Every endpoint now builds `data.user` through the new `Contracts\UserPresenterInterface`. The
+  shipped presenter sends the model's `toArray()` without `password`, `remember_token` and the two
+  two-factor columns, whatever `$hidden` says. The abstract login and registration controllers use
+  it too, so the preset's JSON login is covered. Bind your own presenter to change the shape.
+- If a client read either attribute from a response, it no longer can; nothing in this family did.
+
+### Added -- every service can be decorated or replaced
+
+- **Eleven interfaces in `Contracts\`**, one per service: `AccountLockoutInterface`,
+  `BrowserSessionsInterface`, `EmailChangeInterface`, `LoginRiskAssessorInterface`,
+  `OneTimeCodeLimitsInterface`, `OneTimeCodesInterface`, `SecurityNoticesInterface`,
+  `TurnstileInterface`, `TwoFactorAuthenticationInterface`, `TwoFactorChallengesInterface` and
+  `UserValidationInterface`. Each is bound to the shipped class, which implements it and stays
+  `final`, and every controller, action, listener and service in the package now asks for the
+  interface. An application wraps one with `$app->extend()` and the package's own calls go through
+  the wrapper. See `docs/extending.md`.
+- `AccountLockoutInterface::UNTIL_RESET` holds the until-reset marker; `AccountLockout::UNTIL_RESET`
+  still resolves to the same value through the interface.
+
+### Changed -- BREAKING: every API throttle is a named, configurable limiter
+
+- **Each throttled endpoint names a limiter of its own**, `laranail-authkit-<endpoint>`, budgeted in
+  the new `laranail.authkit.throttles` block (`max_attempts`, `decay_minutes`) with the previous
+  numbers as defaults. They were positional `throttle:10,1,…` and `throttle:6,1,…` literals in
+  `routes/api.php` that no setting could change. An application can also replace any limiter by
+  registering its name from its own provider.
+- **The three existing limiters are vendor-scoped**: `authkit-two-factor-challenge`,
+  `authkit-passwordless` and `authkit-one-time-code-send` are now `laranail-authkit-…`, since the
+  limiter registry is a flat map other packages write to. The old names stay registered and are
+  deprecated; an application that replaced one under its old name keeps its replacement.
+
+### Changed -- BREAKING: `php artisan migrate` creates every table
+
+- **The package hands the migrator its own migrations**, so a plain `php artisan migrate` creates
+  the lockout, one-time-code, passkey and login-attempt tables and the two-factor columns on
+  `users`, with nothing published first. It also creates Sanctum's `personal_access_tokens` with
+  Sanctum's own columns when the application has none, and leaves an existing one alone in both
+  directions. A published copy keeps the shipped file name, so nothing runs twice.
+  `AUTHKIT_RUN_MIGRATIONS=false` (`laranail.authkit.run_migrations`) hands the migrator nothing,
+  for an application that runs its own copies. Breaking because an application that never published
+  a feature's migration gets its table, or the two-factor columns, on its next `migrate`.
+
+### Security
+
+- **Passkey dependencies below their fixed versions are refused** (AKR-AK-003). `composer.json`
+  conflicts with `web-auth/webauthn-lib <5.3.18` (an x5c sent as a CBOR map bypassed attestation
+  chain validation), `spomky-labs/pki-framework <1.6.4` (twelve advisories, most a few kilobytes of
+  input costing seconds or unbounded work) and `spomky-labs/cbor-php <3.4.3` (memory exhaustion in
+  `decode()`). Passkey registration parses attestation a client supplies, so these were reachable
+  without authentication. The package ships no lockfile, so a conflict is the one control that
+  reaches an application whose own lock still pins them.
+
+### Added
+
+- **Security notices, on by default** (AKR-AK-009). The account's holder is emailed when the
+  password is changed or reset, a second factor is turned on or off, recovery codes are regenerated
+  or one is spent, or a passkey is added or removed; an email change is reported to the **previous**
+  address. NIST SP 800-63B-4 asks for these on binding, removal and recovery. A notice names the
+  change only, and a failing mail transport is reported without undoing the change.
+  `AUTHKIT_SECURITY_NOTICES_ENABLED=false` turns them off.
+- **`docs/standards.md`** maps the defaults to NIST SP 800-63B-4 and OWASP ASVS 5.0 item by item,
+  names the departures (email as an opt-in second factor, no Unicode normalisation, the breach
+  check failing open) and the settings for AAL2.
+- **`RecoveryCodeUsed` event**, carrying `remaining`, dispatched when a recovery code is spent.
+
+### Changed -- BREAKING: account lockout is on by default
+
+- **Account lockout ships on, at 100 consecutive failures per account**, the ceiling NIST SP
+  800-63B-4 sets; it was off, at 5. It needs its own table, so publish
+  `laranail::authkit-lockout-migrations` and migrate before upgrading, or set
+  `AUTHKIT_LOCKOUT_ENABLED=false`. Sign-in fails closed without the table, as it already did for any
+  database failure, and the error now names the table, the tag and the switch instead of surfacing
+  a bare "no such table". That holds on PostgreSQL inside a caller's transaction too, where a failed
+  statement aborts the transaction: the lockout's queries run in a savepoint there, so the table
+  check can still run. Session state does the same.
+- **A lock lasts until the password is reset or changed**, as NIST SP 800-63B-4 section 3.2.2
+  requires; it lasted 15 minutes and restarted the count. `ResetUserPassword` and
+  `UpdateUserPassword` lift it (`AccountUnlocked` reasons `password_reset` and `password_changed`),
+  and a lock keeps the terms it was made under when the settings change. `duration_minutes` is now
+  `null` by default; a number restores the timed lock as an opt-in departure. A lock with no expiry
+  answers `data.retry_after: null` and no `Retry-After`, `retryAfter()` returns
+  `AccountLockout::UNTIL_RESET`, and `AccountLockout::clear()` takes an optional `$reason`. Both
+  password actions' constructors gain `AccountLockout`.
+
+### Changed -- BREAKING: new passwords follow NIST SP 800-63B-4
+
+- **PHP 8.5 `#[\NoDiscard]`** on the results a caller must act on: `AttemptEmailPasswordLogin::execute()`,
+  `CompletePasswordlessLogin::execute()`, `OneTimeCodes::validate()`, `Turnstile::validate()`, and
+  `TwoFactorAuthentication`'s `verifyChallenge()`, `verifyStepUp()`, `verify()` and `confirm()`. Ignoring
+  one of these lets a request through as if it passed, so PHP now warns, and Laravel turns the warning
+  into an exception. Code that means to discard one, such as a test burning attempts, casts the call
+  to `(void)`. No caller in `src/` of any authkit package discarded one.
+
+- **A password policy by default** (AKR-AK-004). Registration, reset and change validated against
+  `Password::default()` -- 8 characters, nothing else -- unless the application set one. They now
+  apply `docs/passwords.md`: 15 characters at least (8 once `two_factor.required` is on), 64 at most,
+  no composition rules, and refusal of the bundled common-password list, repetition, the account's
+  own details, breached passwords (Have I Been Pwned's range API, failing open), and anything bcrypt
+  would silently truncate. `AUTHKIT_PASSWORD_POLICY=application` restores the application's own
+  `Password::defaults()`. New: `Support\PasswordPolicy`, `Rules\NotCommonPassword`,
+  `Rules\PasswordFitsHasher`, `AuthKit::passwordRules()`, and the `passwords` config block.
+- **A password reset signs every other browser out** (AKR-AK-005), as a change already did. A reset
+  is how someone takes an account back, so a session surviving it is the intruder's.
+  `ResetUserPassword`'s constructor gains `BrowserSessionService` and the config repository.
+  `AUTHKIT_PASSWORD_RESET_ENDS_SESSIONS=false` keeps the old behaviour.
+- **`two_factor.required`**, off by default (AKR-AK-008): every account must hold a second factor
+  (NIST AAL2). It turns two-factor on, guards the package's account routes with the two-factor
+  middleware through the new `AuthKit::accountMiddleware()`, and lowers the password minimum to 8.
+  The middleware's JSON 403 now carries a `status` (`two_factor_enrolment_required` or
+  `mfa_required`) beside its message; a browser still gets the framework's 403.
+
+### Changed -- BREAKING for a PHP 8.4 consumer
+
+- **PHP `^8.5`**, from `^8.4.1 || ^8.5`. **Breaking for a PHP 8.4 consumer**, who stays on the
+  previous release. CI gates on 8.5 and runs 8.6 as an informational leg, because Laravel 13 lists
+  PHP 8.3 to 8.5 only.
+
 ### Changed -- BREAKING for a subclass that does not override `store()`
 
 - `failedResponse()` and `throttledResponse()` move from `Api\LoginController` to
@@ -151,6 +370,30 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `throttle` refused the second.
 
 ### Fixed
+
+- **`PUT api/auth/user/password` can change a password** (AKR-AK-007). It never could: the
+  current-password rule asked the configured `web` guard, which holds nobody on a bearer-token
+  request, so every change answered 422 "does not match", and no test drove the route.
+  `UpdateUserPassword` now checks the guard that authenticated the request -- `sanctum` on the API,
+  and the right guard on a second web guard too -- and deletes the account's other session rows on
+  every path, not only when a session guard signed the request in.
+
+- **Two reset tests passed whatever the action did** (AKR-AK-006). Each wrapped the call in
+  `try`/`catch` and asserted only inside the `catch`, so a reset that never threw ran no assertion.
+  Both now fail unless validation refuses the password.
+
+- **API sign-ins are risk-scored** (AKR-AK-001). The browser path records through Laravel's `Login`
+  and `Failed` events; the API mints tokens without logging a guard in, so neither fired, and only
+  sign-in by code recorded anything while `docs/feature-scope.md` promised every successful
+  sign-in. Now a token issued on the password alone, or after a two-factor challenge, records a
+  success, and a wrong password against a known account records a failure, on the API and on the
+  package's own web controller alike. `Actions\AttemptEmailPasswordLogin`,
+  `Http\Controllers\Api\LoginController` and `Api\TwoFactorChallengeController` each gain a
+  `Services\LoginRiskAssessor` constructor dependency; all three are resolved from the container,
+  so only code constructing them by hand is affected.
+- **Sign-in by code records its sign-in when it completes** (AKR-AK-002). It recorded the success
+  before checking for a second factor, so a sign-in that never answered its challenge was counted,
+  and one that did was counted twice. With a factor owed, the challenge endpoint now records it.
 
 - Every throttled 429 now carries `Cache-Control: no-store`, which RFC 6585 section 4 requires of a
   429 ("MUST NOT be stored by a cache"), and `Retry-After`, which it makes optional but which the

@@ -9,12 +9,71 @@ composer pint
 
 The feature suite covers credentials, registration, logout, resets, profile and password updates, passkeys, tokens, and Turnstile behavior. Social identity handling and provider callbacks are tested by [`laranail/authkit-social-login`](https://github.com/laranail/authkit-social-login). In the consuming application, test application-owned routes, response overrides, middleware, mail delivery, and the configured guard.
 
+## The breach check in your own suite
+
+New passwords are checked against Have I Been Pwned's range API by default, so an application's
+tests that register users or change passwords reach the network. The check fails open, so a suite
+without network access still passes, silently, which is why a fake is worth adding. Answer the range
+API in the base test case, finding nothing:
+
+```php
+Http::fake(['api.pwnedpasswords.com/range/*' => Http::response('', 200)]);
+```
+
+Or turn the check off for tests only, in `phpunit.xml`:
+
+```xml
+<env name="AUTHKIT_PASSWORD_CHECK_BREACHED" value="false"/>
+```
+
+To test that a breached password is refused, answer with the suffix of the password's SHA-1 and a
+count, as this package's own `PasswordPolicyTest` does.
+
+## Account lockout in your own suite
+
+Account lockout is on by default and reads its table on every sign-in, so an application's tests
+that sign users in need that table. A suite that runs `migrate`, `RefreshDatabase` or
+`LazilyRefreshDatabase` has it, because the package hands the migrator its own migrations. A
+suite with `AUTHKIT_RUN_MIGRATIONS=false` loads the package's copy by path:
+
+```php
+protected function defineDatabaseMigrations(): void
+{
+    $this->loadMigrationsFrom(base_path('vendor/laranail/authkit/database/migrations/lockout'));
+}
+```
+
+Without the table, every sign-in fails with the missing-table error, as it would in production. The
+migration reads `laranail.authkit.lockout.table`, so set a custom table name before the database
+migrates; a suite that migrates lazily on first use creates the table under whatever name the
+config holds at that moment.
+
 ## CI and local databases
 
-Local tests use SQLite. GitHub Actions also checks MySQL, MariaDB and PostgreSQL on PHP 8.5,
-alongside PHP/dependency combinations. Coverage is disabled and server-database suites run
-sequentially. No local database server installation is required. `composer test` currently enables
-parallel mode; use the explicit command above to reproduce the CI invocation.
+Local tests use SQLite by default and need no database server. GitHub Actions also checks
+MySQL 8.4, MariaDB 11.4 and PostgreSQL 17 on PHP 8.5, alongside the PHP and dependency combinations.
+Coverage is disabled and server-database suites run sequentially. `composer test` enables parallel
+mode; use the explicit command above to reproduce the CI invocation.
+
+To run the server legs locally, start the disposable databases in `compose.yml`, which names the
+same images as CI's matrix (`TestDatabaseMatrixTest` keeps the two in step). Starting them again
+while they run changes nothing:
+
+```bash
+docker compose up -d --wait
+```
+
+Then point the suite at one of them, as CI does:
+
+```bash
+DB_CONNECTION=mysql DB_HOST=127.0.0.1 DB_PORT=33306 DB_DATABASE=authkit_test DB_USERNAME=authkit DB_PASSWORD=secret vendor/bin/pest --no-coverage
+DB_CONNECTION=mariadb DB_HOST=127.0.0.1 DB_PORT=33307 DB_DATABASE=authkit_test DB_USERNAME=authkit DB_PASSWORD=secret vendor/bin/pest --no-coverage
+DB_CONNECTION=pgsql DB_HOST=127.0.0.1 DB_PORT=55432 DB_DATABASE=authkit_test DB_USERNAME=authkit DB_PASSWORD=secret vendor/bin/pest --no-coverage
+```
+
+The three legs use separate servers, so they can run at once. Their data lives in memory and is
+gone on restart; `docker compose down -v` removes them. The ports are not the defaults, so a
+database installed on the host keeps its own.
 
 ## Static analysis
 
@@ -184,12 +243,22 @@ when no earlier test in the process has migrated yet.
 `tests/Feature/TwoFactorMigrationTest.php` is the worked example. Both of its constraint assertions
 were written the plain way, passed locally, and failed in CI on the PostgreSQL leg alone.
 
+**The package's own code needs the same rule, because a caller can hold a transaction.**
+`AccountLockout` and `SessionStates` turn a missing table into an error that names the remedy, by
+catching the failure and asking the schema whether the table exists. On PostgreSQL inside a
+caller's transaction (account deletion runs one) that second query met an aborted transaction, so
+the raw error escaped instead. Both run their queries through `Support\Savepoint::around()`, which
+applies the predicate above, and `tests/Feature/SavepointTest.php` asserts it for every driver.
+The session test missed this, because a `QueryException` is a `RuntimeException` whose message
+names the table: assert `not->toBeInstanceOf(QueryException::class)` when the translation is the
+point.
+
 ## The rate limiter lives in the cache, which the database refresh does not reset
 
 A test that exercises a limit must flush the cache itself. `LazilyRefreshDatabase` rolls the
 database back between cases and leaves the cache alone, so a second case inherits the first's spent
-budgets — and because Laravel's route throttle keys a guest on `domain|ip` with no route in it,
-every guest route in a group shares one counter. The symptom is a `429` with the message
+budgets — and a positional `throttle:n,m` keys a guest on `domain|ip` with no route in it, so every
+guest route in a group that uses one shares one counter. The symptom is a `429` with the message
 `Too Many Attempts.` arriving far earlier than the limit under test, from a mechanism the test was
 not written about.
 

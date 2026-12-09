@@ -158,7 +158,7 @@ it('throttles repeated failures against a username', function (): void {
     $action = app(AttemptEmailPasswordLogin::class);
     $request = identifierRequest(['login' => 'ada', 'password' => TestCredentials::password('wrong')]);
 
-    $action->execute(request: $request, guard: 'web');
+    (void) $action->execute(request: $request, guard: 'web');
     $result = $action->execute(request: $request, guard: 'web');
 
     expect($result->status)->toBe(AuthStatus::Throttled);

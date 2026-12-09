@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Simtabi\Laranail\AuthKit\Providers;
 
+use Closure;
 use Laravel\Fortify\Fortify;
+use InvalidArgumentException;
 use Laravel\Passkeys\Passkeys;
 use Simtabi\Laranail\AuthKit\Actions;
 use Simtabi\Laranail\AuthKit\Channels;
@@ -22,6 +24,12 @@ class AuthKitServiceProvider extends PackageServiceProvider
     /** The vendor-scoped middleware alias that requires verified two-factor authentication. */
     public const string TWO_FACTOR_MIDDLEWARE = 'laranail-authkit-two-factor';
 
+    /** Refuses a credential that has not confirmed its password within `password_confirmation.timeout_seconds`. */
+    public const string PASSWORD_CONFIRMED_MIDDLEWARE = 'laranail-authkit-password-confirmed';
+
+    /** Refuses a locked or expired token or browser session; see `sessions.*`. */
+    public const string UNLOCKED_MIDDLEWARE = 'laranail-authkit-unlocked';
+
     /**
      * The vendor-scoped middleware alias that authorizes an ability against a named guard.
      *
@@ -35,6 +43,7 @@ class AuthKitServiceProvider extends PackageServiceProvider
     {
         $package
             ->name('laranail/authkit')
+            ->hasCommand(\Simtabi\Laranail\AuthKit\Commands\DoctorCommand::class)
             ->publish(
                 paths: ['lang' => lang_path('vendor/laranail/authkit')],
                 tag: 'laranail::authkit-translations',
@@ -62,6 +71,10 @@ class AuthKitServiceProvider extends PackageServiceProvider
             ->publish(
                 paths: ['database/migrations/one-time-codes' => database_path(path: 'migrations')],
                 tag: 'laranail::authkit-one-time-code-migrations',
+            )
+            ->publish(
+                paths: ['database/migrations/sessions' => database_path(path: 'migrations')],
+                tag: 'laranail::authkit-session-migrations',
             );
     }
 
@@ -116,6 +129,41 @@ class AuthKitServiceProvider extends PackageServiceProvider
 
             return $registry;
         });
+        // One interface per service, bound to the shipped class: an application replaces or
+        // decorates any of them with `$app->extend()`. Bound to the class name rather than built
+        // here, so each resolves through the class's own binding and keeps its lifetime: a
+        // singleton stays one, and the per-request risk assessor stays scoped.
+        $this->app->bind(Contracts\AccountLockoutInterface::class, Services\AccountLockout::class);
+        $this->app->bind(Contracts\BrowserSessionsInterface::class, Services\BrowserSessionService::class);
+        $this->app->bind(Contracts\EmailChangeInterface::class, Services\EmailChange::class);
+        $this->app->bind(Contracts\LoginRiskAssessorInterface::class, Services\LoginRiskAssessor::class);
+        $this->app->bind(Contracts\OneTimeCodeLimitsInterface::class, Services\OneTimeCodeLimits::class);
+        $this->app->bind(Contracts\OneTimeCodesInterface::class, Services\OneTimeCodes::class);
+        $this->app->bind(Contracts\SecurityNoticesInterface::class, Services\SecurityNotices::class);
+        $this->app->bind(Contracts\TurnstileInterface::class, Services\Turnstile::class);
+        $this->app->bind(Contracts\TwoFactorAuthenticationInterface::class, Services\TwoFactorAuthentication::class);
+        $this->app->bind(Contracts\TwoFactorChallengesInterface::class, Services\TwoFactorChallenges::class);
+        $this->app->bind(Contracts\UserValidationInterface::class, Services\UserValidationService::class);
+        $this->app->bind(Contracts\UserPresenterInterface::class, Services\UserPresenter::class);
+        $this->app->bind(Contracts\PasswordConfirmationsInterface::class, Services\PasswordConfirmations::class);
+        $this->app->bind(Contracts\PasskeyCeremoniesInterface::class, Services\PasskeyCeremonies::class);
+        $this->app->bind(Contracts\SessionStatesInterface::class, Services\SessionStates::class);
+        $this->app->bind(Contracts\AuthKitSettingsInterface::class, Services\AuthKitSettings::class);
+        // Chosen per resolve from `settings.store`, so the value an application's config sets is the
+        // one used. An unknown name throws rather than falling back to the config file unnoticed.
+        $this->app->bind(Contracts\SettingsStoreInterface::class, static function (\Illuminate\Contracts\Foundation\Application $app): Contracts\SettingsStoreInterface {
+            $store = $app->make(ConfigRepository::class)->get('laranail.authkit.settings.store', 'config');
+
+            return match ($store) {
+                'config'            => new Services\NullSettingsStore,
+                'laranail-settings' => new Services\LaranailSettingsStore($app, $app->make(ConfigRepository::class)),
+                default             => throw new InvalidArgumentException(sprintf(
+                    "laranail.authkit.settings.store must be 'config' or 'laranail-settings', got %s. Bind SettingsStoreInterface to use another store.",
+                    var_export($store, true),
+                )),
+            };
+        });
+
         $this->app->bind(abstract: Contracts\ListBrowserSessionsInterface::class, concrete: Actions\ListBrowserSessions::class);
         $this->app->bind(abstract: Contracts\LogoutOtherBrowserSessionsInterface::class, concrete: Actions\LogoutOtherBrowserSessions::class);
 
@@ -134,7 +182,7 @@ class AuthKitServiceProvider extends PackageServiceProvider
                 $app->make(ConfigRepository::class),
                 $app->make(EventDispatcher::class),
                 $app->make(\Illuminate\Contracts\Notifications\Dispatcher::class),
-                $app->make(Services\AccountLockout::class),
+                $app->make(Contracts\AccountLockoutInterface::class),
                 $checks,
             );
         });
@@ -143,11 +191,13 @@ class AuthKitServiceProvider extends PackageServiceProvider
     public function packageBooted(): void
     {
         $this->registerRateLimiters();
+        $this->loadPackageMigrations();
 
         // Passkeys, social providers and pending browser MFA may call a session guard directly.
         // Reject those sign-ins too, undoing the guard's staged session/remember-cookie changes.
         $this->app->make(EventDispatcher::class)->listen(\Illuminate\Auth\Events\Login::class, function (\Illuminate\Auth\Events\Login $event): void {
-            $remaining = $this->app->make(Services\AccountLockout::class)->retryAfter($event->user, $event->guard);
+            $lockout = $this->app->make(Contracts\AccountLockoutInterface::class);
+            $remaining = $lockout->retryAfter($event->user, $event->guard);
             if ($remaining === 0) {
                 return;
             }
@@ -160,10 +210,7 @@ class AuthKitServiceProvider extends PackageServiceProvider
                 }
             }
             $this->app->make(EventDispatcher::class)->dispatch(new \Simtabi\Laranail\AuthKit\Events\AuthenticationFailed($event->guard, 'locked'));
-            throw new \Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException(
-                $remaining,
-                __('laranail/authkit::messages.account_locked', ['seconds' => $remaining]),
-            );
+            throw $lockout->lockedException($remaining);
         });
 
         // Registered after the lockout listener above, which throws for a locked account, so a
@@ -171,6 +218,24 @@ class AuthKitServiceProvider extends PackageServiceProvider
         $this->app->make(EventDispatcher::class)->listen(\Illuminate\Auth\Events\Login::class, function (\Illuminate\Auth\Events\Login $event): void {
             $this->recordLoginRisk($event->user, $event->guard, successful: true);
         });
+
+        // A browser sign-in makes room under `sessions.max_per_account` by ending the account's
+        // least recently active browsers. Tokens are capped where they are issued.
+        $this->app->make(EventDispatcher::class)->listen(\Illuminate\Auth\Events\Login::class, function (\Illuminate\Auth\Events\Login $event): void {
+            $sessions = $this->app->make(Contracts\SessionStatesInterface::class);
+            // A browser's lock and lifetime start afresh at every sign-in.
+            $sessions->signedIn($this->app->make(\Illuminate\Http\Request::class));
+            $sessions->enforceBrowserSessionCap($event->user);
+        });
+
+        // A write to a policy value in laranail/settings is announced as a PolicySettingChanged, for
+        // an audit log. Named by string: the package is suggested, and an event that never fires
+        // costs nothing.
+        foreach (['Simtabi\\Laranail\\Settings\\Events\\SettingSaved', 'Simtabi\\Laranail\\Settings\\Events\\SettingForgotten'] as $settingEvent) {
+            $this->app->make(EventDispatcher::class)->listen($settingEvent, function (object $event): void {
+                $this->relayPolicySettingChange($event);
+            });
+        }
 
         $this->app->make(EventDispatcher::class)->listen(\Illuminate\Auth\Events\Failed::class, function (\Illuminate\Auth\Events\Failed $event): void {
             // The event's $credentials carries the submitted password. Only the resolved user
@@ -180,6 +245,10 @@ class AuthKitServiceProvider extends PackageServiceProvider
                 $this->recordLoginRisk($event->user, $event->guard, successful: false);
             }
         });
+
+        // Tells an account's holder when a way of signing in to it changes. Each listener is
+        // resolved when its event fires, and the switch is read then too, not here.
+        $this->app->make(EventDispatcher::class)->subscribe(\Simtabi\Laranail\AuthKit\Listeners\SendSecurityNotices::class);
 
         $this->loadTranslationsFrom($this->packagePath('lang'), 'laranail/authkit');
 
@@ -196,6 +265,16 @@ class AuthKitServiceProvider extends PackageServiceProvider
         );
 
         $router->aliasMiddleware(
+            self::UNLOCKED_MIDDLEWARE,
+            \Simtabi\Laranail\AuthKit\Http\Middleware\RequireUnlockedSession::class,
+        );
+
+        $router->aliasMiddleware(
+            self::PASSWORD_CONFIRMED_MIDDLEWARE,
+            \Simtabi\Laranail\AuthKit\Http\Middleware\RequirePasswordConfirmation::class,
+        );
+
+        $router->aliasMiddleware(
             self::AUTHORIZE_MIDDLEWARE,
             \Simtabi\Laranail\AuthKit\Http\Middleware\AuthorizeForGuard::class,
         );
@@ -207,6 +286,29 @@ class AuthKitServiceProvider extends PackageServiceProvider
             \Simtabi\Laranail\AuthKit\Http\Middleware\DeprecatedTwoFactorAlias::class,
         );
 
+    }
+
+    /**
+     * Let `php artisan migrate` create every table this package needs, with nothing published.
+     *
+     * A published copy keeps the shipped file name, and the migrator keys migrations by name, so an
+     * application that already published and ran these sees each as done and nothing runs twice.
+     */
+    private function loadPackageMigrations(): void
+    {
+        if (! (bool) $this->app->make(ConfigRepository::class)->get('laranail.authkit.run_migrations', true)) {
+            return;
+        }
+
+        $this->loadMigrationsFrom([
+            $this->packagePath('database/migrations/lockout'),
+            $this->packagePath('database/migrations/one-time-codes'),
+            $this->packagePath('database/migrations/passkeys'),
+            $this->packagePath('database/migrations/sessions'),
+            $this->packagePath('database/migrations/suspicious-login'),
+            $this->packagePath('database/migrations/two-factor'),
+            $this->packagePath('database/migrations/tokens'),
+        ]);
     }
 
     /**
@@ -227,23 +329,119 @@ class AuthKitServiceProvider extends PackageServiceProvider
      * `by()` sets the key explicitly, so these counters collide with nothing -- not with each
      * other, and not with the group's.
      */
+    /**
+     * One named limiter per throttled endpoint, each with its own counter and its own setting.
+     *
+     * Names are vendor-scoped, because the limiter registry is a flat map an application and other
+     * packages write to as well. An application changes a budget in `laranail.authkit.throttles`,
+     * or replaces a limiter outright by registering the same name from its own provider, which
+     * boots after this one.
+     */
     private function registerRateLimiters(): void
     {
         $limiter = $this->app->make(\Illuminate\Cache\RateLimiter::class);
 
-        $limiter->for('authkit-two-factor-challenge', fn (\Illuminate\Http\Request $request) => \Illuminate\Cache\RateLimiting\Limit::perMinute(
+        $limiter->for('laranail-authkit-register', $this->endpointLimit('register', 10, 1));
+        $limiter->for('laranail-authkit-login', $this->endpointLimit('login', 10, 1));
+        $limiter->for('laranail-authkit-password-email', $this->endpointLimit('password_email', 10, 1));
+        $limiter->for('laranail-authkit-password-reset', $this->endpointLimit('password_reset', 10, 1));
+        $limiter->for('laranail-authkit-verification-send', $this->endpointLimit('verification_send', 6, 1));
+        $limiter->for('laranail-authkit-verification-verify', $this->endpointLimit('verification_verify', 6, 1));
+        $limiter->for('laranail-authkit-two-factor-management', $this->endpointLimit('two_factor_management', 10, 1));
+        $limiter->for('laranail-authkit-account-deletion', $this->endpointLimit('account_deletion', 6, 1));
+        // Shared by the email-change routes and the profile update, which can change the address too.
+        $limiter->for('laranail-authkit-email-change', $this->endpointLimit('email_change', 6, 1));
+        $limiter->for('laranail-authkit-password-confirmation', $this->endpointLimit('password_confirmation', 6, 1));
+        $limiter->for('laranail-authkit-token-management', $this->endpointLimit('token_management', 10, 1));
+        $limiter->for('laranail-authkit-session-management', $this->endpointLimit('session_management', 6, 1));
+        $limiter->for('laranail-authkit-passkey-login', $this->endpointLimit('passkey_login', 10, 1));
+        $limiter->for('laranail-authkit-passkey-management', $this->endpointLimit('passkey_management', 10, 1));
+        $limiter->for('laranail-authkit-session-lock', $this->endpointLimit('session_lock', 6, 1));
+
+        $twoFactorChallenge = fn (\Illuminate\Http\Request $request) => \Illuminate\Cache\RateLimiting\Limit::perMinute(
             max(1, (int) $this->app->make(ConfigRepository::class)->get('laranail.authkit.two_factor.challenge_attempts_per_minute', 10)),
-        )->by('authkit:2fa-challenge:' . $request->ip()));
+        )->by('authkit:2fa-challenge:' . $request->ip());
 
         // Keyed on the account, so one user cannot spend another's allowance behind a shared IP --
         // and falling back to the address only when there is no authenticated user.
-        $limiter->for('authkit-passwordless', fn (\Illuminate\Http\Request $request) => \Illuminate\Cache\RateLimiting\Limit::perMinute(
+        $passwordless = fn (\Illuminate\Http\Request $request) => \Illuminate\Cache\RateLimiting\Limit::perMinute(
             max(1, (int) $this->app->make(ConfigRepository::class)->get('laranail.authkit.passwordless.attempts_per_minute', 5)),
-        )->by('authkit:passwordless:' . $request->ip()));
+        )->by('authkit:passwordless:' . $request->ip());
 
-        $limiter->for('authkit-one-time-code-send', fn (\Illuminate\Http\Request $request) => \Illuminate\Cache\RateLimiting\Limit::perMinute(
+        $oneTimeCodeSend = fn (\Illuminate\Http\Request $request) => \Illuminate\Cache\RateLimiting\Limit::perMinute(
             max(1, (int) $this->app->make(ConfigRepository::class)->get('laranail.authkit.one_time_code.sends_per_minute', 5)),
-        )->by('authkit:code-send:' . ($request->user()?->getAuthIdentifier() ?? $request->ip())));
+        )->by('authkit:code-send:' . ($request->user()?->getAuthIdentifier() ?? $request->ip()));
+
+        $limiter->for('laranail-authkit-two-factor-challenge', $this->forwardingLimit($limiter, 'authkit-two-factor-challenge', $twoFactorChallenge));
+        $limiter->for('laranail-authkit-passwordless', $this->forwardingLimit($limiter, 'authkit-passwordless', $passwordless));
+        $limiter->for('laranail-authkit-one-time-code-send', $this->forwardingLimit($limiter, 'authkit-one-time-code-send', $oneTimeCodeSend));
+
+        // @deprecated since the next release; removable at 1.0. The names these three limiters had
+        // before they were vendor-scoped. Still registered, so code that reads them works, and an
+        // application that replaced one keeps its replacement: see forwardingLimit().
+        $limiter->for('authkit-two-factor-challenge', $twoFactorChallenge);
+        $limiter->for('authkit-passwordless', $passwordless);
+        $limiter->for('authkit-one-time-code-send', $oneTimeCodeSend);
+    }
+
+    /**
+     * A budget from `laranail.authkit.throttles.<endpoint>`, read per request.
+     *
+     * Keyed on the signed-in account, or the client address for a guest, as Laravel's own
+     * `throttle:<n>,<m>` keys it; the limiter's name keeps each endpoint's counter apart.
+     */
+    private function endpointLimit(string $endpoint, int $maxAttempts, int $decayMinutes): Closure
+    {
+        return function (\Illuminate\Http\Request $request) use ($endpoint, $maxAttempts, $decayMinutes): \Illuminate\Cache\RateLimiting\Limit {
+            $budget = $this->app->make(Contracts\AuthKitSettingsInterface::class)->throttle($endpoint, $maxAttempts, $decayMinutes);
+
+            return \Illuminate\Cache\RateLimiting\Limit::perMinutes($budget['decay_minutes'], $budget['max_attempts'])
+                ->by((string) ($request->user()?->getAuthIdentifier() ?? $request->ip()));
+        };
+    }
+
+    /**
+     * Announce a laranail/settings write that changed a policy value this package reads.
+     *
+     * Only while `settings.store` reads from laranail/settings, and only for a key the package
+     * would read: a policy setting, or the budget of a throttle the config lists.
+     */
+    private function relayPolicySettingChange(object $event): void
+    {
+        $config = $this->app->make(ConfigRepository::class);
+        $key = property_exists($event, 'key') && is_string($event->key) ? $event->key : '';
+        $prefix = Services\LaranailSettingsStore::prefix($config) . '.';
+
+        if ($config->get('laranail.authkit.settings.store') !== 'laranail-settings' || ! str_starts_with($key, $prefix)) {
+            return;
+        }
+
+        $path = substr($key, strlen($prefix));
+        $throttle = preg_match('/^throttles\.([a-z0-9_]+)\.(?:max_attempts|decay_minutes)$/', $path, $match) === 1
+            && is_array($config->get('laranail.authkit.throttles.' . $match[1]));
+
+        if (\Simtabi\Laranail\AuthKit\Enums\PolicySetting::tryFrom($path) === null && ! $throttle) {
+            return;
+        }
+
+        $scope = property_exists($event, 'scope') && is_string($event->scope) ? $event->scope : '';
+        $this->app->make(EventDispatcher::class)->dispatch(new \Simtabi\Laranail\AuthKit\Events\PolicySettingChanged($path, $scope));
+    }
+
+    /**
+     * The renamed limiter, deferring to its old name where an application replaced that one.
+     *
+     * An application that re-registered `authkit-passwordless` to change its budget did so from a
+     * provider that boots after this one. Its closure is then what the old name holds, and the
+     * routes, which now name the vendor-scoped limiter, still apply it.
+     */
+    private function forwardingLimit(\Illuminate\Cache\RateLimiter $limiter, string $deprecatedName, Closure $shipped): Closure
+    {
+        return static function (\Illuminate\Http\Request $request) use ($limiter, $deprecatedName, $shipped): mixed {
+            $registered = $limiter->limiter($deprecatedName);
+
+            return $registered !== null && $registered !== $shipped ? $registered($request) : $shipped($request);
+        };
     }
 
     /**
@@ -252,7 +450,7 @@ class AuthKitServiceProvider extends PackageServiceProvider
      */
     private function recordLoginRisk(\Illuminate\Contracts\Auth\Authenticatable $user, ?string $guard, bool $successful): void
     {
-        $assessor = $this->app->make(Services\LoginRiskAssessor::class);
+        $assessor = $this->app->make(Contracts\LoginRiskAssessorInterface::class);
 
         if (! $assessor->enabled()) {
             return;

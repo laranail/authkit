@@ -164,7 +164,7 @@ it('verifies without a lock when the cache store cannot provide one', function (
 
     $twoFactor = app(TwoFactorAuthentication::class);
     $setup = $twoFactor->beginTotp($this->user);
-    $twoFactor->confirm($this->user, (new PragmaRX\Google2FA\Google2FA)->getCurrentOtp($setup['secret']));
+    (void) $twoFactor->confirm($this->user, (new PragmaRX\Google2FA\Google2FA)->getCurrentOtp($setup['secret']));
 
     // The positive case is the one that carries the behaviour this test is named for. Asserting
     // only that a wrong code fails passes just as well when the lock-less branch denies
@@ -186,7 +186,7 @@ it('keeps the deprecated begin() and verify() working', function (): void {
     expect($setup['secret'])->toBeString()->not->toBe('')
         ->and($setup['qr_code_url'])->toContain('otpauth://');
 
-    $twoFactor->confirm($this->user, (new PragmaRX\Google2FA\Google2FA)->getCurrentOtp($setup['secret']));
+    (void) $twoFactor->confirm($this->user, (new PragmaRX\Google2FA\Google2FA)->getCurrentOtp($setup['secret']));
 
     // Fortify's provider is replay-aware and `confirm()` just consumed this window's code, so the
     // same code is correctly refused a second time. The case above flushes for the same reason.

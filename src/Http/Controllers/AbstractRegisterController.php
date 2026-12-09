@@ -28,7 +28,7 @@ abstract class AbstractRegisterController extends AbstractAuthController
         $this->events->dispatch(new Registered($user = $creator->create($request->all())));
 
         if ($request->expectsJson()) {
-            return $this->jsonResponse(status: 'passed', data: ['user' => $user], code: 201);
+            return $this->jsonResponse(status: 'passed', data: ['user' => $this->presentUser($user)], code: 201);
         }
 
         return $this->handleRegistered($request, $user, $loginAction);

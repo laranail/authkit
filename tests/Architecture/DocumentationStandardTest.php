@@ -16,7 +16,7 @@ function docPages(): array
 
     // A floor, not merely "not empty": a glob that stops matching would let every assertion
     // below pass having inspected nothing.
-    expect($pages)->toHaveCount(32);
+    expect($pages)->toHaveCount(37);
 
     return $pages;
 }
@@ -44,15 +44,49 @@ it('links every documentation page from the README index', function (): void {
     }
 });
 
+/** Top-level headings in a page. A `# ` line inside a fenced block is a shell or env comment. */
+function docTopLevelHeadingCount(string $markdown): int
+{
+    $fenced = false;
+    $headings = 0;
+    foreach (explode("\n", $markdown) as $line) {
+        if (str_starts_with($line, '```')) {
+            $fenced = ! $fenced;
+        } elseif (! $fenced && str_starts_with($line, '# ')) {
+            $headings++;
+        }
+    }
+
+    return $headings;
+}
+
 it('gives every documentation page exactly one top-level heading', function (): void {
     foreach (docPages() as $page) {
-        $h1 = array_filter(
-            explode("\n", file_get_contents($page)),
-            fn (string $line): bool => str_starts_with($line, '# '),
-        );
-
-        expect($h1)->toHaveCount(1, basename($page) . ' must have exactly one H1');
+        expect(docTopLevelHeadingCount(file_get_contents($page)))->toBe(1, basename($page) . ' must have exactly one H1');
     }
+});
+
+it('reads a comment in a fenced block as code, and a second heading outside one as a heading', function (): void {
+    expect(docTopLevelHeadingCount("# Title\n\n```env\n# a comment\nKEY=value\n```\n"))->toBe(1)
+        ->and(docTopLevelHeadingCount("# Title\n\n# Second\n"))->toBe(2);
+});
+
+/**
+ * The `AUTHKIT_*` names a page mentions. A name ending in `_`, as in `AUTHKIT_PASSWORD_*`, is a family
+ * of names written as a prefix, not a variable, and is not one the config could read.
+ *
+ * @return list<string>
+ */
+function docEnvironmentNames(string $markdown): array
+{
+    preg_match_all('/\b(AUTHKIT_[A-Z0-9_]*[A-Z0-9])(?![A-Z0-9_])/', $markdown, $found);
+
+    return $found[1];
+}
+
+it('reads a written prefix as a family of names, and a full name as a variable', function (): void {
+    expect(docEnvironmentNames('Set `AUTHKIT_PASSWORD_*`, or `AUTHKIT_LOCKOUT_ENABLED=true`.'))
+        ->toBe(['AUTHKIT_LOCKOUT_ENABLED']);
 });
 
 it('documents every environment variable the config reads, and reads every one it documents', function (): void {
@@ -66,8 +100,7 @@ it('documents every environment variable the config reads, and reads every one i
 
     $documented = [];
     foreach ([...docPages(), $root . '/README.md'] as $page) {
-        preg_match_all('/\b(AUTHKIT_[A-Z0-9_]+)\b/', file_get_contents($page), $found);
-        $documented = [...$documented, ...$found[1]];
+        $documented = [...$documented, ...docEnvironmentNames(file_get_contents($page))];
     }
 
     $inConfig = array_unique($inConfig[1]);
@@ -92,7 +125,7 @@ it('tells the reader about every migration the provider publishes', function ():
     );
 
     $tags = array_unique($tags[1]);
-    expect($tags)->toHaveCount(5);
+    expect($tags)->toHaveCount(6);
 
     $installation = file_get_contents($root . '/docs/installation.md');
     foreach ($tags as $tag) {
