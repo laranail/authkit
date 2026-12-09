@@ -1,31 +1,3 @@
-# Baselined at level 8. Re-measured 2026-12-09: 56 entries covering 63 errors, down from 83 and 100
-# when Larastan was first added. The level is measured rather than chosen -- no level is clean -- so
-# lowering it would hide whole categories rather than the specific lines below.
-#
-# Nothing here is a known defect. What closed the 27 entries was not a type annotation: the largest
-# cluster read "Authenticatable|null given", which is nullability rather than the Eloquent-model
-# question it looked like. `$request->user()` is typed `?Authenticatable`, and every route reaching
-# those controllers is behind authentication middleware, so the invariant held and nothing said so.
-# It is now said once, in ResolvesAuthenticatedUser and AuthResult::authenticated(), and enforced.
-#
-# What remains, by group:
-#
-#   - 21 missingType.iterableValue, 3 missingType.parameter, 3 missingType.generics -- array shapes
-#     never written down. Mechanical, and still worth doing.
-#   - 10 offsetAccess.nonOffsetAccessible, 6 method.nonObject, 5 property.nonObject -- values read
-#     back out of the cache, which is typed `mixed` at the contract. Narrowing these means asserting
-#     the shape at the boundary where a cache entry is read, not a cast per use.
-#   - 6 argument.type, 3 return.type, 1 property.notFound -- the genuine Authenticatable-versus-Model
-#     residue, now small. `CreateNewUser::create()` returning Foundation\Auth\User is the clearest.
-#   - 3 in Models/Passkey.php and 1 trait.unused -- a MorphTo/BelongsTo signature mismatch and an
-#     unused trait, neither of them this seam.
-#   - 1 arguments.count: generateSecretKey($length) against a Fortify contract declaring none, so the
-#     configured secret length depends on the concrete provider.
-#   - 1 arrayValues.list, 1 property.onlyWritten, and one whereRaw() literal-string in EmailChange,
-#     where the column is the grammar-quoted literal 'email' and carries no caller input.
-#
-# This file ratchets: it may shrink, never grow. A new error is a failure, not a new entry.
-
 parameters:
 	ignoreErrors:
 		-
@@ -33,12 +5,6 @@ parameters:
 			identifier: argument.type
 			count: 1
 			path: src/Actions/CompletePasswordlessLogin.php
-
-		-
-			message: '#^Method Simtabi\\Laranail\\AuthKit\\Actions\\CreateNewUser\:\:create\(\) has parameter \$input with no value type specified in iterable type array\.$#'
-			identifier: missingType.iterableValue
-			count: 1
-			path: src/Actions/CreateNewUser.php
 
 		-
 			message: '#^Method Simtabi\\Laranail\\AuthKit\\Actions\\CreateNewUser\:\:create\(\) should return Illuminate\\Foundation\\Auth\\User but returns Illuminate\\Contracts\\Auth\\Authenticatable\.$#'
@@ -53,52 +19,10 @@ parameters:
 			path: src/Actions/ListBrowserSessions.php
 
 		-
-			message: '#^Method Simtabi\\Laranail\\AuthKit\\Actions\\ResetUserPassword\:\:reset\(\) has parameter \$input with no value type specified in iterable type array\.$#'
-			identifier: missingType.iterableValue
-			count: 1
-			path: src/Actions/ResetUserPassword.php
-
-		-
-			message: '#^Method Simtabi\\Laranail\\AuthKit\\Actions\\ResetUserPassword\:\:reset\(\) has parameter \$user with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: src/Actions/ResetUserPassword.php
-
-		-
 			message: '#^Access to an undefined property Simtabi\\Laranail\\AuthKit\\Models\\OneTimeCode\:\:\$token\.$#'
 			identifier: property.notFound
 			count: 1
 			path: src/Actions/SendTwoFactorCode.php
-
-		-
-			message: '#^Cannot call method send\(\) on Simtabi\\Laranail\\AuthKit\\Contracts\\OneTimeCodeChannelInterface\|null\.$#'
-			identifier: method.nonObject
-			count: 1
-			path: src/Actions/SendTwoFactorCode.php
-
-		-
-			message: '#^Method Simtabi\\Laranail\\AuthKit\\Actions\\UpdateUserPassword\:\:update\(\) has parameter \$input with no value type specified in iterable type array\.$#'
-			identifier: missingType.iterableValue
-			count: 1
-			path: src/Actions/UpdateUserPassword.php
-
-		-
-			message: '#^Method Simtabi\\Laranail\\AuthKit\\Actions\\UpdateUserPassword\:\:update\(\) has parameter \$user with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: src/Actions/UpdateUserPassword.php
-
-		-
-			message: '#^Method Simtabi\\Laranail\\AuthKit\\Actions\\UpdateUserProfileInformation\:\:update\(\) has parameter \$input with no value type specified in iterable type array\.$#'
-			identifier: missingType.iterableValue
-			count: 1
-			path: src/Actions/UpdateUserProfileInformation.php
-
-		-
-			message: '#^Method Simtabi\\Laranail\\AuthKit\\Actions\\UpdateUserProfileInformation\:\:update\(\) has parameter \$user with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: src/Actions/UpdateUserProfileInformation.php
 
 		-
 			message: '#^Parameter \$user of method Simtabi\\Laranail\\AuthKit\\Contracts\\LoginUserInterface\:\:execute\(\) expects Illuminate\\Contracts\\Auth\\Authenticatable, Illuminate\\Contracts\\Auth\\Authenticatable\|null given\.$#'
@@ -107,37 +31,7 @@ parameters:
 			path: src/Http/Controllers/AbstractAttemptEmailPasswordLoginController.php
 
 		-
-			message: '#^Cannot call method hasVerifiedEmail\(\) on Workbench\\App\\Models\\User\|null\.$#'
-			identifier: method.nonObject
-			count: 1
-			path: src/Http/Controllers/AbstractEmailVerificationNotificationController.php
-
-		-
-			message: '#^Cannot call method sendEmailVerificationNotification\(\) on Workbench\\App\\Models\\User\|null\.$#'
-			identifier: method.nonObject
-			count: 1
-			path: src/Http/Controllers/AbstractEmailVerificationNotificationController.php
-
-		-
-			message: '#^Cannot call method hasVerifiedEmail\(\) on Workbench\\App\\Models\\User\|null\.$#'
-			identifier: method.nonObject
-			count: 1
-			path: src/Http/Controllers/AbstractEmailVerificationPromptController.php
-
-		-
-			message: '#^Cannot call method hasVerifiedEmail\(\) on Workbench\\App\\Models\\User\|null\.$#'
-			identifier: method.nonObject
-			count: 1
-			path: src/Http/Controllers/AbstractVerifyEmailController.php
-
-		-
-			message: '#^Cannot call method markEmailAsVerified\(\) on Workbench\\App\\Models\\User\|null\.$#'
-			identifier: method.nonObject
-			count: 1
-			path: src/Http/Controllers/AbstractVerifyEmailController.php
-
-		-
-			message: '#^Parameter \#1 \$user of class Illuminate\\Auth\\Events\\Verified constructor expects Illuminate\\Contracts\\Auth\\MustVerifyEmail, Workbench\\App\\Models\\User\|null given\.$#'
+			message: '#^Parameter \#1 \$user of class Illuminate\\Auth\\Events\\Verified constructor expects Illuminate\\Contracts\\Auth\\MustVerifyEmail, Illuminate\\Contracts\\Auth\\Authenticatable given\.$#'
 			identifier: argument.type
 			count: 1
 			path: src/Http/Controllers/AbstractVerifyEmailController.php
@@ -147,18 +41,6 @@ parameters:
 			identifier: property.onlyWritten
 			count: 1
 			path: src/Http/Controllers/Api/LoginController.php
-
-		-
-			message: '#^Cannot access property \$token on Simtabi\\Laranail\\AuthKit\\Support\\TokenResult\|null\.$#'
-			identifier: property.nonObject
-			count: 1
-			path: src/Http/Controllers/Api/PasswordlessLoginController.php
-
-		-
-			message: '#^Cannot access property \$user on Simtabi\\Laranail\\AuthKit\\Support\\TokenResult\|null\.$#'
-			identifier: property.nonObject
-			count: 1
-			path: src/Http/Controllers/Api/PasswordlessLoginController.php
 
 		-
 			message: '#^Parameter \#2 \$method of method Simtabi\\Laranail\\AuthKit\\Services\\TwoFactorAuthentication\:\:beginChannel\(\) expects Simtabi\\Laranail\\AuthKit\\Enums\\TwoFactorMethod, Simtabi\\Laranail\\AuthKit\\Enums\\TwoFactorMethod\|null given\.$#'
@@ -173,112 +55,16 @@ parameters:
 			path: src/Http/Middleware/AuthorizeForGuard.php
 
 		-
-			message: '#^Method Simtabi\\Laranail\\AuthKit\\Http\\Requests\\AttemptEmailPasswordLoginRequest\:\:rules\(\) return type has no value type specified in iterable type array\.$#'
-			identifier: missingType.iterableValue
-			count: 1
-			path: src/Http/Requests/AttemptEmailPasswordLoginRequest.php
-
-		-
-			message: '#^Method Simtabi\\Laranail\\AuthKit\\Http\\Requests\\CheckEmailExistsRequest\:\:rules\(\) return type has no value type specified in iterable type array\.$#'
-			identifier: missingType.iterableValue
-			count: 1
-			path: src/Http/Requests/CheckEmailExistsRequest.php
-
-		-
-			message: '#^Method Simtabi\\Laranail\\AuthKit\\Models\\Passkey\:\:passkeyable\(\) return type with generic class Illuminate\\Database\\Eloquent\\Relations\\MorphTo does not specify its types\: TRelatedModel, TDeclaringModel$#'
-			identifier: missingType.generics
-			count: 1
-			path: src/Models/Passkey.php
-
-		-
-			message: '#^Method Simtabi\\Laranail\\AuthKit\\Models\\Passkey\:\:user\(\) return type with generic class Illuminate\\Database\\Eloquent\\Relations\\MorphTo does not specify its types\: TRelatedModel, TDeclaringModel$#'
-			identifier: missingType.generics
-			count: 1
-			path: src/Models/Passkey.php
-
-		-
-			message: '#^Return type \(Illuminate\\Database\\Eloquent\\Relations\\MorphTo\) of method Simtabi\\Laranail\\AuthKit\\Models\\Passkey\:\:user\(\) should be compatible with return type \(Illuminate\\Database\\Eloquent\\Relations\\BelongsTo\<Illuminate\\Database\\Eloquent\\Model, \$this\(Laravel\\Passkeys\\Passkey\)\>\) of method Laravel\\Passkeys\\Passkey\:\:user\(\)$#'
-			identifier: method.childReturnType
-			count: 1
-			path: src/Models/Passkey.php
-
-		-
-			message: '#^Method Simtabi\\Laranail\\AuthKit\\Notifications\\OneTimeCode\:\:via\(\) return type has no value type specified in iterable type array\.$#'
-			identifier: missingType.iterableValue
-			count: 1
-			path: src/Notifications/OneTimeCode.php
-
-		-
-			message: '#^Method Simtabi\\Laranail\\AuthKit\\Notifications\\SuspiciousLoginAlert\:\:via\(\) return type has no value type specified in iterable type array\.$#'
-			identifier: missingType.iterableValue
-			count: 1
-			path: src/Notifications/SuspiciousLoginAlert.php
-
-		-
-			message: '#^Method Simtabi\\Laranail\\AuthKit\\Notifications\\VerifyEmailChange\:\:via\(\) return type has no value type specified in iterable type array\.$#'
-			identifier: missingType.iterableValue
-			count: 1
-			path: src/Notifications/VerifyEmailChange.php
-
-		-
 			message: '#^Trait Simtabi\\Laranail\\AuthKit\\PasskeyAuthenticatable is used zero times and is not analysed\.$#'
 			identifier: trait.unused
 			count: 1
 			path: src/PasskeyAuthenticatable.php
 
 		-
-			message: '#^Cannot access offset ''auth'' on Illuminate\\Contracts\\Foundation\\Application\.$#'
-			identifier: offsetAccess.nonOffsetAccessible
-			count: 1
-			path: src/Providers/AuthKitServiceProvider.php
-
-		-
-			message: '#^Cannot access offset ''config'' on Illuminate\\Contracts\\Foundation\\Application\.$#'
-			identifier: offsetAccess.nonOffsetAccessible
-			count: 4
-			path: src/Providers/AuthKitServiceProvider.php
-
-		-
-			message: '#^Cannot access offset ''events'' on Illuminate\\Contracts\\Foundation\\Application\.$#'
-			identifier: offsetAccess.nonOffsetAccessible
-			count: 4
-			path: src/Providers/AuthKitServiceProvider.php
-
-		-
-			message: '#^Cannot access offset string on array\<int\|string, mixed\>\|bool\|float\|int\|object\|string\|null\.$#'
-			identifier: offsetAccess.nonOffsetAccessible
-			count: 1
-			path: src/Relations/PasskeyMorphMany.php
-
-		-
-			message: '#^Class Simtabi\\Laranail\\AuthKit\\Relations\\PasskeyMorphMany extends generic class Illuminate\\Database\\Eloquent\\Relations\\HasMany but does not specify its types\: TRelatedModel, TDeclaringModel$#'
-			identifier: missingType.generics
-			count: 1
-			path: src/Relations/PasskeyMorphMany.php
-
-		-
-			message: '#^Cannot access property \$failed_attempts on stdClass\|null\.$#'
-			identifier: property.nonObject
-			count: 1
-			path: src/Services/AccountLockout.php
-
-		-
-			message: '#^Cannot access property \$locked_until on stdClass\|null\.$#'
-			identifier: property.nonObject
-			count: 2
-			path: src/Services/AccountLockout.php
-
-		-
 			message: '#^Method Simtabi\\Laranail\\AuthKit\\Services\\BrowserSessionService\:\:forUser\(\) should return Illuminate\\Support\\Collection\<int, object\{id\: string, ip_address\: string\|null, user_agent\: string\|null, last_activity\: int, is_current_device\: bool\}\> but returns Illuminate\\Support\\Collection\<int, object\{id\: mixed, ip_address\: mixed, user_agent\: mixed, last_activity\: int, is_current_device\: bool\}&stdClass\>\.$#'
 			identifier: return.type
 			count: 1
 			path: src/Services/BrowserSessionService.php
-
-		-
-			message: '#^Method Simtabi\\Laranail\\AuthKit\\Services\\EmailChange\:\:record\(\) return type has no value type specified in iterable type array\.$#'
-			identifier: missingType.iterableValue
-			count: 1
-			path: src/Services/EmailChange.php
 
 		-
 			message: '#^Parameter \#1 \$sql of method Illuminate\\Database\\Eloquent\\Builder\<Illuminate\\Database\\Eloquent\\Model\>\:\:whereRaw\(\) expects Illuminate\\Contracts\\Database\\Query\\Expression\|literal\-string, non\-falsy\-string given\.$#'
@@ -293,73 +79,7 @@ parameters:
 			path: src/Services/TwoFactorAuthentication.php
 
 		-
-			message: '#^Method Simtabi\\Laranail\\AuthKit\\Services\\TwoFactorAuthentication\:\:begin\(\) return type has no value type specified in iterable type array\.$#'
-			identifier: missingType.iterableValue
-			count: 1
-			path: src/Services/TwoFactorAuthentication.php
-
-		-
-			message: '#^Method Simtabi\\Laranail\\AuthKit\\Services\\TwoFactorAuthentication\:\:beginTotp\(\) return type has no value type specified in iterable type array\.$#'
-			identifier: missingType.iterableValue
-			count: 1
-			path: src/Services/TwoFactorAuthentication.php
-
-		-
-			message: '#^Method Simtabi\\Laranail\\AuthKit\\Services\\TwoFactorAuthentication\:\:codeRulesFor\(\) return type has no value type specified in iterable type array\.$#'
-			identifier: missingType.iterableValue
-			count: 1
-			path: src/Services/TwoFactorAuthentication.php
-
-		-
-			message: '#^Method Simtabi\\Laranail\\AuthKit\\Services\\TwoFactorAuthentication\:\:confirm\(\) return type has no value type specified in iterable type array\.$#'
-			identifier: missingType.iterableValue
-			count: 1
-			path: src/Services/TwoFactorAuthentication.php
-
-		-
-			message: '#^Method Simtabi\\Laranail\\AuthKit\\Services\\TwoFactorAuthentication\:\:confirmLocked\(\) return type has no value type specified in iterable type array\.$#'
-			identifier: missingType.iterableValue
-			count: 1
-			path: src/Services/TwoFactorAuthentication.php
-
-		-
-			message: '#^Method Simtabi\\Laranail\\AuthKit\\Services\\TwoFactorAuthentication\:\:fill\(\) has parameter \$attributes with no value type specified in iterable type array\.$#'
-			identifier: missingType.iterableValue
-			count: 1
-			path: src/Services/TwoFactorAuthentication.php
-
-		-
-			message: '#^Method Simtabi\\Laranail\\AuthKit\\Services\\TwoFactorAuthentication\:\:proofRulesFor\(\) return type has no value type specified in iterable type array\.$#'
-			identifier: missingType.iterableValue
-			count: 1
-			path: src/Services/TwoFactorAuthentication.php
-
-		-
-			message: '#^Method Simtabi\\Laranail\\AuthKit\\Services\\TwoFactorAuthentication\:\:recoveryCodes\(\) return type has no value type specified in iterable type array\.$#'
-			identifier: missingType.iterableValue
-			count: 1
-			path: src/Services/TwoFactorAuthentication.php
-
-		-
-			message: '#^Method Simtabi\\Laranail\\AuthKit\\Services\\TwoFactorAuthentication\:\:rotateRecoveryCodes\(\) return type has no value type specified in iterable type array\.$#'
-			identifier: missingType.iterableValue
-			count: 1
-			path: src/Services/TwoFactorAuthentication.php
-
-		-
-			message: '#^Method Simtabi\\Laranail\\AuthKit\\Support\\AuthKit\:\:turnstileRules\(\) return type has no value type specified in iterable type array\.$#'
-			identifier: missingType.iterableValue
-			count: 1
-			path: src/Support/AuthKit.php
-
-		-
 			message: '#^Parameter \#1 \$array \(list\<\(int\|string\)\>\) of array_values is already a list, call has no effect\.$#'
 			identifier: arrayValues.list
 			count: 1
 			path: src/Support/AuthKit.php
-
-		-
-			message: '#^Method Simtabi\\Laranail\\AuthKit\\Support\\PasswordlessOutcome\:\:__construct\(\) has parameter \$twoFactor with no value type specified in iterable type array\.$#'
-			identifier: missingType.iterableValue
-			count: 1
-			path: src/Support/PasswordlessOutcome.php

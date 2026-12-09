@@ -29,10 +29,19 @@ it('admits no finding that means the code cannot work as written', function (): 
     $baseline = file_get_contents($path);
     expect($baseline)->toBeString()->not->toBeEmpty();
 
-    // Non-vacuity: the file must really be a baseline with entries, or a moved or emptied file
-    // would satisfy every assertion below by holding nothing.
+    // Non-vacuity. What this guards against is the parser silently matching nothing -- a moved or
+    // emptied file, or a baseline format change -- which would satisfy every assertion below by
+    // holding nothing. It is deliberately NOT a record of how large the baseline is: the baseline
+    // is meant to shrink, and a floor tracking its size would have to be lowered on every
+    // improvement, which trains the next reader to lower it rather than to ask why it moved. So the
+    // floor sits well under the real count and stays put. Re-derived 2026-12-09: 14 entries, down
+    // from 56, after the shape and nullability groups were closed.
     $entries = preg_match_all('/^\h+identifier: /m', $baseline);
-    expect($entries)->toBeGreaterThan(20);
+    expect($entries)->toBeGreaterThan(5);
+
+    // Stronger than the floor, and self-calibrating: every entry carries both an identifier and a
+    // count, so the two tallies must agree. They diverge if the format changes under either regex.
+    expect($entries)->toBe(preg_match_all('/^\h+count: /m', $baseline));
 
     // Each of these means the code is wrong, not merely under-described.
     $inadmissible = [

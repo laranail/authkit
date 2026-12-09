@@ -12,6 +12,9 @@ final class SuspiciousLoginAlert extends Notification
     /** @param list<string> $reasons */
     public function __construct(public readonly array $reasons) {}
 
+    /**
+     * @return array<int, string>
+     */
     public function via(object $notifiable): array
     {
         return ['mail'];

@@ -61,6 +61,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- `AuthKitServiceProvider` resolves `config`, `events` and `auth` through contract-typed `make()`
+  calls instead of array access on the application contract, which declares no `ArrayAccess`.
+- Array shapes are declared across `src/`, including the intersection type the three Fortify
+  actions actually require. The PHPStan baseline is down from 83 entries to 14.
+
 - Enrolment and challenge for a delivered code: `TwoFactorAuthentication::beginChannel()` and
   `sendCode()`, `POST /user/two-factor` taking an optional `method` (absent still means TOTP, so an
   existing client is unchanged), and `POST /user/two-factor/code` to resend. `confirm()` now proves
@@ -125,6 +130,19 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `throttle` refused the second.
 
 ### Fixed
+
+- `AccountLockout` granted a free login attempt whenever its counter row could not be read. The row
+  is created by `insertOrIgnore` in the same transaction, so this needs the table to change
+  underneath the request -- but PHP evaluates every attribute of a null row to null, which read as
+  a fresh account with no failures, so the lockout silently stopped counting instead of refusing.
+- The abstract email-verification controllers and `Api\PasswordlessLoginController` still read a
+  nullable user and a nullable `TokenResult` on paths where neither can be null. The invariant now
+  sits on `AbstractAuthController`, so every controller inherits it, and `PasswordlessOutcome`
+  states it through `signedInToken()`.
+- `Actions\UpdateUserProfileInformation` compared against an undeclared `$user->email` property.
+- A dead docblock on `IssueTokenForUserInterface::execute()` declared `$abilities` non-nullable,
+  contradicting the live one below it. PHP reads only the last docblock before a declaration, so it
+  was ignored as well as wrong.
 
 - `Api\LoginController::passed()` minted a token with no two-factor gate and no
   `Cache-Control: no-store`. It is unreachable through this package's own routes -- `store()` is

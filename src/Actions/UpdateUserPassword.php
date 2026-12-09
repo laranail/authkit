@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Simtabi\Laranail\AuthKit\Actions;
 
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Validation\Rules\Password;
 use Simtabi\Laranail\AuthKit\Support\AuthKit;
+use Illuminate\Contracts\Auth\Authenticatable;
 use Laravel\Fortify\Contracts\UpdatesUserPasswords;
 use Simtabi\Laranail\AuthKit\Services\BrowserSessionService;
 use Simtabi\Laranail\AuthKit\Services\UserValidationService;
@@ -24,6 +26,12 @@ class UpdateUserPassword implements UpdatesUserPasswords
         private \Illuminate\Contracts\Events\Dispatcher $events,
     ) {}
 
+    /**
+     * @param Authenticatable&Model $user Untyped in Fortify's contract, so a native type here would
+     *                                    break it. The intersection is what the body needs: getAuthIdentifier() from the contract,
+     *                                    forceFill() and getKey() from the model.
+     * @param array<string, mixed> $input
+     */
     public function update($user, array $input): void
     {
         $guard = AuthKit::guard();

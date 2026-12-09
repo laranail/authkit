@@ -50,6 +50,15 @@ final class SendTwoFactorCode
         $destination = $this->destinationFor($user, $method);
         $channelName = $this->channelFor($method);
         $channel = $this->channels->get($channelName);
+
+        if ($channel === null) {
+            // Unreachable: assertDeliverable() above refuses an unregistered channel through
+            // fail(), which is `: never`. Stated because the check and this resolution are two
+            // separate registry reads, so nothing else ties them together -- and because calling
+            // send() on null would be a fatal where the design requires a classified refusal.
+            throw OneTimeCodeDeliveryException::because(OneTimeCodeDeliveryFailure::NoChannel);
+        }
+
         $code = $this->codes->generate($this->identity->for($user, $purpose, $method));
         $hint = DestinationMask::for($destination);
 

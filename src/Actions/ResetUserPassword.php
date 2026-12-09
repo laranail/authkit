@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Simtabi\Laranail\AuthKit\Actions;
 
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Contracts\Auth\Authenticatable;
 use Simtabi\Laranail\AuthKit\Services\UserValidationService;
 use Simtabi\Laranail\AuthKit\Http\Requests\ResetPasswordRequest;
 use Simtabi\Laranail\AuthKit\Contracts\TokenIssuerRegistryInterface;
@@ -18,6 +20,12 @@ class ResetUserPassword implements FortifyResetUserPassword
         private \Illuminate\Contracts\Events\Dispatcher $events,
     ) {}
 
+    /**
+     * @param Authenticatable&Model $user Untyped in Fortify's contract, so a native type here would
+     *                                    break it. The intersection is what the body needs: getAuthIdentifier() from the contract,
+     *                                    forceFill() and getKey() from the model.
+     * @param array<string, mixed> $input
+     */
     public function reset($user, array $input): void
     {
         $this->validation->validate(

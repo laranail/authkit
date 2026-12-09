@@ -15,6 +15,8 @@ class AttemptEmailPasswordLoginRequest extends FormRequest
      * With the default email-only configuration this is the rule set this request has always
      * had. Any wider set drops the `email` rule, because a username is not an address and
      * validating one as an address rejects every username before the lookup is reached.
+     *
+     * @return array<string, array<int, string>>
      */
     public function rules(): array
     {

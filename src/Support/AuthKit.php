@@ -275,6 +275,9 @@ class AuthKit
         return self::redirect('after_email_verification', '/dashboard?verified=1');
     }
 
+    /**
+     * @return array<int, string|TurnstileRule>
+     */
     public static function turnstileRules(): array
     {
         // @facade-call-exempt: Public static compatibility API resolves current configuration/request at call time, never retaining request state.

@@ -11,11 +11,13 @@ abstract class AbstractEmailVerificationNotificationController extends AbstractA
 {
     public function store(Request $request): mixed
     {
-        if ($request->user()->hasVerifiedEmail()) {
+        $user = $this->authenticatedUser($request);
+
+        if ($user->hasVerifiedEmail()) {
             return $this->verifiedResponse($request);
         }
 
-        $request->user()->sendEmailVerificationNotification();
+        $user->sendEmailVerificationNotification();
 
         if ($request->expectsJson()) {
             return $this->jsonResponse(status: 'passed', data: ['message' => __('laranail/authkit::messages.verification_link_sent')]);

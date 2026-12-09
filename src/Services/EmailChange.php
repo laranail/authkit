@@ -127,6 +127,10 @@ final class EmailChange
         }
     }
 
+    /**
+     * @return array{original: string, email: string, proof: string, expires_at: int}|null
+     *                                                                                     The shape written by `request()`; null when absent, undecryptable or expired.
+     */
     private function record(Model $user): ?array
     {
         $encrypted = $this->cache->get($this->key($user));

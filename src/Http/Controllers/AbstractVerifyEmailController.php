@@ -16,12 +16,14 @@ abstract class AbstractVerifyEmailController extends AbstractAuthController
 
     public function __invoke(VerifyEmailRequest $request): mixed
     {
-        if ($request->user()->hasVerifiedEmail()) {
+        $user = $this->authenticatedUser($request);
+
+        if ($user->hasVerifiedEmail()) {
             return $this->verifiedResponse($request, alreadyVerified: true);
         }
 
-        if ($request->user()->markEmailAsVerified()) {
-            $this->events->dispatch(new Verified($request->user()));
+        if ($user->markEmailAsVerified()) {
+            $this->events->dispatch(new Verified($user));
         }
 
         return $this->verifiedResponse($request, alreadyVerified: false);

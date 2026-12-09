@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Simtabi\Laranail\AuthKit\Actions;
 
 use Illuminate\Support\Str;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Contracts\Auth\Authenticatable;
 use Simtabi\Laranail\AuthKit\Services\EmailChange;
 use Laravel\Fortify\Contracts\UpdatesUserProfileInformation;
 use Simtabi\Laranail\AuthKit\Services\UserValidationService;
@@ -18,6 +20,12 @@ class UpdateUserProfileInformation implements UpdatesUserProfileInformation
         private \Illuminate\Contracts\Events\Dispatcher $events,
     ) {}
 
+    /**
+     * @param Authenticatable&Model $user Untyped in Fortify's contract, so a native type here would
+     *                                    break it. The intersection is what the body needs: getAuthIdentifier() from the contract,
+     *                                    forceFill() and getKey() from the model.
+     * @param array<string, mixed> $input
+     */
     public function update($user, array $input): void
     {
         // Normalised before validating for the same reason as registration: a differently-cased
@@ -35,7 +43,7 @@ class UpdateUserProfileInformation implements UpdatesUserProfileInformation
             errorBag: 'updateProfileInformation',
         );
 
-        if ($input['email'] !== $user->email) {
+        if ($input['email'] !== $user->getAttribute('email')) {
             try {
                 $this->emailChange->request($user, $input['email']);
             } catch (\Illuminate\Validation\ValidationException $exception) {
