@@ -100,10 +100,12 @@ it('leaves Sanctum\'s own table, and the tokens in it, alone in both directions'
     expect($before)->toBe(1);
 
     // `install:api` and `vendor:publish` give Sanctum's file a new timestamp; the name is what stays.
-    $updated = DB::table('migrations')
+    DB::table('migrations')
         ->where('migration', '2019_12_14_000001_create_personal_access_tokens_table')
         ->update(['migration' => $published]);
-    expect($updated)->toBe(1);
+    // Read the row back rather than counting the update: MySQL and MariaDB report rows changed, not
+    // rows matched, so renaming a row to the name it already has reports 0.
+    expect(DB::table('migrations')->where('migration', $published)->count())->toBe(1);
 
     try {
         $migration = sanctumFallbackMigration();

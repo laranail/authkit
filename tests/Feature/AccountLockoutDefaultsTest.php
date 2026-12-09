@@ -7,9 +7,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Event;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Database\QueryException;
-use Illuminate\Database\Schema\Blueprint;
 use Simtabi\Laranail\AuthKit\Events\AccountLocked;
 use Simtabi\Laranail\AuthKit\Events\AccountUnlocked;
 use Simtabi\Laranail\AuthKit\Services\AccountLockout;
@@ -206,11 +204,11 @@ it('refuses a sign-in rather than skipping the lockout when its table is missing
 it('rethrows any other database failure unchanged', function (): void {
     // The table exists but lacks the columns, so the query fails for a reason that is not a
     // missing table. Translating that into "run the migration" would send an operator the wrong way.
+    // The framework's migrations table stands in rather than one created here: creating a table
+    // commits implicitly on MySQL and MariaDB, and the lockout's own savepoint then fails first
+    // (`1305 SAVEPOINT trans2 does not exist`), hiding the error this test is about.
     $user = User::factory()->create();
-    Schema::create('authkit_malformed_lockouts', function (Blueprint $table): void {
-        $table->id();
-    });
-    config(['laranail.authkit.lockout.table' => 'authkit_malformed_lockouts']);
+    config(['laranail.authkit.lockout.table' => 'migrations']);
 
     // A write, not a read: SQLite takes an unknown double-quoted column in a SELECT for a string
     // literal and answers without error, while an INSERT naming that column fails on every driver.
