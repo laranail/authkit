@@ -54,6 +54,10 @@ class AuthKitServiceProvider extends PackageServiceProvider
             ->publish(
                 paths: ['database/migrations/suspicious-login' => database_path(path: 'migrations')],
                 tag: 'laranail::authkit-suspicious-login-migrations',
+            )
+            ->publish(
+                paths: ['database/migrations/one-time-codes' => database_path(path: 'migrations')],
+                tag: 'laranail::authkit-one-time-code-migrations',
             );
     }
 

@@ -51,6 +51,7 @@ abstract class TestCase extends BaseTestCase
             dirname(__DIR__) . '/database/migrations/passkeys',
             dirname(__DIR__) . '/database/migrations/lockout',
             dirname(__DIR__) . '/database/migrations/suspicious-login',
+            dirname(__DIR__) . '/database/migrations/one-time-codes',
             dirname(__DIR__) . '/vendor/laravel/sanctum/database/migrations',
             dirname(__DIR__) . '/workbench/database/migrations',
         ]);

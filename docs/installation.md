@@ -54,6 +54,7 @@ php artisan vendor:publish --tag=laranail::authkit-passkey-migrations
 php artisan vendor:publish --tag=laranail::authkit-two-factor-migrations
 php artisan vendor:publish --tag=laranail::authkit-lockout-migrations
 php artisan vendor:publish --tag=laranail::authkit-suspicious-login-migrations
+php artisan vendor:publish --tag=laranail::authkit-one-time-code-migrations
 php artisan migrate
 ```
 

@@ -114,6 +114,38 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | One-time codes
+    |--------------------------------------------------------------------------
+    |
+    | A code the application delivers and the user types back, stored as an HMAC keyed with
+    | app.key. Not TOTP: `two_factor` above is the time-based code an authenticator app derives
+    | from a shared secret. Nothing issues one of these until a feature asks for it, so these
+    | values are inert in a core-only install.
+    |
+    | `max_attempts` bounds guesses against one code -- without it a six-digit code is found by
+    | guessing -- and the application still owns how often a code may be requested.
+    |
+    | These four are deliberately NOT cast, which is the one departure from this file's style.
+    | The service validates them and must be able to reject `AUTHKIT_ONE_TIME_CODES_LENGTH=8abc`;
+    | `(int) env(...)` would coerce that to 8 here and make the check decorative.
+    |
+    | `connection` and `table` are not env-backed, matching `lockout` and `suspicious_login`.
+    | `table` is overridable so an application coming off laranail/otp can keep its populated
+    | table with `'table' => 'otps'` instead of migrating the rows.
+    |
+    */
+
+    'one_time_codes' => [
+        'length'           => env(key: 'AUTHKIT_ONE_TIME_CODES_LENGTH', default: 6),
+        'validity_minutes' => env(key: 'AUTHKIT_ONE_TIME_CODES_VALIDITY_MINUTES', default: 10),
+        'characters'       => env(key: 'AUTHKIT_ONE_TIME_CODES_CHARACTERS', default: '0123456789'),
+        'max_attempts'     => env(key: 'AUTHKIT_ONE_TIME_CODES_MAX_ATTEMPTS', default: 5),
+        'connection'       => null,
+        'table'            => 'authkit_one_time_codes',
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | API tokens
     |--------------------------------------------------------------------------
     |
