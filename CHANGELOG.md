@@ -9,6 +9,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Larastan at level 8 over `src/` and `database/`, with `composer analyse`, a `Static analysis`
+  workflow and `phpstan-baseline.neon`. The baseline ratchets and CI refuses a grown one.
+
 - One-time codes: an identifier-keyed store of expiring codes with a bounded attempt budget,
   moved here from `laranail/otp`, which is withdrawn. A code is stored as HMAC-SHA256 of the
   identifier and the code keyed with `app.key`, is consumed by a single conditional delete so two
@@ -113,6 +116,35 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `throttle` refused the second.
 
 ### Fixed
+
+- Both lock-timeout degradations were dead code. They caught `Illuminate\Cache\LockTimeoutException`,
+  which does not exist -- the class is `Illuminate\Contracts\Cache\LockTimeoutException` -- and a
+  catch on a missing class never matches, so a cache-lock timeout propagated and the two-factor
+  challenge answered 500 instead of refusing the code or returning the processing message.
+- `encryptString()` and `decryptString()` were called through the `Encrypter` contract, which
+  declares neither; they are `StringEncrypter`'s. The service now takes the bound contract and
+  checks for the second at construction, so a non-conforming binding fails with a message naming
+  what is missing rather than erroring at the first enrolment.
+- `deleteToken()` and `validateWithBag()` were called through contracts that declare neither, so a
+  custom password broker or validator would have been a PHP error -- in the deletion's case after
+  rows had already been removed. Both are now guarded.
+
+- Every throttle this package puts on a route now carries a key of its own. A bare `throttle:10,1`
+  does not limit the route it is written on: the guest signature is `sha1($domain . '|' . $ip)` and
+  the authenticated one is the user identifier, neither containing the route or the limit, so each
+  route's throttle shared one counter with the group's `throttle:60,1` and every other route in the
+  group, and each request spent a hit of each. `register`, `login`, `forgot-password`,
+  `reset-password`, the two-factor management group and both email-verification routes are affected;
+  their effective limits were lower than the numbers written. `PUT /user/profile-information` keeps
+  the email-change key on purpose, because it can change the same address.
+
+- The two-factor migration no longer collides with Fortify's own
+  `2014_10_12_200000_add_two_factor_columns_to_users_table`. It shares three of the four columns, and
+  `docs/installation.md` tells applications to publish this package's tag, so on any Fortify
+  application the two met at `duplicate column name: two_factor_secret` and neither could run. Each
+  column is now added only when absent. A rollback drops `two_factor_method`, which this package
+  owns, and leaves Fortify's three where Fortify's migration has run -- dropping them would destroy
+  another package's columns and the secrets in them; where it has not run, all four are dropped.
 
 - `TwoFactorMigrationTest`'s two constraint assertions take a savepoint for their expected-to-fail
   inserts **on PostgreSQL only**. MySQL and MariaDB implicitly commit on DDL, so the transaction

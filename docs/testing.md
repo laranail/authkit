@@ -16,6 +16,35 @@ alongside PHP/dependency combinations. Coverage is disabled and server-database 
 sequentially. No local database server installation is required. `composer test` currently enables
 parallel mode; use the explicit command above to reproduce the CI invocation.
 
+## Static analysis
+
+Larastan at **level 8** over `src/` and `database/`:
+
+```bash
+composer analyse
+```
+
+`phpstan-baseline.neon` covers the 100 errors measured when it was first added, in 83 entries. The
+level was measured rather than chosen -- no level is clean (5 reports 26, 6 reports 53, 7 reports 66)
+-- so lowering it would have hidden whole categories instead of the specific lines in the baseline.
+
+**The baseline ratchets: it may shrink, never grow.** CI asserts the entry count against the number
+recorded when it was taken, so regenerating it to make the job green fails instead. A new error is
+fixed, not baselined.
+
+Adding Larastan found five real defects, and they were fixed rather than baselined:
+
+| Finding | Why it mattered |
+|---|---|
+| `catch (Illuminate\Cache\LockTimeoutException)` | That class does not exist -- the real one is under `Contracts`. A catch on a missing class never matches, so both lock-timeout degradations were dead code and the challenge endpoints answered 500 under contention. |
+| `encryptString()` / `decryptString()` on the `Encrypter` contract | Those are `StringEncrypter`'s. Laravel's encrypter implements both, so it worked; any other binding failed at the first enrolment. |
+| `deleteToken()` on the `PasswordBroker` contract | On the concrete broker only. A custom broker would have been a PHP error mid-deletion, after rows had gone. |
+| `validateWithBag()` on the `Validator` contract | On the concrete validator only. |
+| `generateSecretKey(32)` | Fortify's contract declares no parameters, so the configured secret length depends on the concrete provider. Baselined with that reason rather than silently dropped. |
+
+Four of the five are the same shape: this package types against Laravel's contracts, which is
+correct, and called methods only the concrete classes declare.
+
 ## An expected-to-fail statement runs in a savepoint
 
 On PostgreSQL a failed statement aborts the **whole** transaction, so every query after it answers

@@ -22,9 +22,17 @@ function docPages(): array
 }
 
 it('ends every documentation page at the index', function (): void {
+    $footer = '[← Docs index](../README.md#documentation)';
+
+    // `toContain` was what this asserted, while the name promised the page *ends* there -- so a
+    // page carrying the footer in the middle, with prose after it, passed. Found by making exactly
+    // that mistake: a section appended below the footer, guard green. Assert the position the name
+    // claims, and that the footer appears once, so a page holding it twice fails too.
     foreach (docPages() as $page) {
-        expect(file_get_contents($page))
-            ->toContain('[← Docs index](../README.md#documentation)');
+        $contents = rtrim((string) file_get_contents($page));
+
+        expect($contents)->toEndWith($footer)
+            ->and(substr_count($contents, $footer))->toBe(1);
     }
 });
 

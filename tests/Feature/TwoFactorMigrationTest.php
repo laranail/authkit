@@ -38,6 +38,53 @@ it('adds and removes the two-factor fields on the configured user table', functi
     Schema::dropIfExists($table);
 });
 
+function twoFactorMigration(): object
+{
+    return require dirname(__DIR__, 2) . '/database/migrations/two-factor/2026_10_02_000000_add_two_factor_authentication_to_users_table.php';
+}
+
+/** Record Fortify's own migration as having run, the way the migrator would. */
+function recordFortifyMigration(): void
+{
+    if (! Schema::hasTable('migrations')) {
+        Schema::create('migrations', function (Blueprint $blueprint): void {
+            $blueprint->id();
+            $blueprint->string('migration');
+            $blueprint->integer('batch');
+        });
+    }
+
+    DB::table('migrations')->insert([
+        'migration' => '2014_10_12_200000_add_two_factor_columns_to_users_table',
+        'batch'     => 1,
+    ]);
+}
+
+/**
+ * Forget Fortify's migration, representing an application that never published it.
+ *
+ * The testbench harness runs Fortify's own migration, so `migrations` records it on every leg --
+ * which is correct, and makes "Fortify did not run" unreachable without removing the row.
+ */
+function forgetFortifyMigration(): void
+{
+    if (Schema::hasTable('migrations')) {
+        DB::table('migrations')
+            ->where('migration', 'like', '%add_two_factor_columns_to_users_table')
+            ->delete();
+    }
+}
+
+/** The three columns Fortify's migration adds, as it adds them. */
+function fortifyTwoFactorColumns(string $table): void
+{
+    Schema::table($table, function (Blueprint $blueprint): void {
+        $blueprint->text('two_factor_secret')->nullable();
+        $blueprint->text('two_factor_recovery_codes')->nullable();
+        $blueprint->timestamp('two_factor_confirmed_at')->nullable();
+    });
+}
+
 /**
  * G8. The legacy shape is built here on purpose: a fresh install gets a plain string from the
  * create migration, so the relax migration is a no-op against it and a test that drove it that way
@@ -235,6 +282,92 @@ it('issues no savepoint on a driver that must not hold one', function (): void {
     $driver === 'pgsql'
         ? expect($savepoints)->toHaveCount(2)
         : expect($savepoints)->toBeEmpty();
+
+    Schema::dropIfExists($table);
+});
+
+it('runs on a table that already carries Fortify\'s two-factor columns', function (): void {
+    $table = 'authkit_fortify_coexist_users';
+    config()->set('laranail.authkit.two_factor.table', $table);
+
+    Schema::create($table, function (Blueprint $blueprint): void {
+        $blueprint->id();
+    });
+
+    // Fortify's migration first, as it is in any application using laravel/fortify.
+    fortifyTwoFactorColumns($table);
+
+    // Non-vacuity: three of the four columns must already be present, or this asserts nothing --
+    // and the duplicate-column failure this guards could not occur.
+    expect(Schema::hasColumns($table, [
+        'two_factor_secret', 'two_factor_recovery_codes', 'two_factor_confirmed_at',
+    ]))->toBeTrue()
+        ->and(Schema::hasColumn($table, 'two_factor_method'))->toBeFalse();
+
+    twoFactorMigration()->up();
+
+    expect(Schema::hasColumns($table, [
+        'two_factor_method', 'two_factor_secret', 'two_factor_recovery_codes',
+        'two_factor_confirmed_at',
+    ]))->toBeTrue();
+
+    Schema::dropIfExists($table);
+});
+
+it('leaves Fortify\'s columns alone on rollback where Fortify\'s migration ran', function (): void {
+    $table = 'authkit_fortify_rollback_users';
+    config()->set('laranail.authkit.two_factor.table', $table);
+
+    Schema::create($table, function (Blueprint $blueprint): void {
+        $blueprint->id();
+    });
+
+    fortifyTwoFactorColumns($table);
+    recordFortifyMigration();
+
+    $migration = twoFactorMigration();
+    $migration->up();
+    $migration->down();
+
+    // Ours goes; Fortify's three stay, because its own down() owns them and the secrets in them.
+    expect(Schema::hasColumn($table, 'two_factor_method'))->toBeFalse()
+        ->and(Schema::hasColumns($table, [
+            'two_factor_secret', 'two_factor_recovery_codes', 'two_factor_confirmed_at',
+        ]))->toBeTrue();
+
+    Schema::dropIfExists($table);
+});
+
+it('drops all four on rollback where Fortify\'s migration did not run', function (): void {
+    $table = 'authkit_no_fortify_rollback_users';
+    config()->set('laranail.authkit.two_factor.table', $table);
+
+    Schema::create($table, function (Blueprint $blueprint): void {
+        $blueprint->id();
+    });
+
+    // No fortifyTwoFactorColumns(): up() creates all four, so down() must take all four rather
+    // than leak three. The harness records Fortify's migration on every leg, so representing an
+    // application that never published it means removing that row.
+    forgetFortifyMigration();
+
+    // Non-vacuity: the row really is gone, or this test is the previous one under another name.
+    expect(DB::table('migrations')->where('migration', 'like', '%add_two_factor_columns_to_users_table')->exists())
+        ->toBeFalse();
+    $migration = twoFactorMigration();
+    $migration->up();
+
+    expect(Schema::hasColumns($table, [
+        'two_factor_method', 'two_factor_secret', 'two_factor_recovery_codes',
+        'two_factor_confirmed_at',
+    ]))->toBeTrue();
+
+    $migration->down();
+
+    expect(Schema::hasColumn($table, 'two_factor_method'))->toBeFalse()
+        ->and(Schema::hasColumn($table, 'two_factor_secret'))->toBeFalse()
+        ->and(Schema::hasColumn($table, 'two_factor_recovery_codes'))->toBeFalse()
+        ->and(Schema::hasColumn($table, 'two_factor_confirmed_at'))->toBeFalse();
 
     Schema::dropIfExists($table);
 });

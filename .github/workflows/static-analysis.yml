@@ -1,0 +1,85 @@
+name: Static analysis
+
+on:
+  pull_request:
+    branches: [main]
+    # No path filter: this workflow gates merges as a required status check, and a
+    # required check that never reports (a docs-only pull request) blocks it for good.
+  workflow_dispatch:
+
+concurrency:
+  group: static-analysis-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+# The laranail siblings resolve through git rather than Packagist, so the install
+# hits the GitHub API to enumerate their refs. The token is the built-in one; no
+# secret to configure.
+env:
+  COMPOSER_AUTH: '{"github-oauth":{"github.com":"${{ secrets.GITHUB_TOKEN }}"}}'
+
+jobs:
+  phpstan:
+    name: Larastan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.5'
+          coverage: none
+
+      - name: Resolve composer cache directory
+        id: composer-cache
+        shell: bash
+        run: echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore composer cache
+        uses: actions/cache@v6
+        with:
+          path: ${{ steps.composer-cache.outputs.dir }}
+          key: composer-${{ runner.os }}-8.5-${{ hashFiles('**/composer.json') }}
+          restore-keys: composer-${{ runner.os }}-8.5-
+
+      - name: Drop cached laranail archives
+        # laranail/* resolve through a single MOVING v0.1.0 tag, so composer's dist
+        # cache is keyed on a name whose contents change underneath it. A restored
+        # archive is then silently stale.
+        shell: bash
+        run: rm -rf "$(composer config cache-files-dir)/laranail"
+
+      - name: Install dependencies
+        run: composer update --prefer-stable --prefer-dist --no-interaction --no-progress
+
+      - name: Analyse
+        # Level 8 over src/ and database/, with phpstan-baseline.neon covering the 100 errors
+        # measured when Larastan was first added. That file ratchets: it may shrink, never grow,
+        # so a new error fails here rather than being absorbed into it.
+        run: composer analyse
+
+      - name: Refuse a grown baseline
+        # The baseline is an exemption list, and an exemption list that can grow is not a ceiling.
+        # Regenerating it to make this job green is the failure mode, so the entry count is
+        # asserted against the number recorded when it was taken.
+        shell: bash
+        run: |
+          # 83 entries covering 100 errors -- the two numbers differ because one entry carries a
+          # count, and asserting the wrong one is how this guard would have passed a grown file.
+          recorded=83
+          actual=$(grep -c 'count:' phpstan-baseline.neon)
+          echo "baseline entries: $actual (ceiling $recorded)"
+          if [ "$actual" -gt "$recorded" ]; then
+            echo "::error::phpstan-baseline.neon grew from $recorded to $actual entries. Fix the new error instead of baselining it."
+            exit 1
+          fi
+          # Non-vacuity: a file that stopped matching would read as zero and pass.
+          if [ "$actual" -lt 1 ]; then
+            echo "::error::found no baseline entries at all; the file or the pattern has moved."
+            exit 1
+          fi
