@@ -7,6 +7,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added -- the server-database legs run locally
+
+- `compose.yml` starts MySQL 8.4, MariaDB 11.4 and PostgreSQL 17 on ports 33306, 33307 and 55432,
+  the servers CI's database matrix runs, so those legs can be run before a push.
+  `docker compose up -d --wait` does nothing when they are already up, where a repeated
+  `docker run --name` fails on the name. `TestDatabaseMatrixTest` fails when the file and CI's
+  matrix name different images. The file is export-ignored and does not ship. `docs/testing.md`
+  has the commands.
+
 ### Added -- policy settings from the database
 
 - The lockout threshold, every API throttle's budget, the three session times and the password

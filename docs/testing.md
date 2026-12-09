@@ -50,10 +50,30 @@ config holds at that moment.
 
 ## CI and local databases
 
-Local tests use SQLite. GitHub Actions also checks MySQL, MariaDB and PostgreSQL on PHP 8.5,
-alongside PHP/dependency combinations. Coverage is disabled and server-database suites run
-sequentially. No local database server installation is required. `composer test` currently enables
-parallel mode; use the explicit command above to reproduce the CI invocation.
+Local tests use SQLite by default and need no database server. GitHub Actions also checks
+MySQL 8.4, MariaDB 11.4 and PostgreSQL 17 on PHP 8.5, alongside the PHP and dependency combinations.
+Coverage is disabled and server-database suites run sequentially. `composer test` enables parallel
+mode; use the explicit command above to reproduce the CI invocation.
+
+To run the server legs locally, start the disposable databases in `compose.yml`, which names the
+same images as CI's matrix (`TestDatabaseMatrixTest` keeps the two in step). Starting them again
+while they run changes nothing:
+
+```bash
+docker compose up -d --wait
+```
+
+Then point the suite at one of them, as CI does:
+
+```bash
+DB_CONNECTION=mysql DB_HOST=127.0.0.1 DB_PORT=33306 DB_DATABASE=authkit_test DB_USERNAME=authkit DB_PASSWORD=secret vendor/bin/pest --no-coverage
+DB_CONNECTION=mariadb DB_HOST=127.0.0.1 DB_PORT=33307 DB_DATABASE=authkit_test DB_USERNAME=authkit DB_PASSWORD=secret vendor/bin/pest --no-coverage
+DB_CONNECTION=pgsql DB_HOST=127.0.0.1 DB_PORT=55432 DB_DATABASE=authkit_test DB_USERNAME=authkit DB_PASSWORD=secret vendor/bin/pest --no-coverage
+```
+
+The three legs use separate servers, so they can run at once. Their data lives in memory and is
+gone on restart; `docker compose down -v` removes them. The ports are not the defaults, so a
+database installed on the host keeps its own.
 
 ## Static analysis
 
