@@ -152,6 +152,19 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **API sign-ins are risk-scored** (AKR-AK-001). The browser path records through Laravel's `Login`
+  and `Failed` events; the API mints tokens without logging a guard in, so neither fired, and only
+  sign-in by code recorded anything while `docs/feature-scope.md` promised every successful
+  sign-in. Now a token issued on the password alone, or after a two-factor challenge, records a
+  success, and a wrong password against a known account records a failure, on the API and on the
+  package's own web controller alike. `Actions\AttemptEmailPasswordLogin`,
+  `Http\Controllers\Api\LoginController` and `Api\TwoFactorChallengeController` each gain a
+  `Services\LoginRiskAssessor` constructor dependency; all three are resolved from the container,
+  so only code constructing them by hand is affected.
+- **Sign-in by code records its sign-in when it completes** (AKR-AK-002). It recorded the success
+  before checking for a second factor, so a sign-in that never answered its challenge was counted,
+  and one that did was counted twice. With a factor owed, the challenge endpoint now records it.
+
 - Every throttled 429 now carries `Cache-Control: no-store`, which RFC 6585 section 4 requires of a
   429 ("MUST NOT be stored by a cache"), and `Retry-After`, which it makes optional but which the
   locked 429 beside it has always set. Three paths were missing both: the dispatch seam's JSON

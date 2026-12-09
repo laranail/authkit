@@ -19,6 +19,7 @@ final class TwoFactorChallengeController
     public function __construct(
         private \Illuminate\Contracts\Cache\Repository $cache,
         private \Simtabi\Laranail\AuthKit\Services\AccountLockout $lockout,
+        private \Simtabi\Laranail\AuthKit\Services\LoginRiskAssessor $risk,
     ) {}
 
     public function __invoke(
@@ -40,7 +41,7 @@ final class TwoFactorChallengeController
 
         $key = \Simtabi\Laranail\AuthKit\Services\TwoFactorChallenges::keyFor($validated['challenge_token']);
 
-        $consume = function () use ($key, $validated, $twoFactor, $issuer, $limits): JsonResponse {
+        $consume = function () use ($key, $validated, $twoFactor, $issuer, $limits, $request): JsonResponse {
             $challenge = $this->cache->get($key);
 
             if (! is_array($challenge) || ! isset($challenge['user_id'], $challenge['guard'])) {
@@ -69,6 +70,9 @@ final class TwoFactorChallengeController
             $this->cache->forget($key);
             $limits->clearVerifyFailures($user);
             $token = $issuer->execute(user: $user, name: 'api-login', twoFactorVerified: true);
+            // The one place a two-factor API sign-in completes, whether it began with a password or
+            // with a code, so it is recorded here and nowhere earlier.
+            $this->risk->record($user, (string) $challenge['guard'], $request->ip(), $request->userAgent(), successful: true);
 
             return response()->json([
                 'status' => 'success',

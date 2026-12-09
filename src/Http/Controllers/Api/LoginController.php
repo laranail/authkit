@@ -29,6 +29,7 @@ class LoginController extends AbstractAttemptEmailPasswordLoginController
         private TwoFactorAuthentication $twoFactor,
         private OneTimeCodeLimits $limits,
         private Services\TwoFactorChallenges $challenges,
+        private Services\LoginRiskAssessor $risk,
     ) {}
 
     public function store(
@@ -41,12 +42,22 @@ class LoginController extends AbstractAttemptEmailPasswordLoginController
             guard: $this->guard(),
         );
 
-        return match ($result->status) {
+        $response = match ($result->status) {
             AuthStatus::Locked    => $this->lockedResponse($result),
             AuthStatus::Passed    => $this->apiPassed(result: $result),
             AuthStatus::Failed    => $this->failedResponse($result),
             AuthStatus::Throttled => $this->throttledResponse($result),
         };
+
+        // A sign-in counts once it completes. A 202 means the password passed and a second factor
+        // is still owed, so the challenge endpoint records it when the factor is answered -- the
+        // same point at which the browser's `Login` event fires. Recording the 202 as well would
+        // score a sign-in that may never happen, and count a two-factor sign-in twice.
+        if ($result->isPassed() && $response->getStatusCode() === 200) {
+            $this->risk->record($result->authenticated(), $this->guard(), $request->ip(), $request->userAgent(), successful: true);
+        }
+
+        return $response;
     }
 
     protected function guard(): string

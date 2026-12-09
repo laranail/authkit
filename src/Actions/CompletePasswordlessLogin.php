@@ -106,7 +106,6 @@ final class CompletePasswordlessLogin implements CompletePasswordlessLoginInterf
 
         $this->cache->forget($key);
         $this->limits->clearVerifyFailures($user);
-        $this->risk->record($user, (string) $entry['guard'], $ip, $userAgent, successful: true);
 
         $secondFactor = $this->twoFactor->enabled($user);
 
@@ -134,6 +133,11 @@ final class CompletePasswordlessLogin implements CompletePasswordlessLoginInterf
 
             return PasswordlessOutcome::needsSecondFactor($challenge);
         }
+
+        // Recorded only now that the code has signed the user in. With a factor still owed, the
+        // challenge endpoint records the sign-in when it completes; recording it above as well
+        // counted a sign-in that might never finish, and counted a finished one twice.
+        $this->risk->record($user, (string) $entry['guard'], $ip, $userAgent, successful: true);
 
         return PasswordlessOutcome::signedIn($this->issuer->execute(
             user: $user,
