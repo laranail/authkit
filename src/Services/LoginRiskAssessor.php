@@ -13,8 +13,10 @@ use Simtabi\Laranail\AuthKit\Support\LoginAttempt;
 use Simtabi\Laranail\AuthKit\Support\LoginHistory;
 use Simtabi\Laranail\AuthKit\Support\LoginRiskAssessment;
 use Simtabi\Laranail\AuthKit\Events\SuspiciousLoginDetected;
+use Simtabi\Laranail\AuthKit\Contracts\AccountLockoutInterface;
 use Simtabi\Laranail\AuthKit\Contracts\LoginRiskCheckInterface;
 use Simtabi\Laranail\AuthKit\Notifications\SuspiciousLoginAlert;
+use Simtabi\Laranail\AuthKit\Contracts\LoginRiskAssessorInterface;
 use Illuminate\Contracts\Notifications\Dispatcher as Notifications;
 
 /**
@@ -32,7 +34,7 @@ use Illuminate\Contracts\Notifications\Dispatcher as Notifications;
  *   `AccountLockout::keyFor()`; that method is retained and forwards, so the call below is
  *   unchanged, but the definition no longer belongs to a feature that can be switched off.
  */
-final class LoginRiskAssessor
+final class LoginRiskAssessor implements LoginRiskAssessorInterface
 {
     /** @param list<LoginRiskCheckInterface> $checks */
     public function __construct(
@@ -40,7 +42,7 @@ final class LoginRiskAssessor
         private Repository $config,
         private Dispatcher $events,
         private Notifications $notifications,
-        private AccountLockout $lockout,
+        private AccountLockoutInterface $lockout,
         private array $checks,
     ) {}
 

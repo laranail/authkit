@@ -62,25 +62,31 @@ The sibling packages exist only if these are real. Each is a container-bound con
 first sibling is written. A sub-package that has to edit the core to do its job is not extending
 the core, it is forking it.
 
-## Why the code store and the two-factor service are concrete
+## Every service is a seam
 
-`Services\OneTimeCodes` and `Services\TwoFactorAuthentication` are `final` with no interface and no
-container binding, and that is deliberate rather than an omission.
+Each service the core uses (`AccountLockout`, `OneTimeCodes`, `TwoFactorAuthentication` and eight
+more) sits behind an interface in `Contracts\`, bound to the shipped class in the provider. Every
+caller in the package asks for the interface, so an application can decorate or replace any of them
+from its own provider; [Extending AuthKit](extending.md) lists them and shows how.
 
-The seams above exist because a sibling package needs them. Nothing outside the core substitutes
-either of these: the two-factor service is the authority on what a factor is, and swapping it would
-mean swapping the definition rather than extending it. One implementation behind a contract is a
-finding in this codebase, not a design. `Services\AccountLockout` — the nearest neighbour, also
-stateless, config-reading and database-touching — has no binding line either; the provider just
-resolves it.
+Until 2026-12-09 this section argued the opposite for the code store and the two-factor service:
+nothing outside the core substituted them, and one implementation behind a contract is a finding in
+this codebase. That reasoning holds for substitution. Decoration is a different need, and the owner
+decided on 2026-12-09 that the core must be decoratable throughout: an application that wants to
+audit, meter or adjust a service has to be able to wrap it without forking the package. The
+`extend()` hook only reaches callers that ask the container for the abstract they extended, so
+every caller types the interface and the shipped classes stay `final`.
 
-**Delivery is the seam, and it has a contract**, because the number of implementations there is
-genuinely open: every application has its own transport. That is the test to apply when adding
-one — not file size, and not symmetry with whatever is already bound.
+Two rules keep this from costing anything at run time:
 
-The one fact that would reverse this for the code store is a consumer needing a cache-backed rather
-than database-backed store. Until that exists, the interface would have exactly one implementation
-and one caller.
+- **Each interface is bound to its class's name**, so it resolves through that class's own binding.
+  A singleton stays one, and the per-request `LoginRiskAssessor` stays `scoped`.
+- **`tests/Architecture/ServiceContractsTest.php` fails on any caller in `src/` that types or resolves
+  a shipped class** rather than its interface, because that caller would silently skip an
+  application's decorator.
+
+**Delivery still has its own seam**, `OneTimeCodeChannelInterface`, with a registry, because there
+the number of implementations is genuinely open: every application has its own transport.
 
 ## What differs per two-factor method, and why that is a `match`
 

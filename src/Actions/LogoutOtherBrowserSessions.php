@@ -5,13 +5,13 @@ declare(strict_types=1);
 namespace Simtabi\Laranail\AuthKit\Actions;
 
 use Illuminate\Contracts\Auth\Authenticatable;
-use Simtabi\Laranail\AuthKit\Services\BrowserSessionService;
+use Simtabi\Laranail\AuthKit\Contracts\BrowserSessionsInterface;
 use Simtabi\Laranail\AuthKit\Contracts\LogoutOtherBrowserSessionsInterface;
 
 class LogoutOtherBrowserSessions implements LogoutOtherBrowserSessionsInterface
 {
     public function __construct(
-        private readonly BrowserSessionService $sessions,
+        private readonly BrowserSessionsInterface $sessions,
         private \Illuminate\Contracts\Auth\Factory $auth,
         private \Illuminate\Http\Request $request,
     ) {}

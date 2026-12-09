@@ -7,6 +7,19 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added -- every service can be decorated or replaced
+
+- **Eleven interfaces in `Contracts\`**, one per service: `AccountLockoutInterface`,
+  `BrowserSessionsInterface`, `EmailChangeInterface`, `LoginRiskAssessorInterface`,
+  `OneTimeCodeLimitsInterface`, `OneTimeCodesInterface`, `SecurityNoticesInterface`,
+  `TurnstileInterface`, `TwoFactorAuthenticationInterface`, `TwoFactorChallengesInterface` and
+  `UserValidationInterface`. Each is bound to the shipped class, which implements it and stays
+  `final`, and every controller, action, listener and service in the package now asks for the
+  interface. An application wraps one with `$app->extend()` and the package's own calls go through
+  the wrapper. See `docs/extending.md`.
+- `AccountLockoutInterface::UNTIL_RESET` holds the until-reset marker; `AccountLockout::UNTIL_RESET`
+  still resolves to the same value through the interface.
+
 ### Changed -- BREAKING: every API throttle is a named, configurable limiter
 
 - **Each throttled endpoint names a limiter of its own**, `laranail-authkit-<endpoint>`, budgeted in

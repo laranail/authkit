@@ -10,6 +10,7 @@ use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Translation\Translator;
 use Simtabi\Laranail\AuthKit\Support\AccountKey;
 use Simtabi\Laranail\AuthKit\Enums\OneTimeCodePurpose;
+use Simtabi\Laranail\AuthKit\Contracts\OneTimeCodeLimitsInterface;
 use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
 
 /**
@@ -27,7 +28,7 @@ use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
  * Keyed on `AccountKey`, so neither budget can be escaped by presenting another alias of the same
  * account, and neither key contains an address.
  */
-final class OneTimeCodeLimits
+final class OneTimeCodeLimits implements OneTimeCodeLimitsInterface
 {
     public function __construct(
         private Repository $config,

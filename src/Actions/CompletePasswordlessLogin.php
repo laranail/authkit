@@ -11,17 +11,21 @@ use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Validation\ValidationException;
 use Illuminate\Contracts\Cache\Repository as Cache;
-use Simtabi\Laranail\AuthKit\Services\OneTimeCodes;
 use Simtabi\Laranail\AuthKit\Services\AccountLockout;
 use Simtabi\Laranail\AuthKit\Support\UserModelResolver;
 use Simtabi\Laranail\AuthKit\Services\LoginRiskAssessor;
 use Simtabi\Laranail\AuthKit\Services\OneTimeCodeLimits;
 use Simtabi\Laranail\AuthKit\Support\PasswordlessOutcome;
-use Simtabi\Laranail\AuthKit\Services\TwoFactorChallenges;
+use Simtabi\Laranail\AuthKit\Contracts\OneTimeCodesInterface;
 use Simtabi\Laranail\AuthKit\Events\PasswordlessCodeAccepted;
 use Simtabi\Laranail\AuthKit\Events\PasswordlessCodeRejected;
 use Simtabi\Laranail\AuthKit\Services\TwoFactorAuthentication;
+use Simtabi\Laranail\AuthKit\Contracts\AccountLockoutInterface;
 use Simtabi\Laranail\AuthKit\Contracts\IssueTokenForUserInterface;
+use Simtabi\Laranail\AuthKit\Contracts\LoginRiskAssessorInterface;
+use Simtabi\Laranail\AuthKit\Contracts\OneTimeCodeLimitsInterface;
+use Simtabi\Laranail\AuthKit\Contracts\TwoFactorChallengesInterface;
+use Simtabi\Laranail\AuthKit\Contracts\TwoFactorAuthenticationInterface;
 use Simtabi\Laranail\AuthKit\Contracts\CompletePasswordlessLoginInterface;
 
 /**
@@ -53,12 +57,12 @@ final class CompletePasswordlessLogin implements CompletePasswordlessLoginInterf
         private Repository $config,
         private Cache $cache,
         private Dispatcher $events,
-        private OneTimeCodes $codes,
-        private OneTimeCodeLimits $limits,
-        private AccountLockout $lockout,
-        private LoginRiskAssessor $risk,
-        private TwoFactorAuthentication $twoFactor,
-        private TwoFactorChallenges $challenges,
+        private OneTimeCodesInterface $codes,
+        private OneTimeCodeLimitsInterface $limits,
+        private AccountLockoutInterface $lockout,
+        private LoginRiskAssessorInterface $risk,
+        private TwoFactorAuthenticationInterface $twoFactor,
+        private TwoFactorChallengesInterface $challenges,
         private IssueTokenForUserInterface $issuer,
     ) {}
 

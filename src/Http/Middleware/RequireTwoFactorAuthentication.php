@@ -7,12 +7,12 @@ namespace Simtabi\Laranail\AuthKit\Http\Middleware;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
-use Simtabi\Laranail\AuthKit\Services\TwoFactorAuthentication;
+use Simtabi\Laranail\AuthKit\Contracts\TwoFactorAuthenticationInterface;
 
 final class RequireTwoFactorAuthentication
 {
     public function __construct(
-        private TwoFactorAuthentication $twoFactor,
+        private TwoFactorAuthenticationInterface $twoFactor,
     ) {}
 
     public function handle(Request $request, Closure $next): Response

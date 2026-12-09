@@ -19,10 +19,13 @@ use Illuminate\Contracts\Events\Dispatcher as Events;
 use Simtabi\Laranail\AuthKit\Events\EmailChangeCancelled;
 use Simtabi\Laranail\AuthKit\Events\EmailChangeRequested;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Simtabi\Laranail\AuthKit\Contracts\EmailChangeInterface;
 use Simtabi\Laranail\AuthKit\Notifications\VerifyEmailChange;
+use Simtabi\Laranail\AuthKit\Contracts\UserValidationInterface;
+use Simtabi\Laranail\AuthKit\Contracts\SecurityNoticesInterface;
 use Illuminate\Contracts\Notifications\Dispatcher as Notifications;
 
-final class EmailChange
+final class EmailChange implements EmailChangeInterface
 {
     public function __construct(
         private Cache $cache,
@@ -30,10 +33,10 @@ final class EmailChange
         private Encrypter $encrypter,
         private Notifications $notifications,
         private UrlGenerator $urls,
-        private UserValidationService $validation,
+        private UserValidationInterface $validation,
         private Translator $translator,
         private Events $events,
-        private SecurityNotices $notices,
+        private SecurityNoticesInterface $notices,
     ) {}
 
     /** Keep the active address unchanged until the new address proves ownership. */

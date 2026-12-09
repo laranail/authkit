@@ -6,9 +6,9 @@ namespace Simtabi\Laranail\AuthKit\Actions;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Contracts\Auth\Authenticatable;
-use Simtabi\Laranail\AuthKit\Services\AccountLockout;
-use Simtabi\Laranail\AuthKit\Services\BrowserSessionService;
-use Simtabi\Laranail\AuthKit\Services\UserValidationService;
+use Simtabi\Laranail\AuthKit\Contracts\AccountLockoutInterface;
+use Simtabi\Laranail\AuthKit\Contracts\UserValidationInterface;
+use Simtabi\Laranail\AuthKit\Contracts\BrowserSessionsInterface;
 use Simtabi\Laranail\AuthKit\Http\Requests\ResetPasswordRequest;
 use Simtabi\Laranail\AuthKit\Contracts\TokenIssuerRegistryInterface;
 use Laravel\Fortify\Contracts\ResetsUserPasswords as FortifyResetUserPassword;
@@ -17,12 +17,12 @@ class ResetUserPassword implements FortifyResetUserPassword
 {
     public function __construct(
         private \Illuminate\Contracts\Hashing\Hasher $hasher,
-        private UserValidationService $validation,
+        private UserValidationInterface $validation,
         private TokenIssuerRegistryInterface $issuers,
         private \Illuminate\Contracts\Events\Dispatcher $events,
-        private BrowserSessionService $sessions,
+        private BrowserSessionsInterface $sessions,
         private \Illuminate\Contracts\Config\Repository $config,
-        private AccountLockout $lockout,
+        private AccountLockoutInterface $lockout,
     ) {}
 
     /**

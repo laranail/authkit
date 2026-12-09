@@ -12,8 +12,8 @@ use Illuminate\Contracts\Events\Dispatcher as Events;
 use Simtabi\Laranail\AuthKit\Events\RecoveryCodeUsed;
 use Simtabi\Laranail\AuthKit\Events\TwoFactorEnabled;
 use Simtabi\Laranail\AuthKit\Events\TwoFactorDisabled;
-use Simtabi\Laranail\AuthKit\Services\SecurityNotices;
 use Simtabi\Laranail\AuthKit\Events\RecoveryCodesRegenerated;
+use Simtabi\Laranail\AuthKit\Contracts\SecurityNoticesInterface;
 
 /**
  * Turns the events that change how an account signs in into notices to its holder.
@@ -23,7 +23,7 @@ use Simtabi\Laranail\AuthKit\Events\RecoveryCodesRegenerated;
  */
 final readonly class SendSecurityNotices
 {
-    public function __construct(private SecurityNotices $notices) {}
+    public function __construct(private SecurityNoticesInterface $notices) {}
 
     /** @return array<class-string, string> */
     public function subscribe(Events $events): array

@@ -6,8 +6,9 @@ namespace Simtabi\Laranail\AuthKit\Services;
 
 use NoDiscard;
 use Throwable;
+use Simtabi\Laranail\AuthKit\Contracts\TurnstileInterface;
 
-class Turnstile
+class Turnstile implements TurnstileInterface
 {
     public function __construct(
         protected string $url,

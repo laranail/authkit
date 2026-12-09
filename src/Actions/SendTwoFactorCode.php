@@ -8,11 +8,11 @@ use Illuminate\Contracts\Config\Repository;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Simtabi\Laranail\AuthKit\Enums\TwoFactorMethod;
-use Simtabi\Laranail\AuthKit\Services\OneTimeCodes;
 use Simtabi\Laranail\AuthKit\Events\OneTimeCodeSent;
 use Simtabi\Laranail\AuthKit\Support\DestinationMask;
 use Simtabi\Laranail\AuthKit\Enums\OneTimeCodePurpose;
 use Simtabi\Laranail\AuthKit\Services\OneTimeCodeIdentity;
+use Simtabi\Laranail\AuthKit\Contracts\OneTimeCodesInterface;
 use Simtabi\Laranail\AuthKit\Enums\OneTimeCodeDeliveryFailure;
 use Simtabi\Laranail\AuthKit\Events\OneTimeCodeDeliveryFailed;
 use Simtabi\Laranail\AuthKit\Exceptions\OneTimeCodeDeliveryException;
@@ -35,7 +35,7 @@ final class SendTwoFactorCode
     public function __construct(
         private Repository $config,
         private Dispatcher $events,
-        private OneTimeCodes $codes,
+        private OneTimeCodesInterface $codes,
         private OneTimeCodeIdentity $identity,
         private OneTimeCodeChannelRegistryInterface $channels,
     ) {}

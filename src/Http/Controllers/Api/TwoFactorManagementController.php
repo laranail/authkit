@@ -12,9 +12,9 @@ use Illuminate\Contracts\Config\Repository;
 use Illuminate\Validation\ValidationException;
 use Simtabi\Laranail\AuthKit\Enums\TwoFactorMethod;
 use Simtabi\Laranail\AuthKit\Enums\OneTimeCodePurpose;
-use Simtabi\Laranail\AuthKit\Services\OneTimeCodeLimits;
-use Simtabi\Laranail\AuthKit\Services\TwoFactorAuthentication;
+use Simtabi\Laranail\AuthKit\Contracts\OneTimeCodeLimitsInterface;
 use Simtabi\Laranail\AuthKit\Exceptions\OneTimeCodeDeliveryException;
+use Simtabi\Laranail\AuthKit\Contracts\TwoFactorAuthenticationInterface;
 use Simtabi\Laranail\AuthKit\Http\Controllers\Concerns\ResolvesAuthenticatedUser;
 
 final class TwoFactorManagementController
@@ -25,7 +25,7 @@ final class TwoFactorManagementController
         private \Illuminate\Contracts\Hashing\Hasher $hasher,
     ) {}
 
-    public function show(Request $request, TwoFactorAuthentication $twoFactor): JsonResponse
+    public function show(Request $request, TwoFactorAuthenticationInterface $twoFactor): JsonResponse
     {
         $user = $this->authenticatedUser($request);
 
@@ -43,8 +43,8 @@ final class TwoFactorManagementController
 
     public function begin(
         Request $request,
-        TwoFactorAuthentication $twoFactor,
-        OneTimeCodeLimits $limits,
+        TwoFactorAuthenticationInterface $twoFactor,
+        OneTimeCodeLimitsInterface $limits,
     ): JsonResponse {
         $validated = $request->validate([
             'password' => ['required', 'string'],
@@ -62,7 +62,8 @@ final class TwoFactorManagementController
             abort(409, __('laranail/authkit::messages.two_factor_already_enabled'));
         }
 
-        $method = TwoFactorMethod::tryFrom($validated['method'] ?? TwoFactorMethod::TOTP->value);
+        // `from()`: the rule above already refused anything the enum does not hold.
+        $method = TwoFactorMethod::from($validated['method'] ?? TwoFactorMethod::TOTP->value);
 
         if ($method === TwoFactorMethod::TOTP || $method === TwoFactorMethod::NONE) {
             return response()->json([
@@ -96,8 +97,8 @@ final class TwoFactorManagementController
      */
     public function sendCode(
         Request $request,
-        TwoFactorAuthentication $twoFactor,
-        OneTimeCodeLimits $limits,
+        TwoFactorAuthenticationInterface $twoFactor,
+        OneTimeCodeLimitsInterface $limits,
         Repository $config,
     ): JsonResponse {
         $validated = $request->validate([
@@ -127,7 +128,7 @@ final class TwoFactorManagementController
         ]])->header('Cache-Control', 'no-store');
     }
 
-    public function confirm(Request $request, TwoFactorAuthentication $twoFactor): JsonResponse
+    public function confirm(Request $request, TwoFactorAuthenticationInterface $twoFactor): JsonResponse
     {
         // The method's own code, not a written-out shape: a channel code's length is configuration.
         $user = $this->authenticatedUser($request);
@@ -144,7 +145,7 @@ final class TwoFactorManagementController
         ])->header('Cache-Control', 'no-store');
     }
 
-    public function disable(Request $request, TwoFactorAuthentication $twoFactor): JsonResponse
+    public function disable(Request $request, TwoFactorAuthenticationInterface $twoFactor): JsonResponse
     {
         $user = $this->authenticatedUser($request);
 
@@ -160,7 +161,7 @@ final class TwoFactorManagementController
         return response()->json(['status' => 'success', 'data' => ['method' => 'none']]);
     }
 
-    public function regenerateRecoveryCodes(Request $request, TwoFactorAuthentication $twoFactor): JsonResponse
+    public function regenerateRecoveryCodes(Request $request, TwoFactorAuthenticationInterface $twoFactor): JsonResponse
     {
         $user = $this->authenticatedUser($request);
 

@@ -7,9 +7,9 @@ namespace Simtabi\Laranail\AuthKit\Actions;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Laravel\Fortify\Contracts\UpdatesUserPasswords;
-use Simtabi\Laranail\AuthKit\Services\AccountLockout;
-use Simtabi\Laranail\AuthKit\Services\BrowserSessionService;
-use Simtabi\Laranail\AuthKit\Services\UserValidationService;
+use Simtabi\Laranail\AuthKit\Contracts\AccountLockoutInterface;
+use Simtabi\Laranail\AuthKit\Contracts\UserValidationInterface;
+use Simtabi\Laranail\AuthKit\Contracts\BrowserSessionsInterface;
 use Simtabi\Laranail\AuthKit\Http\Requests\UpdatePasswordRequest;
 use Simtabi\Laranail\AuthKit\Contracts\TokenIssuerRegistryInterface;
 
@@ -17,13 +17,13 @@ class UpdateUserPassword implements UpdatesUserPasswords
 {
     public function __construct(
         private \Illuminate\Contracts\Hashing\Hasher $hasher,
-        private UserValidationService $validation,
+        private UserValidationInterface $validation,
         private TokenIssuerRegistryInterface $issuers,
         private \Illuminate\Contracts\Auth\Factory $auth,
         private \Illuminate\Http\Request $request,
-        private BrowserSessionService $sessions,
+        private BrowserSessionsInterface $sessions,
         private \Illuminate\Contracts\Events\Dispatcher $events,
-        private AccountLockout $lockout,
+        private AccountLockoutInterface $lockout,
     ) {}
 
     /**

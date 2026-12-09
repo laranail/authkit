@@ -12,7 +12,7 @@ use Simtabi\Laranail\AuthKit\Support\AuthKit;
 use Simtabi\Laranail\AuthKit\Enums\AuthStatus;
 use Simtabi\Laranail\AuthKit\Support\AuthResult;
 use Illuminate\Contracts\Auth\Factory as AuthFactory;
-use Simtabi\Laranail\AuthKit\Services\AccountLockout;
+use Simtabi\Laranail\AuthKit\Contracts\AccountLockoutInterface;
 use Simtabi\Laranail\AuthKit\Contracts\AttemptEmailPasswordLoginInterface;
 
 class AttemptEmailPasswordLogin implements AttemptEmailPasswordLoginInterface
@@ -20,10 +20,10 @@ class AttemptEmailPasswordLogin implements AttemptEmailPasswordLoginInterface
     public function __construct(
         private AuthFactory $auth,
         private RateLimiter $limiter,
-        private AccountLockout $lockout,
+        private AccountLockoutInterface $lockout,
         private \Illuminate\Contracts\Config\Repository $config,
         private \Illuminate\Contracts\Events\Dispatcher $events,
-        private \Simtabi\Laranail\AuthKit\Services\LoginRiskAssessor $risk,
+        private \Simtabi\Laranail\AuthKit\Contracts\LoginRiskAssessorInterface $risk,
     ) {}
 
     #[NoDiscard('a verification result that is not acted on lets the request through')]

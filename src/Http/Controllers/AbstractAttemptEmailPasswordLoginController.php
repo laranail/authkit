@@ -152,7 +152,7 @@ abstract class AbstractAttemptEmailPasswordLoginController extends AbstractAuthC
 
     private function lockedUntilReset(AuthResult $result): bool
     {
-        return $result->retryAfterSeconds === \Simtabi\Laranail\AuthKit\Services\AccountLockout::UNTIL_RESET;
+        return $result->retryAfterSeconds === \Simtabi\Laranail\AuthKit\Contracts\AccountLockoutInterface::UNTIL_RESET;
     }
 
     private function lockedMessage(AuthResult $result): string

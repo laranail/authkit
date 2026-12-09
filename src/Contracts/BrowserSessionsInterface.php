@@ -1,0 +1,44 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Simtabi\Laranail\AuthKit\Contracts;
+
+use Illuminate\Support\Collection;
+use Illuminate\Contracts\Auth\Authenticatable;
+
+/**
+ * The seam in front of `Services\BrowserSessionService`, which the provider binds to it.
+ *
+ * Type against this, not the class: an application replaces or decorates it with
+ * `$app->extend(BrowserSessionsInterface::class, fn ($inner) => new MyDecorator($inner))`, and only callers
+ * that ask for the interface see the decorator.
+ */
+interface BrowserSessionsInterface
+{
+    /** Whether sessions are stored somewhere this service can actually read. */
+    public function isSupported(): bool;
+
+    /**
+     * Every session row belonging to a user, most recently active first.
+     *
+     * The current device is flagged rather than filtered out, because a device list whose own
+     * entry is missing reads as though something is wrong with it.
+     *
+     * @return Collection<int, object{id: string, ip_address: ?string, user_agent: ?string, last_activity: int, is_current_device: bool}>
+     */
+    public function forUser(Authenticatable $user, ?string $currentSessionId = null): Collection;
+
+    /**
+     * Delete every session row for a user except the one they are using.
+     *
+     * Laravel's own `logoutOtherDevices()` only rotates the password hash held in each session,
+     * which invalidates the other browsers on their next request but leaves their rows in place.
+     * Those rows keep the devices showing as active in any list built from the table, so someone
+     * who has just signed out a stolen laptop still sees it there. Deleting the rows is what makes
+     * the action match what it says it does.
+     *
+     * @return int the number of rows removed
+     */
+    public function deleteOthersFor(Authenticatable $user, ?string $currentSessionId = null): int;
+}

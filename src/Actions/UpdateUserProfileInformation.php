@@ -7,16 +7,16 @@ namespace Simtabi\Laranail\AuthKit\Actions;
 use Illuminate\Support\Str;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Contracts\Auth\Authenticatable;
-use Simtabi\Laranail\AuthKit\Services\EmailChange;
 use Laravel\Fortify\Contracts\UpdatesUserProfileInformation;
-use Simtabi\Laranail\AuthKit\Services\UserValidationService;
+use Simtabi\Laranail\AuthKit\Contracts\EmailChangeInterface;
+use Simtabi\Laranail\AuthKit\Contracts\UserValidationInterface;
 use Simtabi\Laranail\AuthKit\Http\Requests\UpdateProfileInformationRequest;
 
 class UpdateUserProfileInformation implements UpdatesUserProfileInformation
 {
     public function __construct(
-        private UserValidationService $validation,
-        private EmailChange $emailChange,
+        private UserValidationInterface $validation,
+        private EmailChangeInterface $emailChange,
         private \Illuminate\Contracts\Events\Dispatcher $events,
     ) {}
 

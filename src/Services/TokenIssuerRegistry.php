@@ -9,6 +9,7 @@ use InvalidArgumentException;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Simtabi\Laranail\AuthKit\Support\TokenResult;
 use Simtabi\Laranail\AuthKit\Contracts\TokenIssuerInterface;
+use Simtabi\Laranail\AuthKit\Contracts\AccountLockoutInterface;
 use Simtabi\Laranail\AuthKit\Contracts\TokenIssuerRegistryInterface;
 
 class TokenIssuerRegistry implements TokenIssuerRegistryInterface
@@ -19,7 +20,7 @@ class TokenIssuerRegistry implements TokenIssuerRegistryInterface
     public function __construct(
         private \Illuminate\Contracts\Config\Repository $config,
         private \Illuminate\Contracts\Events\Dispatcher $events,
-        private AccountLockout $lockout,
+        private AccountLockoutInterface $lockout,
     ) {}
 
     public function register(string $driver, TokenIssuerInterface $issuer): void

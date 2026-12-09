@@ -117,6 +117,22 @@ class AuthKitServiceProvider extends PackageServiceProvider
 
             return $registry;
         });
+        // One interface per service, bound to the shipped class: an application replaces or
+        // decorates any of them with `$app->extend()`. Bound to the class name rather than built
+        // here, so each resolves through the class's own binding and keeps its lifetime: a
+        // singleton stays one, and the per-request risk assessor stays scoped.
+        $this->app->bind(Contracts\AccountLockoutInterface::class, Services\AccountLockout::class);
+        $this->app->bind(Contracts\BrowserSessionsInterface::class, Services\BrowserSessionService::class);
+        $this->app->bind(Contracts\EmailChangeInterface::class, Services\EmailChange::class);
+        $this->app->bind(Contracts\LoginRiskAssessorInterface::class, Services\LoginRiskAssessor::class);
+        $this->app->bind(Contracts\OneTimeCodeLimitsInterface::class, Services\OneTimeCodeLimits::class);
+        $this->app->bind(Contracts\OneTimeCodesInterface::class, Services\OneTimeCodes::class);
+        $this->app->bind(Contracts\SecurityNoticesInterface::class, Services\SecurityNotices::class);
+        $this->app->bind(Contracts\TurnstileInterface::class, Services\Turnstile::class);
+        $this->app->bind(Contracts\TwoFactorAuthenticationInterface::class, Services\TwoFactorAuthentication::class);
+        $this->app->bind(Contracts\TwoFactorChallengesInterface::class, Services\TwoFactorChallenges::class);
+        $this->app->bind(Contracts\UserValidationInterface::class, Services\UserValidationService::class);
+
         $this->app->bind(abstract: Contracts\ListBrowserSessionsInterface::class, concrete: Actions\ListBrowserSessions::class);
         $this->app->bind(abstract: Contracts\LogoutOtherBrowserSessionsInterface::class, concrete: Actions\LogoutOtherBrowserSessions::class);
 
@@ -135,7 +151,7 @@ class AuthKitServiceProvider extends PackageServiceProvider
                 $app->make(ConfigRepository::class),
                 $app->make(EventDispatcher::class),
                 $app->make(\Illuminate\Contracts\Notifications\Dispatcher::class),
-                $app->make(Services\AccountLockout::class),
+                $app->make(Contracts\AccountLockoutInterface::class),
                 $checks,
             );
         });
@@ -149,7 +165,7 @@ class AuthKitServiceProvider extends PackageServiceProvider
         // Passkeys, social providers and pending browser MFA may call a session guard directly.
         // Reject those sign-ins too, undoing the guard's staged session/remember-cookie changes.
         $this->app->make(EventDispatcher::class)->listen(\Illuminate\Auth\Events\Login::class, function (\Illuminate\Auth\Events\Login $event): void {
-            $lockout = $this->app->make(Services\AccountLockout::class);
+            $lockout = $this->app->make(Contracts\AccountLockoutInterface::class);
             $remaining = $lockout->retryAfter($event->user, $event->guard);
             if ($remaining === 0) {
                 return;
@@ -342,7 +358,7 @@ class AuthKitServiceProvider extends PackageServiceProvider
      */
     private function recordLoginRisk(\Illuminate\Contracts\Auth\Authenticatable $user, ?string $guard, bool $successful): void
     {
-        $assessor = $this->app->make(Services\LoginRiskAssessor::class);
+        $assessor = $this->app->make(Contracts\LoginRiskAssessorInterface::class);
 
         if (! $assessor->enabled()) {
             return;

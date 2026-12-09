@@ -15,14 +15,14 @@ use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Validation\ValidationException;
 use Illuminate\Contracts\Auth\CanResetPassword;
 use Illuminate\Contracts\Translation\Translator;
-use Simtabi\Laranail\AuthKit\Services\EmailChange;
 use Simtabi\Laranail\AuthKit\Enums\TwoFactorMethod;
 use Simtabi\Laranail\AuthKit\Events\AccountDeleted;
 use Illuminate\Contracts\Auth\PasswordBrokerFactory;
 use Simtabi\Laranail\AuthKit\Events\AccountDeleting;
 use Simtabi\Laranail\AuthKit\Enums\OneTimeCodePurpose;
 use Simtabi\Laranail\AuthKit\Contracts\DeleteUserInterface;
-use Simtabi\Laranail\AuthKit\Services\BrowserSessionService;
+use Simtabi\Laranail\AuthKit\Contracts\EmailChangeInterface;
+use Simtabi\Laranail\AuthKit\Contracts\BrowserSessionsInterface;
 use Simtabi\Laranail\AuthKit\Contracts\TokenIssuerRegistryInterface;
 use Illuminate\Auth\Passwords\PasswordBroker as ConcretePasswordBroker;
 
@@ -35,11 +35,11 @@ final class DeleteUser implements DeleteUserInterface
         private Translator $translator,
         private PasswordBrokerFactory $passwords,
         private TokenIssuerRegistryInterface $issuers,
-        private BrowserSessionService $sessions,
-        private EmailChange $emailChanges,
-        private \Simtabi\Laranail\AuthKit\Services\AccountLockout $lockout,
-        private \Simtabi\Laranail\AuthKit\Services\LoginRiskAssessor $loginRisk,
-        private \Simtabi\Laranail\AuthKit\Services\OneTimeCodes $codes,
+        private BrowserSessionsInterface $sessions,
+        private EmailChangeInterface $emailChanges,
+        private \Simtabi\Laranail\AuthKit\Contracts\AccountLockoutInterface $lockout,
+        private \Simtabi\Laranail\AuthKit\Contracts\LoginRiskAssessorInterface $loginRisk,
+        private \Simtabi\Laranail\AuthKit\Contracts\OneTimeCodesInterface $codes,
         private \Simtabi\Laranail\AuthKit\Services\OneTimeCodeIdentity $identity,
     ) {}
 

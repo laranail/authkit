@@ -14,9 +14,11 @@ use Illuminate\Contracts\Auth\Authenticatable;
 use Simtabi\Laranail\AuthKit\Enums\TwoFactorMethod;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Simtabi\Laranail\AuthKit\Enums\OneTimeCodePurpose;
+use Simtabi\Laranail\AuthKit\Contracts\OneTimeCodesInterface;
 use Laravel\Fortify\Contracts\TwoFactorAuthenticationProvider;
+use Simtabi\Laranail\AuthKit\Contracts\TwoFactorAuthenticationInterface;
 
-final class TwoFactorAuthentication
+final class TwoFactorAuthentication implements TwoFactorAuthenticationInterface
 {
     /** `RecoveryCode::generate()` emits 21 characters; asserted, not assumed, in RecoveryCodeTest. */
     private const int RECOVERY_CODE_LENGTH = 21;
@@ -38,7 +40,7 @@ final class TwoFactorAuthentication
 
     public function __construct(
         private TwoFactorAuthenticationProvider $provider,
-        private OneTimeCodes $codes,
+        private OneTimeCodesInterface $codes,
         private OneTimeCodeIdentity $identity,
         private \Simtabi\Laranail\AuthKit\Actions\SendTwoFactorCode $codeSender,
         private \Illuminate\Contracts\Config\Repository $config,

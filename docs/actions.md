@@ -44,6 +44,8 @@ Depend on the matching `Simtabi\Laranail\AuthKit\Contracts` interfaces for crede
 session login/logout and token issuance. Fortify actions implement the corresponding
 `Laravel\Fortify\Contracts` interfaces. Replace a binding in an application service provider and
 retain its validation, guard and factor requirements. See [Getting started](getting-started.md).
+The services behind these actions are seams too; [Extending AuthKit](extending.md) shows how to
+decorate one.
 
 Direct credential checks and token issuance do not constitute a complete two-factor login flow;
 use the shipped login/challenge controllers or explicitly preserve their factor checks.

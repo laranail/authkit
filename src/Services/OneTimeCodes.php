@@ -11,6 +11,7 @@ use InvalidArgumentException;
 use Illuminate\Support\Carbon;
 use Illuminate\Contracts\Config\Repository;
 use Simtabi\Laranail\AuthKit\Models\OneTimeCode;
+use Simtabi\Laranail\AuthKit\Contracts\OneTimeCodesInterface;
 
 /**
  * An identifier-keyed store of expiring one-time codes with a per-code attempt budget.
@@ -24,7 +25,7 @@ use Simtabi\Laranail\AuthKit\Models\OneTimeCode;
  * an application that changed a setting afterwards kept the values resolved first -- which is why
  * its own suite needed a forgetInstance()/clearResolvedInstance() helper at eight call sites.
  */
-final class OneTimeCodes
+final class OneTimeCodes implements OneTimeCodesInterface
 {
     public function __construct(private Repository $config) {}
 
@@ -117,8 +118,8 @@ final class OneTimeCodes
      * Called where an outstanding code must not outlive the thing it was issued against: disabling
      * the factor, deleting the account, and a delivery that failed after the row was written.
      *
-     * The table is checked rather than the failure caught. The migration is publish-only, so an
-     * application that never enabled a code feature does not have the table -- and `DeleteUser`
+     * The table is checked rather than the failure caught. An application that set
+     * `run_migrations` false and never published this migration does not have the table -- and `DeleteUser`
      * runs inside a transaction, where a failed statement aborts the whole transaction on
      * PostgreSQL, so catching afterwards would take the account deletion down with it.
      */

@@ -10,23 +10,23 @@ use Illuminate\Contracts\Cache\LockProvider;
 use Illuminate\Validation\ValidationException;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Simtabi\Laranail\AuthKit\Support\UserModelResolver;
-use Simtabi\Laranail\AuthKit\Services\OneTimeCodeLimits;
-use Simtabi\Laranail\AuthKit\Services\TwoFactorAuthentication;
 use Simtabi\Laranail\AuthKit\Contracts\IssueTokenForUserInterface;
+use Simtabi\Laranail\AuthKit\Contracts\OneTimeCodeLimitsInterface;
+use Simtabi\Laranail\AuthKit\Contracts\TwoFactorAuthenticationInterface;
 
 final class TwoFactorChallengeController
 {
     public function __construct(
         private \Illuminate\Contracts\Cache\Repository $cache,
-        private \Simtabi\Laranail\AuthKit\Services\AccountLockout $lockout,
-        private \Simtabi\Laranail\AuthKit\Services\LoginRiskAssessor $risk,
+        private \Simtabi\Laranail\AuthKit\Contracts\AccountLockoutInterface $lockout,
+        private \Simtabi\Laranail\AuthKit\Contracts\LoginRiskAssessorInterface $risk,
     ) {}
 
     public function __invoke(
         Request $request,
-        TwoFactorAuthentication $twoFactor,
+        TwoFactorAuthenticationInterface $twoFactor,
         IssueTokenForUserInterface $issuer,
-        OneTimeCodeLimits $limits,
+        OneTimeCodeLimitsInterface $limits,
     ): JsonResponse {
         $validated = $request->validate([
             'challenge_token' => ['required', 'string', 'size:64'],

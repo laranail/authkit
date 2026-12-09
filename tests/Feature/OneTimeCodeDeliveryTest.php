@@ -123,7 +123,7 @@ it('forgets a code without consuming one, and tolerates a missing table', functi
 
     expect($codes->validate($identity, $code->token))->toBeFalse();
 
-    // The migration is publish-only, so an application that enabled no code feature has no table.
+    // An application that set run_migrations false and never published this migration has no table.
     // DeleteUser calls this inside a transaction, where a failed statement aborts the whole
     // transaction on PostgreSQL -- so the table is checked, not the failure caught.
     config(['laranail.authkit.one_time_codes.table' => 'authkit_codes_that_do_not_exist']);

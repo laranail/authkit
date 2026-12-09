@@ -37,12 +37,6 @@ parameters:
 			path: src/Http/Controllers/AbstractVerifyEmailController.php
 
 		-
-			message: '#^Parameter \#2 \$method of method Simtabi\\Laranail\\AuthKit\\Services\\TwoFactorAuthentication\:\:beginChannel\(\) expects Simtabi\\Laranail\\AuthKit\\Enums\\TwoFactorMethod, Simtabi\\Laranail\\AuthKit\\Enums\\TwoFactorMethod\|null given\.$#'
-			identifier: argument.type
-			count: 1
-			path: src/Http/Controllers/Api/TwoFactorManagementController.php
-
-		-
 			message: '#^Parameter \#2 \$models of method Simtabi\\Laranail\\AuthKit\\Http\\Middleware\\AuthorizeForGuard\:\:arguments\(\) expects list\<string\>, array\<int\<0, max\>\|string, string\> given\.$#'
 			identifier: argument.type
 			count: 1

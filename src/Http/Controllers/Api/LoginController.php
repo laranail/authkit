@@ -7,16 +7,17 @@ namespace Simtabi\Laranail\AuthKit\Http\Controllers\Api;
 use Throwable;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
-use Simtabi\Laranail\AuthKit\Services;
 use Simtabi\Laranail\AuthKit\Support\AuthKit;
 use Simtabi\Laranail\AuthKit\Enums\AuthStatus;
 use Simtabi\Laranail\AuthKit\Support\AuthResult;
 use Simtabi\Laranail\AuthKit\Enums\TwoFactorMethod;
 use Simtabi\Laranail\AuthKit\Enums\OneTimeCodePurpose;
-use Simtabi\Laranail\AuthKit\Services\OneTimeCodeLimits;
 use Simtabi\Laranail\AuthKit\Contracts\LoginUserInterface;
-use Simtabi\Laranail\AuthKit\Services\TwoFactorAuthentication;
 use Simtabi\Laranail\AuthKit\Contracts\IssueTokenForUserInterface;
+use Simtabi\Laranail\AuthKit\Contracts\LoginRiskAssessorInterface;
+use Simtabi\Laranail\AuthKit\Contracts\OneTimeCodeLimitsInterface;
+use Simtabi\Laranail\AuthKit\Contracts\TwoFactorChallengesInterface;
+use Simtabi\Laranail\AuthKit\Contracts\TwoFactorAuthenticationInterface;
 use Simtabi\Laranail\AuthKit\Contracts\AttemptEmailPasswordLoginInterface;
 use Simtabi\Laranail\AuthKit\Http\Requests\AttemptEmailPasswordLoginRequest;
 use Simtabi\Laranail\AuthKit\Http\Controllers\AbstractAttemptEmailPasswordLoginController;
@@ -26,10 +27,10 @@ class LoginController extends AbstractAttemptEmailPasswordLoginController
     public function __construct(
         private IssueTokenForUserInterface $issuer,
         private \Illuminate\Contracts\Config\Repository $config,
-        private TwoFactorAuthentication $twoFactor,
-        private OneTimeCodeLimits $limits,
-        private Services\TwoFactorChallenges $challenges,
-        private Services\LoginRiskAssessor $risk,
+        private TwoFactorAuthenticationInterface $twoFactor,
+        private OneTimeCodeLimitsInterface $limits,
+        private TwoFactorChallengesInterface $challenges,
+        private LoginRiskAssessorInterface $risk,
     ) {}
 
     public function store(

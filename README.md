@@ -92,6 +92,7 @@ The documentation lives in this repository under [`docs/`](docs/).
 - [Getting started](docs/getting-started.md) — authenticate a user with the core alone
 - [Configuration](docs/configuration.md) — guard, rate limits, and Fortify features
 - [Architecture](docs/architecture.md) — layering, what is delegated to Fortify, the extension seams
+- [Extending AuthKit](docs/extending.md) — decorate or replace any service, limiter or setting from the application
 - [Security](docs/security.md) — the guarantees this package makes and the ones it does not
 - [Release](docs/release.md) — versioning, tagging, and ordering across the family
 

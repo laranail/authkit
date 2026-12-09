@@ -18,19 +18,11 @@ use Illuminate\Contracts\Translation\Translator;
 use Simtabi\Laranail\AuthKit\Support\AccountKey;
 use Simtabi\Laranail\AuthKit\Events\AccountLocked;
 use Simtabi\Laranail\AuthKit\Events\AccountUnlocked;
+use Simtabi\Laranail\AuthKit\Contracts\AccountLockoutInterface;
 use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
 
-final class AccountLockout
+final class AccountLockout implements AccountLockoutInterface
 {
-    /**
-     * What retryAfter() answers for a lock that only a password reset lifts.
-     *
-     * It is above zero, so every caller that reads "more than zero" as "locked" still refuses the
-     * sign-in. It is not a number of seconds: compare against it before showing a wait or setting
-     * a `Retry-After` header.
-     */
-    public const int UNTIL_RESET = PHP_INT_MAX;
-
     /**
      * How `locked_until` stores a lock with no expiry. A timed lock stores a Unix time in the
      * future, which is never zero, so the two cannot be confused. The terms are fixed when the

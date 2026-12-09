@@ -8,15 +8,15 @@ use Illuminate\Validation\Rule;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Simtabi\Laranail\AuthKit\Support\UserModelResolver;
 use Simtabi\Laranail\AuthKit\Http\Requests\RegisterRequest;
-use Simtabi\Laranail\AuthKit\Services\UserValidationService;
 use Simtabi\Laranail\AuthKit\Services\UserProvisioningService;
+use Simtabi\Laranail\AuthKit\Contracts\UserValidationInterface;
 use Laravel\Fortify\Contracts\CreatesNewUsers as FortifyCreateNewUser;
 
 class CreateNewUser implements FortifyCreateNewUser
 {
     public function __construct(
         private UserProvisioningService $provisioning,
-        private UserValidationService $validation,
+        private UserValidationInterface $validation,
         private \Illuminate\Contracts\Events\Dispatcher $events,
     ) {}
 

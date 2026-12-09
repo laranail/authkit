@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Contracts\Debug\ExceptionHandler;
 use Simtabi\Laranail\AuthKit\Enums\SecurityChange;
 use Illuminate\Contracts\Config\Repository as Config;
+use Simtabi\Laranail\AuthKit\Contracts\SecurityNoticesInterface;
 use Simtabi\Laranail\AuthKit\Notifications\AccountSecurityChanged;
 use Illuminate\Contracts\Notifications\Dispatcher as Notifications;
 
@@ -19,7 +20,7 @@ use Illuminate\Contracts\Notifications\Dispatcher as Notifications;
  * mail transport that fails is reported to the application's exception handler and the change
  * stands: failing the request would tell someone whose password did change that it had not.
  */
-final readonly class SecurityNotices
+final readonly class SecurityNotices implements SecurityNoticesInterface
 {
     public function __construct(
         private Config $config,

@@ -9,6 +9,7 @@ use Illuminate\Database\Query\Builder;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Config\Repository as Config;
+use Simtabi\Laranail\AuthKit\Contracts\BrowserSessionsInterface;
 
 /**
  * Reads and prunes the rows behind a user's signed-in browsers.
@@ -24,7 +25,7 @@ use Illuminate\Contracts\Config\Repository as Config;
  * the current-device comparison are infrastructure details, and an action that reached for them
  * directly would have to be rewritten by anyone storing sessions elsewhere.
  */
-class BrowserSessionService
+class BrowserSessionService implements BrowserSessionsInterface
 {
     public function __construct(
         private readonly DatabaseManager $db,
