@@ -24,11 +24,32 @@ class OneTimeCode extends Model
 
     protected $guarded = [];
 
-    protected $table = 'authkit_one_time_codes';
-
     public static function newFactory(): OneTimeCodeFactory
     {
         return new OneTimeCodeFactory;
+    }
+
+    /**
+     * The configured table, which Eloquent would otherwise infer as `one_time_codes`.
+     *
+     * Overridable so an application coming off laranail/otp can keep its populated table with
+     * `'table' => 'otps'` instead of migrating the rows. Eloquent builds models with `new`, so
+     * there is no constructor for the configuration repository to be injected into.
+     */
+    public function getTable(): string
+    {
+        // @facade-call-exempt: Eloquent constructs models directly; resolved per call, never retained.
+        return (string) config(key: 'laranail.authkit.one_time_codes.table', default: 'authkit_one_time_codes');
+    }
+
+    /**
+     * The configured connection. An explicitly set one still wins, so Eloquent's own hydration
+     * path, which calls setConnection() on every model it builds, is unaffected.
+     */
+    public function getConnectionName(): ?string
+    {
+        // @facade-call-exempt: Eloquent constructs models directly; resolved per call, never retained.
+        return $this->connection ?? config(key: 'laranail.authkit.one_time_codes.connection');
     }
 
     /**

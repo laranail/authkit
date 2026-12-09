@@ -8,6 +8,7 @@ use RuntimeException;
 use SensitiveParameter;
 use InvalidArgumentException;
 use Illuminate\Support\Carbon;
+use Illuminate\Contracts\Config\Repository;
 use Simtabi\Laranail\AuthKit\Models\OneTimeCode;
 
 /**
@@ -16,25 +17,15 @@ use Simtabi\Laranail\AuthKit\Models\OneTimeCode;
  * Not TOTP. `Services\TwoFactorAuthentication` owns the time-based codes an authenticator app
  * derives from a shared secret; this issues a code the application delivers and the user types
  * back, which is what an emailed or texted factor and a code sign-in are built on.
+ *
+ * Every setting is read at call time from the injected repository, never captured in the
+ * constructor. laranail/otp bound this as a singleton over five constructor scalars, so a test or
+ * an application that changed a setting afterwards kept the values resolved first -- which is why
+ * its own suite needed a forgetInstance()/clearResolvedInstance() helper at eight call sites.
  */
 final class OneTimeCodes
 {
-    /**
-     * @param int $maxAttempts wrong codes an identifier may submit before its active code is deleted
-     * @param string $key the application key; codes are stored as an HMAC keyed with it
-     */
-    public function __construct(
-        private int $length,
-        private int $validity,
-        private string $characters,
-        private int $maxAttempts = 5,
-        #[SensitiveParameter]
-        private string $key = '',
-    ) {
-        if ($this->characters === '') {
-            throw new InvalidArgumentException(message: 'Configuration value [laranail.authkit.one_time_codes.characters] must not be empty.');
-        }
-    }
+    public function __construct(private Repository $config) {}
 
     /**
      * Issue a new code for the identifier, cancelling any code it already holds.
@@ -51,7 +42,7 @@ final class OneTimeCodes
         $code = OneTimeCode::create(attributes: [
             'identifier' => $identifier,
             'token'      => $this->hash(identifier: $identifier, token: $token),
-            'expires_at' => Carbon::now()->addMinutes(value: $this->validity),
+            'expires_at' => Carbon::now()->addMinutes(value: $this->validity()),
         ]);
 
         $code->setRawAttributes(attributes: ['token' => $token] + $code->getAttributes(), sync: true);
@@ -69,14 +60,18 @@ final class OneTimeCodes
      */
     public function validate(string $identifier, #[SensitiveParameter] string $token): bool
     {
+        // Read once, so a setting changed between the two comparisons cannot let a code through
+        // that the reservation had already counted as over budget.
+        $maxAttempts = $this->maxAttempts();
+
         $reserved = OneTimeCode::query()
             ->active()
             ->where(column: 'identifier', operator: '=', value: $identifier)
-            ->where(column: 'attempts', operator: '<', value: $this->maxAttempts)
+            ->where(column: 'attempts', operator: '<', value: $maxAttempts)
             ->increment(column: 'attempts');
 
         if ($reserved === 0) {
-            $this->deleteExhausted(identifier: $identifier);
+            $this->deleteExhausted(identifier: $identifier, maxAttempts: $maxAttempts);
 
             return false;
         }
@@ -85,14 +80,14 @@ final class OneTimeCodes
             ->active()
             ->where(column: 'identifier', operator: '=', value: $identifier)
             ->where(column: 'token', operator: '=', value: $this->hash(identifier: $identifier, token: $token))
-            ->where(column: 'attempts', operator: '<=', value: $this->maxAttempts)
+            ->where(column: 'attempts', operator: '<=', value: $maxAttempts)
             ->delete();
 
         if ($consumed > 0) {
             return true;
         }
 
-        $this->deleteExhausted(identifier: $identifier);
+        $this->deleteExhausted(identifier: $identifier, maxAttempts: $maxAttempts);
 
         return false;
     }
@@ -104,41 +99,93 @@ final class OneTimeCodes
      */
     public function validationRules(): array
     {
+        $length = $this->length();
+
         return [
             'required',
             'string',
-            'min:' . $this->length,
-            'max:' . $this->length,
+            'min:' . $length,
+            'max:' . $length,
         ];
     }
 
-    private function deleteExhausted(string $identifier): void
+    private function deleteExhausted(string $identifier, int $maxAttempts): void
     {
         OneTimeCode::query()
             ->where(column: 'identifier', operator: '=', value: $identifier)
-            ->where(column: 'attempts', operator: '>=', value: $this->maxAttempts)
+            ->where(column: 'attempts', operator: '>=', value: $maxAttempts)
             ->delete();
     }
 
     private function hash(string $identifier, #[SensitiveParameter] string $token): string
     {
-        if ($this->key === '') {
+        $key = (string) $this->config->get('app.key');
+
+        if ($key === '') {
             throw new RuntimeException(message: 'The application key [app.key] is not set; one-time codes cannot be stored safely.');
         }
 
-        return hash_hmac(algo: 'sha256', data: $identifier . "\0" . $token, key: $this->key);
+        return hash_hmac(algo: 'sha256', data: $identifier . "\0" . $token, key: $key);
     }
 
     private function createRandomToken(): string
     {
-        $characters = mb_str_split(string: $this->characters);
+        $characters = mb_str_split(string: $this->characters());
         $last = count(value: $characters) - 1;
+        $length = $this->length();
         $token = '';
 
-        for ($i = 0; $i < $this->length; $i++) {
+        for ($i = 0; $i < $length; $i++) {
             $token .= $characters[random_int(min: 0, max: $last)];
         }
 
         return $token;
+    }
+
+    private function length(): int
+    {
+        return $this->positiveInteger(key: 'laranail.authkit.one_time_codes.length');
+    }
+
+    private function validity(): int
+    {
+        return $this->positiveInteger(key: 'laranail.authkit.one_time_codes.validity_minutes');
+    }
+
+    private function maxAttempts(): int
+    {
+        return $this->positiveInteger(key: 'laranail.authkit.one_time_codes.max_attempts');
+    }
+
+    private function characters(): string
+    {
+        $characters = (string) $this->config->get('laranail.authkit.one_time_codes.characters');
+
+        if ($characters === '') {
+            throw new InvalidArgumentException(message: 'Configuration value [laranail.authkit.one_time_codes.characters] must not be empty.');
+        }
+
+        return $characters;
+    }
+
+    /**
+     * Read a setting that must be a whole number of at least 1.
+     *
+     * Values set in .env arrive as strings ("8"), and the shipped config deliberately does not
+     * cast them, so an invalid value reaches this check instead of being coerced past it.
+     */
+    private function positiveInteger(string $key): int
+    {
+        $value = filter_var(
+            value: $this->config->get($key),
+            filter: FILTER_VALIDATE_INT,
+            options: ['options' => ['min_range' => 1]],
+        );
+
+        if ($value === false) {
+            throw new InvalidArgumentException(message: "Configuration value [{$key}] must be a positive integer.");
+        }
+
+        return $value;
     }
 }
