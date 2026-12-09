@@ -19,8 +19,8 @@ Authenticated API clients use these endpoints (default prefix `/api/auth`):
 | `GET /api/auth/user/email-change/verify?token=…` | Authenticated verification URL used by the default email notification. |
 | `DELETE /api/auth/user/email-change` | Cancels the pending change; returns `data.pending: null`. |
 
-All endpoints require an accepted token guard and are throttled to six requests per minute, in
-addition to the API group limit. Responses use `status: success`, `data.pending`, and `Cache-Control:
+All endpoints require an accepted token guard and share one limiter, six requests a minute by
+default (`laranail.authkit.throttles.email_change`), in addition to the API group limit. Responses use `status: success`, `data.pending`, and `Cache-Control:
 no-store`. Validation errors return `422`; unauthenticated requests return `401`.
 
 The 256-bit random proof expires after `laranail.authkit.email_change.expires_after_minutes`

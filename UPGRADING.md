@@ -37,6 +37,21 @@ An application that already published it needs nothing more. To defer, set
 - A test suite that signs users in needs the table too; see
   [testing](docs/testing.md#account-lockout-in-your-own-suite).
 
+## API throttles are named limiters
+
+Every throttled API endpoint now names a limiter, `laranail-authkit-<endpoint>`, whose budget is
+`laranail.authkit.throttles.<endpoint>`; the defaults are the numbers the routes carried before. See
+[API routes](docs/api-routes.md#throttles) for the table.
+
+- **Code that matched the route middleware string** (`throttle:10,1,authkit-register:`) now sees
+  `throttle:laranail-authkit-register`.
+- **A limiter replaced under an old name keeps working.** `authkit-two-factor-challenge`,
+  `authkit-passwordless` and `authkit-one-time-code-send` are deprecated but still registered, and the
+  renamed limiter defers to a replacement registered under the old name. Move the replacement to the
+  new name before 1.0.
+- **A published config without a `throttles` block** gets the shipped one, since Laravel merges a
+  package's defaults one top-level key deep.
+
 ## `php artisan migrate` creates every table
 
 The package now hands the migrator its own migrations. The next `php artisan migrate` creates every

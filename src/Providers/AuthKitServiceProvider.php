@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Simtabi\Laranail\AuthKit\Providers;
 
+use Closure;
 use Laravel\Fortify\Fortify;
 use Laravel\Passkeys\Passkeys;
 use Simtabi\Laranail\AuthKit\Actions;
@@ -252,23 +253,87 @@ class AuthKitServiceProvider extends PackageServiceProvider
      * `by()` sets the key explicitly, so these counters collide with nothing -- not with each
      * other, and not with the group's.
      */
+    /**
+     * One named limiter per throttled endpoint, each with its own counter and its own setting.
+     *
+     * Names are vendor-scoped, because the limiter registry is a flat map an application and other
+     * packages write to as well. An application changes a budget in `laranail.authkit.throttles`,
+     * or replaces a limiter outright by registering the same name from its own provider, which
+     * boots after this one.
+     */
     private function registerRateLimiters(): void
     {
         $limiter = $this->app->make(\Illuminate\Cache\RateLimiter::class);
 
-        $limiter->for('authkit-two-factor-challenge', fn (\Illuminate\Http\Request $request) => \Illuminate\Cache\RateLimiting\Limit::perMinute(
+        $limiter->for('laranail-authkit-register', $this->endpointLimit('register', 10, 1));
+        $limiter->for('laranail-authkit-login', $this->endpointLimit('login', 10, 1));
+        $limiter->for('laranail-authkit-password-email', $this->endpointLimit('password_email', 10, 1));
+        $limiter->for('laranail-authkit-password-reset', $this->endpointLimit('password_reset', 10, 1));
+        $limiter->for('laranail-authkit-verification-send', $this->endpointLimit('verification_send', 6, 1));
+        $limiter->for('laranail-authkit-verification-verify', $this->endpointLimit('verification_verify', 6, 1));
+        $limiter->for('laranail-authkit-two-factor-management', $this->endpointLimit('two_factor_management', 10, 1));
+        $limiter->for('laranail-authkit-account-deletion', $this->endpointLimit('account_deletion', 6, 1));
+        // Shared by the email-change routes and the profile update, which can change the address too.
+        $limiter->for('laranail-authkit-email-change', $this->endpointLimit('email_change', 6, 1));
+
+        $twoFactorChallenge = fn (\Illuminate\Http\Request $request) => \Illuminate\Cache\RateLimiting\Limit::perMinute(
             max(1, (int) $this->app->make(ConfigRepository::class)->get('laranail.authkit.two_factor.challenge_attempts_per_minute', 10)),
-        )->by('authkit:2fa-challenge:' . $request->ip()));
+        )->by('authkit:2fa-challenge:' . $request->ip());
 
         // Keyed on the account, so one user cannot spend another's allowance behind a shared IP --
         // and falling back to the address only when there is no authenticated user.
-        $limiter->for('authkit-passwordless', fn (\Illuminate\Http\Request $request) => \Illuminate\Cache\RateLimiting\Limit::perMinute(
+        $passwordless = fn (\Illuminate\Http\Request $request) => \Illuminate\Cache\RateLimiting\Limit::perMinute(
             max(1, (int) $this->app->make(ConfigRepository::class)->get('laranail.authkit.passwordless.attempts_per_minute', 5)),
-        )->by('authkit:passwordless:' . $request->ip()));
+        )->by('authkit:passwordless:' . $request->ip());
 
-        $limiter->for('authkit-one-time-code-send', fn (\Illuminate\Http\Request $request) => \Illuminate\Cache\RateLimiting\Limit::perMinute(
+        $oneTimeCodeSend = fn (\Illuminate\Http\Request $request) => \Illuminate\Cache\RateLimiting\Limit::perMinute(
             max(1, (int) $this->app->make(ConfigRepository::class)->get('laranail.authkit.one_time_code.sends_per_minute', 5)),
-        )->by('authkit:code-send:' . ($request->user()?->getAuthIdentifier() ?? $request->ip())));
+        )->by('authkit:code-send:' . ($request->user()?->getAuthIdentifier() ?? $request->ip()));
+
+        $limiter->for('laranail-authkit-two-factor-challenge', $this->forwardingLimit($limiter, 'authkit-two-factor-challenge', $twoFactorChallenge));
+        $limiter->for('laranail-authkit-passwordless', $this->forwardingLimit($limiter, 'authkit-passwordless', $passwordless));
+        $limiter->for('laranail-authkit-one-time-code-send', $this->forwardingLimit($limiter, 'authkit-one-time-code-send', $oneTimeCodeSend));
+
+        // @deprecated since the next release; removable at 1.0. The names these three limiters had
+        // before they were vendor-scoped. Still registered, so code that reads them works, and an
+        // application that replaced one keeps its replacement: see forwardingLimit().
+        $limiter->for('authkit-two-factor-challenge', $twoFactorChallenge);
+        $limiter->for('authkit-passwordless', $passwordless);
+        $limiter->for('authkit-one-time-code-send', $oneTimeCodeSend);
+    }
+
+    /**
+     * A budget from `laranail.authkit.throttles.<endpoint>`, read per request.
+     *
+     * Keyed on the signed-in account, or the client address for a guest, as Laravel's own
+     * `throttle:<n>,<m>` keys it; the limiter's name keeps each endpoint's counter apart.
+     */
+    private function endpointLimit(string $endpoint, int $maxAttempts, int $decayMinutes): Closure
+    {
+        return function (\Illuminate\Http\Request $request) use ($endpoint, $maxAttempts, $decayMinutes): \Illuminate\Cache\RateLimiting\Limit {
+            $config = $this->app->make(ConfigRepository::class);
+
+            return \Illuminate\Cache\RateLimiting\Limit::perMinutes(
+                max(1, (int) $config->get("laranail.authkit.throttles.{$endpoint}.decay_minutes", $decayMinutes)),
+                max(1, (int) $config->get("laranail.authkit.throttles.{$endpoint}.max_attempts", $maxAttempts)),
+            )->by((string) ($request->user()?->getAuthIdentifier() ?? $request->ip()));
+        };
+    }
+
+    /**
+     * The renamed limiter, deferring to its old name where an application replaced that one.
+     *
+     * An application that re-registered `authkit-passwordless` to change its budget did so from a
+     * provider that boots after this one. Its closure is then what the old name holds, and the
+     * routes, which now name the vendor-scoped limiter, still apply it.
+     */
+    private function forwardingLimit(\Illuminate\Cache\RateLimiter $limiter, string $deprecatedName, Closure $shipped): Closure
+    {
+        return static function (\Illuminate\Http\Request $request) use ($limiter, $deprecatedName, $shipped): mixed {
+            $registered = $limiter->limiter($deprecatedName);
+
+            return $registered !== null && $registered !== $shipped ? $registered($request) : $shipped($request);
+        };
     }
 
     /**

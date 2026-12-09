@@ -16,13 +16,10 @@ use Illuminate\Support\Facades\Route;
  * each. The effective limit is lower than the number written, and it is consumed by traffic to
  * unrelated endpoints.
  *
- * Two forms are acceptable: a named limiter (`throttle:authkit-passwordless`), whose `by()` sets the
- * key explicitly, or the third argument to `ThrottleRequests::handle()`, which is a key prefix --
- * the limit, then a key naming the route, then a trailing colon. What is not acceptable is
- * `throttle:<n>,<m>` with nothing after it.
- *
- * (The prefix form is spelled out in prose rather than quoted here: written as a literal it reads to
- * a secret scanner as a key-and-value pair, and `routes/api.php` is where the real ones live.)
+ * Every one is a named limiter (`throttle:laranail-authkit-passwordless`): the provider registers it,
+ * its `by()` sets the key, its name keeps the counter apart, and `laranail.authkit.throttles`
+ * budgets it, so an application can change or replace any of them. A positional
+ * `throttle:<n>,<m>` is refused even with a key prefix, because its numbers cannot be configured.
  */
 function authKitThrottles(): array
 {
@@ -57,7 +54,7 @@ function authKitThrottles(): array
     return $found;
 }
 
-it('gives every throttle a key of its own', function (): void {
+it('gives every throttle a registered, vendor-scoped limiter of its own', function (): void {
     $throttles = authKitThrottles();
 
     // Non-vacuity: a route-name prefix that stopped matching, or an API disabled in this
@@ -65,25 +62,18 @@ it('gives every throttle a key of its own', function (): void {
     expect($throttles)->not->toBeEmpty()
         ->and(count($throttles))->toBeGreaterThanOrEqual(10);
 
+    $limiter = app(Illuminate\Cache\RateLimiter::class);
+
     foreach ($throttles as $throttle) {
         $arguments = explode(',', Str::after($throttle['middleware'], 'throttle:'));
 
-        // A named limiter is one argument that is not a number.
-        if (count($arguments) === 1 && ! is_numeric($arguments[0])) {
-            continue;
-        }
-
-        expect($arguments)->toHaveCount(
-            3,
-            sprintf(
-                'Route [%s] carries [%s]: a bare throttle shares the api group\'s counter and does '
-                . 'not limit this route. Add a key prefix, e.g. throttle:%s,%s,authkit-<route>:',
-                $throttle['route'],
-                $throttle['middleware'],
-                $arguments[0] ?? 'n',
-                $arguments[1] ?? '1',
-            ),
-        )->and($arguments[2])->not->toBe('');
+        expect($arguments)->toHaveCount(1, sprintf(
+            'Route [%s] carries [%s]: name a limiter the provider registers, so its budget is configurable.',
+            $throttle['route'],
+            $throttle['middleware'],
+        ))
+            ->and($arguments[0])->toStartWith('laranail-authkit-')
+            ->and($limiter->limiter($arguments[0]))->not->toBeNull(sprintf('Limiter [%s] is not registered.', $arguments[0]));
     }
 });
 
@@ -97,7 +87,7 @@ const DECLARED_KEY_SHARES = [
     // Measured 2026-12-09: `UpdateProfileInformationRequest` accepts `email`, so profile update can
     // change the address that the email-change routes govern. Separate counters would let a caller
     // spend the budget twice for one capability.
-    'authkit-email-change:' => [
+    'laranail-authkit-email-change' => [
         'laranail-auth-api.user-email-change',
         'laranail-auth-api.user-profile-information',
     ],

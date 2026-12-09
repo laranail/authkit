@@ -38,6 +38,8 @@ Laravel's `mergeConfigFrom` merge is shallow.
 | `suspicious_login.checks` | three shipped checks | Classes implementing `LoginRiskCheckInterface`. |
 | `rate_limit.max_attempts` | `5` | Credential failures allowed per throttle key. |
 | `rate_limit.decay_minutes` | `1` | Credential-throttle window. Independent of account lockout. |
+| `throttles.<endpoint>.max_attempts` | `10` or `6` | Requests per window for one API endpoint, per account or, for a guest, per address. Endpoints: `register`, `login`, `password_email`, `password_reset`, `verification_send`, `verification_verify`, `two_factor_management`, `account_deletion`, `email_change`. See [API routes](api-routes.md#throttles). |
+| `throttles.<endpoint>.decay_minutes` | `1` | That endpoint's window. |
 
 See [Account lockout](account-lockout.md), [Login](login.md) and [Identity linking](identity-linking.md) for validation and session rules.
 

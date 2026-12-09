@@ -14,15 +14,15 @@ The routes are registered when `laranail.authkit.api.enabled` is true; their def
 
 | Method and path                                  | Feature            | Protection                             | Result                                                                                 |
 |--------------------------------------------------|--------------------|----------------------------------------|----------------------------------------------------------------------------------------|
-| `POST /api/auth/register`                        | Registration       | Guest; `throttle:10,1`                 | `201` with `status`, `data.token`, and `data.user`.                                    |
-| `POST /api/auth/login`                           | Login              | Guest; `throttle:10,1`                 | `200` with token and user; enrolled TOTP accounts receive `202` with a challenge, invalid credentials return `422`, throttling and enabled account lockout return `429`. |
+| `POST /api/auth/register`                        | Registration       | Guest; [throttled](#throttles)         | `201` with `status`, `data.token`, and `data.user`.                                    |
+| `POST /api/auth/login`                           | Login              | Guest; [throttled](#throttles)         | `200` with token and user; enrolled TOTP accounts receive `202` with a challenge, invalid credentials return `422`, throttling and enabled account lockout return `429`. |
 | `POST /api/auth/logout`                          | Logout             | configured token guards               | Revokes the current token.                                                             |
-| `POST /api/auth/email/verification-notification` | Email verification | configured token guards, `throttle:6,1` | Sends a verification notification.                                                   |
-| `GET /api/auth/email/verify/{id}/{hash}`         | Email verification | configured token guards, signed, `throttle:6,1` | Completes verification.                                                       |
-| `POST /api/auth/forgot-password`                 | Password reset     | Guest; `throttle:10,1`                 | Sends a reset link through Laravel's password broker.                                  |
-| `POST /api/auth/reset-password`                  | Password reset     | Guest; `throttle:10,1`                 | Validates the token and resets the password.                                           |
+| `POST /api/auth/email/verification-notification` | Email verification | configured token guards, [throttled](#throttles) | Sends a verification notification.                                                   |
+| `GET /api/auth/email/verify/{id}/{hash}`         | Email verification | configured token guards, signed, [throttled](#throttles)` | Completes verification.                                                       |
+| `POST /api/auth/forgot-password`                 | Password reset     | Guest; [throttled](#throttles)         | Sends a reset link through Laravel's password broker.                                  |
+| `POST /api/auth/reset-password`                  | Password reset     | Guest; [throttled](#throttles)         | Validates the token and resets the password.                                           |
 | `PUT /api/auth/user/password`                    | Password updates   | configured token guards               | Uses AuthKit's password-update action.                                                |
-| `DELETE /api/auth/user` | Account deletion | configured token guards, current password, `throttle:6,1` | `204`; deletes the authenticated account and cleans up authentication data. See [account deletion](account-deletion.md). |
+| `DELETE /api/auth/user` | Account deletion | configured token guards, current password, [throttled](#throttles) | `204`; deletes the authenticated account and cleans up authentication data. See [account deletion](account-deletion.md). |
 | `PUT /api/auth/user/profile-information`         | Profile management | configured token guards               | Uses AuthKit's profile-update action.                                                 |
 
 ### Account lockout
@@ -54,41 +54,64 @@ behind `laranail.authkit.two_factor.enabled`:
 | `POST /api/auth/user/two-factor/disable` | Disable enrollment with factor proof. |
 | `POST /api/auth/user/two-factor/recovery-codes` | Replace recovery codes with factor proof. |
 
-The challenge endpoint and the code endpoint use **named** limiters with their own keys —
-`authkit-two-factor-challenge` (10 a minute per address) and `authkit-one-time-code-send` (5 a
-minute per account), both configurable. The other management endpoints carry `throttle:10,1`.
+The challenge endpoint uses `laranail-authkit-two-factor-challenge` (10 a minute per address) and the
+code endpoint `laranail-authkit-one-time-code-send` (5 a minute per account); the other management
+endpoints share `laranail-authkit-two-factor-management`. See [throttles](#throttles).
 
-> **A bare `throttle:n,1` on a route does not limit that route.** For a guest,
-> `ThrottleRequests::resolveRequestSignature()` is `sha1($domain . '|' . $ip)` — it contains neither
-> the route nor the limit — so every guest route in the group shares one counter, and a route that
-> stacks its own `throttle` on the group's spends two hits per request against that shared budget.
-> Measured on Laravel 13.44.1 with `api` + `throttle:60,1` + `throttle:5,1`, the **second** request
-> to the challenge endpoint answered 429. The two code routes above were moved to named limiters
-Every throttle this package puts on a route carries a **key of its own** -- either a named limiter,
-whose `by()` sets the key, or `ThrottleRequests`' third argument, which is a key prefix
-(`throttle:10,1,authkit-register:`).
+## Throttles
 
-That is not decoration. A bare `throttle:10,1` does not limit the route it is written on: for a
-guest, `resolveRequestSignature()` is `sha1($route->getDomain() . '|' . $request->ip())`, which
-contains neither the route nor the limit, and for an authenticated request it is the user identifier
-alone. So the route's own throttle shared one counter with the group's `throttle:60,1`, every other
-route in the group shared it too, and each request spent a hit of each -- the effective limit was
-lower than the number written and was consumed by traffic to unrelated endpoints. Measured on the
-two-factor challenge route before it moved to a named limiter: the **second** attempt answered 429
-against a configured five.
+Every throttled endpoint names a limiter of its own, which the provider registers. Each counts per
+signed-in account, or per client address for a guest, apart from every other endpoint and from the
+api group's own `throttle:60,1`. Budgets live in `laranail.authkit.throttles`:
 
-One key is shared on purpose. `PUT /user/profile-information` uses the email-change key, because
-`UpdateProfileInformationRequest` accepts `email` and so that endpoint can change the same address;
-separate counters would let a caller spend one capability's budget twice.
-`tests/Architecture/RouteThrottleTest.php` holds that as its one declared share, names the exact
-routes allowed to use it, and fails on a bare throttle or an undeclared share.
+| Limiter | Endpoints | Config key | Default |
+| --- | --- | --- | --- |
+| `laranail-authkit-register` | `POST /register` | `throttles.register` | 10 a minute |
+| `laranail-authkit-login` | `POST /login` | `throttles.login` | 10 a minute |
+| `laranail-authkit-password-email` | `POST /forgot-password` | `throttles.password_email` | 10 a minute |
+| `laranail-authkit-password-reset` | `POST /reset-password` | `throttles.password_reset` | 10 a minute |
+| `laranail-authkit-verification-send` | `POST /email/verification-notification` | `throttles.verification_send` | 6 a minute |
+| `laranail-authkit-verification-verify` | `GET /email/verify/{id}/{hash}` | `throttles.verification_verify` | 6 a minute |
+| `laranail-authkit-two-factor-management` | `/user/two-factor*` | `throttles.two_factor_management` | 10 a minute |
+| `laranail-authkit-account-deletion` | `DELETE /user` | `throttles.account_deletion` | 6 a minute |
+| `laranail-authkit-email-change` | `/user/email-change*`, `PUT /user/profile-information` | `throttles.email_change` | 6 a minute |
+| `laranail-authkit-two-factor-challenge` | `POST /two-factor/challenge` | `two_factor.challenge_attempts_per_minute` | 10 a minute, per address |
+| `laranail-authkit-passwordless` | `POST /passwordless/start`, `/verify` | `passwordless.attempts_per_minute` | 5 a minute, per address |
+| `laranail-authkit-one-time-code-send` | `POST /user/two-factor/code` | `one_time_code.sends_per_minute` | 5 a minute |
+
+Each `throttles` entry takes `max_attempts` and `decay_minutes`. To change how a limiter keys or
+answers, register the same name from the application's own provider, which boots after this one:
+
+```php
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Cache\RateLimiting\Limit;
+
+RateLimiter::for('laranail-authkit-login', fn (Request $request) => Limit::perMinute(20)->by($request->ip()));
+```
+
+The last three were named `authkit-two-factor-challenge`, `authkit-passwordless` and
+`authkit-one-time-code-send`. Those names are still registered and deprecated: an application that
+replaced one under its old name keeps its replacement.
+
+One counter is shared on purpose. `PUT /user/profile-information` uses the email-change limiter,
+because `UpdateProfileInformationRequest` accepts `email` and so that endpoint can change the same
+address; separate counters would let a caller spend one capability's budget twice.
+
+A route's own throttle has to be named, not positional. A bare `throttle:10,1` does not limit the
+route it is written on: for a guest, `resolveRequestSignature()` is
+`sha1($route->getDomain() . '|' . $request->ip())`, which contains neither the route nor the limit,
+so it shares one counter with the group's `throttle:60,1` and with every other route in the group.
+Measured on the two-factor challenge route before it moved to a named limiter: the **second**
+attempt answered 429 against a configured five. `tests/Architecture/RouteThrottleTest.php` fails on
+any throttle that is not a registered `laranail-authkit-*` limiter, and on an undeclared share.
 
 Enrollment controls route availability for the management endpoints; a confirmed enrolled user's
 login still requires a factor even if the flag was subsequently disabled. See
 [Two-factor authentication](two-factor-authentication.md).
 
 Register, login and logout are always present when the API is enabled; the rest follow the Fortify-style feature list in `laranail.authkit.fortify.features`, so removing `reset-passwords` removes the two password endpoints. `POST /register` and `POST /login` carry both the API group's `throttle:60,1` and their own
-`throttle:10,1`, which share one counter — see the note above. Authentication failures from the login action return `422`; rate-limit responses return `429`.
+limiter, counted separately — see [throttles](#throttles). Authentication failures from the login action return `422`; rate-limit responses return `429`.
 
 Send an issued token as `Authorization: Bearer <token>`. A plaintext token is returned only at registration or login; store it using the client platform's secure mechanism, never log it, and remove it when logout succeeds. Issued tokens are scoped and time-limited by default rather than wildcard and eternal: `laranail.authkit.tokens.abilities` sets the scope and `expires_after_minutes` the lifetime, and a caller may narrow either per token. A wildcard token can do anything its owner can, so a leaked one is a full account compromise rather than a bounded one.
 

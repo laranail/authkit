@@ -31,19 +31,20 @@ Route::prefix(AuthKit::apiPrefix())
     // $parameters[0]; a named argument leaves that slot empty and degrades to true.
     ->name(AuthKit::apiRouteNamePrefix())
     ->group(function (): void {
-        // The third argument is a key prefix, not decoration. Without it a bare `throttle:10,1`
-        // does not limit this route: for a guest `ThrottleRequests::resolveRequestSignature()` is
+        // Every throttle here names its own limiter, registered by the provider and budgeted in
+        // `laranail.authkit.throttles`; the name keeps each route's counter apart. A bare
+        // `throttle:10,1` would not limit this route: for a guest `ThrottleRequests::resolveRequestSignature()` is
         // `sha1($route->getDomain() . '|' . $request->ip())` -- no route and no limit in it -- so
         // this throttle and the `api` group's share one counter, every guest route in the group
         // shares it too, and each request here spends two hits of it. Measured on the two-factor
         // challenge route before it moved to a named limiter: the *second* attempt answered 429
         // against a configured five.
         Route::post('/register', [Api\RegisterController::class, 'store'])
-            ->middleware('throttle:10,1,authkit-register:')
+            ->middleware('throttle:laranail-authkit-register')
             ->name('register');
 
         Route::post('/login', [Api\LoginController::class, 'store'])
-            ->middleware('throttle:10,1,authkit-login:')
+            ->middleware('throttle:laranail-authkit-login')
             ->name('login');
 
         // Registered unconditionally, unlike the management routes below.
@@ -55,18 +56,18 @@ Route::prefix(AuthKit::apiPrefix())
         // user could not escape. A challenge endpoint that refuses a bad code is not a feature to
         // switch off; what a feature switch should remove is the ability to enrol.
         Route::post('/two-factor/challenge', Api\TwoFactorChallengeController::class)
-            ->middleware('throttle:authkit-two-factor-challenge')
+            ->middleware('throttle:laranail-authkit-two-factor-challenge')
             ->name('two-factor.challenge');
 
         if (AuthKit::twoFactorEnabled()) {
-            Route::middleware([AuthKit::apiTokenMiddleware(), 'throttle:10,1,authkit-two-factor-management:'])->group(function (): void {
+            Route::middleware([AuthKit::apiTokenMiddleware(), 'throttle:laranail-authkit-two-factor-management'])->group(function (): void {
                 Route::get('/user/two-factor', [Api\TwoFactorManagementController::class, 'show'])->name('user-two-factor.show');
                 Route::post('/user/two-factor', [Api\TwoFactorManagementController::class, 'begin'])->name('user-two-factor.begin');
                 Route::post('/user/two-factor/confirm', [Api\TwoFactorManagementController::class, 'confirm'])->name('user-two-factor.confirm');
                 Route::post('/user/two-factor/disable', [Api\TwoFactorManagementController::class, 'disable'])->name('user-two-factor.disable');
                 Route::post('/user/two-factor/recovery-codes', [Api\TwoFactorManagementController::class, 'regenerateRecoveryCodes'])->name('user-two-factor.recovery-codes');
                 Route::post('/user/two-factor/code', [Api\TwoFactorManagementController::class, 'sendCode'])
-                    ->middleware('throttle:authkit-one-time-code-send')
+                    ->middleware('throttle:laranail-authkit-one-time-code-send')
                     ->name('user-two-factor.send-code');
             });
         }
@@ -75,11 +76,11 @@ Route::prefix(AuthKit::apiPrefix())
             // Both named limiters, for the reason the challenge route is: a bare `throttle:n,1`
             // beside the group's shares one counter and does not limit the route.
             Route::post('/passwordless/start', [Api\PasswordlessLoginController::class, 'start'])
-                ->middleware('throttle:authkit-passwordless')
+                ->middleware('throttle:laranail-authkit-passwordless')
                 ->name('passwordless.start');
 
             Route::post('/passwordless/verify', [Api\PasswordlessLoginController::class, 'verify'])
-                ->middleware('throttle:authkit-passwordless')
+                ->middleware('throttle:laranail-authkit-passwordless')
                 ->name('passwordless.verify');
         }
 
@@ -93,21 +94,21 @@ Route::prefix(AuthKit::apiPrefix())
 
         if (AuthKit::hasFeature('email-verification')) {
             Route::post('/email/verification-notification', [Api\EmailVerificationNotificationController::class, 'store'])
-                ->middleware([AuthKit::apiTokenMiddleware(), 'throttle:6,1,authkit-verification-send:'])
+                ->middleware([AuthKit::apiTokenMiddleware(), 'throttle:laranail-authkit-verification-send'])
                 ->name('verification.send');
 
             Route::get('/email/verify/{id}/{hash}', Api\VerifyEmailController::class)
-                ->middleware([AuthKit::apiTokenMiddleware(), 'signed', 'throttle:6,1,authkit-verification-verify:'])
+                ->middleware([AuthKit::apiTokenMiddleware(), 'signed', 'throttle:laranail-authkit-verification-verify'])
                 ->name('verification.verify');
         }
 
         if (AuthKit::hasFeature('reset-passwords')) {
             Route::post('/forgot-password', [Api\PasswordResetLinkController::class, 'store'])
-                ->middleware('throttle:10,1,authkit-password-email:')
+                ->middleware('throttle:laranail-authkit-password-email')
                 ->name('password.email');
 
             Route::post('/reset-password', [Api\NewPasswordController::class, 'store'])
-                ->middleware('throttle:10,1,authkit-password-reset:')
+                ->middleware('throttle:laranail-authkit-password-reset')
                 ->name('password.update');
         }
 
@@ -119,12 +120,12 @@ Route::prefix(AuthKit::apiPrefix())
 
         if (AuthKit::hasFeature('delete-account')) {
             Route::delete('/user', Api\DeleteAccountController::class)
-                ->middleware([...AuthKit::accountMiddleware(), 'throttle:6,1,authkit-account-deletion:'])
+                ->middleware([...AuthKit::accountMiddleware(), 'throttle:laranail-authkit-account-deletion'])
                 ->name('user.destroy');
         }
 
         if (AuthKit::hasFeature('update-profile-information')) {
-            Route::middleware([...AuthKit::accountMiddleware(), 'throttle:6,1,authkit-email-change:'])->group(function (): void {
+            Route::middleware([...AuthKit::accountMiddleware(), 'throttle:laranail-authkit-email-change'])->group(function (): void {
                 Route::get('/user/email-change', [Api\EmailChangeController::class, 'show'])->name('user-email-change.show');
                 Route::post('/user/email-change', [Api\EmailChangeController::class, 'store'])->name('user-email-change.store');
                 Route::match(['get', 'post'], '/user/email-change/verify', [Api\EmailChangeController::class, 'verify'])->name('user-email-change.verify');
@@ -137,7 +138,7 @@ Route::prefix(AuthKit::apiPrefix())
             // here and then spend it again there. `tests/Architecture/RouteThrottleTest.php`
             // carries this as its one declared key share, with this reason.
             Route::put('/user/profile-information', [Api\UpdateProfileInformationController::class, 'update'])
-                ->middleware([...AuthKit::accountMiddleware(), 'throttle:6,1,authkit-email-change:'])
+                ->middleware([...AuthKit::accountMiddleware(), 'throttle:laranail-authkit-email-change'])
                 ->name('user-profile-information.update');
         }
     });

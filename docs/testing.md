@@ -227,8 +227,8 @@ were written the plain way, passed locally, and failed in CI on the PostgreSQL l
 
 A test that exercises a limit must flush the cache itself. `LazilyRefreshDatabase` rolls the
 database back between cases and leaves the cache alone, so a second case inherits the first's spent
-budgets — and because Laravel's route throttle keys a guest on `domain|ip` with no route in it,
-every guest route in a group shares one counter. The symptom is a `429` with the message
+budgets — and a positional `throttle:n,m` keys a guest on `domain|ip` with no route in it, so every
+guest route in a group that uses one shares one counter. The symptom is a `429` with the message
 `Too Many Attempts.` arriving far earlier than the limit under test, from a mechanism the test was
 not written about.
 

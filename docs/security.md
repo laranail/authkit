@@ -66,7 +66,7 @@ that adds its own `throttle` on top of the group's spends two hits per request a
 budget. Measured on Laravel 13.44.1, `POST /two-factor/challenge` behind `api` + `throttle:60,1` +
 `throttle:5,1` refused the **second** code attempt.
 
-The two code routes therefore use named limiters with explicit `by()` keys. When adding a rate limit
+Every route throttle this package sets is therefore a named limiter with an explicit `by()` key, budgeted in `laranail.authkit.throttles` (see [API routes](api-routes.md#throttles)). When adding a rate limit
 to a route of your own, prefer a named limiter for the same reason — and do not read a bare
 `throttle:n,1` beside a group throttle as a per-route limit of `n`.
 

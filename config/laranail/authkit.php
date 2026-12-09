@@ -108,6 +108,23 @@ return [
         'decay_minutes' => (int) env(key: 'AUTHKIT_RATE_LIMIT_DECAY_MINUTES', default: 1),
     ],
 
+    // Requests per window for each throttled API endpoint, counted per signed-in account or, for a
+    // guest, per client address. Every endpoint has its own counter, apart from the api group's own
+    // `throttle:60,1` and from `rate_limit` above. `email_change` covers the profile update too,
+    // since it can change the address. An application can also replace any limiter by registering
+    // its name (`laranail-authkit-<endpoint>`) from its own provider.
+    'throttles' => [
+        'register'              => ['max_attempts' => 10, 'decay_minutes' => 1],
+        'login'                 => ['max_attempts' => 10, 'decay_minutes' => 1],
+        'password_email'        => ['max_attempts' => 10, 'decay_minutes' => 1],
+        'password_reset'        => ['max_attempts' => 10, 'decay_minutes' => 1],
+        'verification_send'     => ['max_attempts' => 6, 'decay_minutes' => 1],
+        'verification_verify'   => ['max_attempts' => 6, 'decay_minutes' => 1],
+        'two_factor_management' => ['max_attempts' => 10, 'decay_minutes' => 1],
+        'account_deletion'      => ['max_attempts' => 6, 'decay_minutes' => 1],
+        'email_change'          => ['max_attempts' => 6, 'decay_minutes' => 1],
+    ],
+
     'turnstile' => [
         'enabled'    => (bool) env(key: 'AUTHKIT_TURNSTILE_ENABLED', default: false),
         'site_key'   => env(key: 'TURNSTILE_SITE_KEY'),

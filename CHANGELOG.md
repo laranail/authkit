@@ -7,6 +7,18 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed -- BREAKING: every API throttle is a named, configurable limiter
+
+- **Each throttled endpoint names a limiter of its own**, `laranail-authkit-<endpoint>`, budgeted in
+  the new `laranail.authkit.throttles` block (`max_attempts`, `decay_minutes`) with the previous
+  numbers as defaults. They were positional `throttle:10,1,…` and `throttle:6,1,…` literals in
+  `routes/api.php` that no setting could change. An application can also replace any limiter by
+  registering its name from its own provider.
+- **The three existing limiters are vendor-scoped**: `authkit-two-factor-challenge`,
+  `authkit-passwordless` and `authkit-one-time-code-send` are now `laranail-authkit-…`, since the
+  limiter registry is a flat map other packages write to. The old names stay registered and are
+  deprecated; an application that replaced one under its old name keeps its replacement.
+
 ### Changed -- BREAKING: `php artisan migrate` creates every table
 
 - **The package hands the migrator its own migrations**, so a plain `php artisan migrate` creates
