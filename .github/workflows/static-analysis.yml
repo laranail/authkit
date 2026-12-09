@@ -69,10 +69,13 @@ jobs:
         # asserted against the number recorded when it was taken.
         shell: bash
         run: |
-          # 83 entries covering 100 errors -- the two numbers differ because one entry carries a
+          # 56 entries covering 63 errors -- the two numbers differ because one entry carries a
           # count, and asserting the wrong one is how this guard would have passed a grown file.
-          recorded=83
-          actual=$(grep -c 'count:' phpstan-baseline.neon)
+          # Was 83/100 when Larastan landed; the Authenticatable nullability work closed 27 entries.
+          recorded=56
+          # Anchored to the indented key: a bare 'count:' also matched this file's own header,
+          # which made the guard read one entry too many and fail on a baseline that had shrunk.
+          actual=$(grep -cE '^[[:space:]]+count:' phpstan-baseline.neon)
           echo "baseline entries: $actual (ceiling $recorded)"
           if [ "$actual" -gt "$recorded" ]; then
             echo "::error::phpstan-baseline.neon grew from $recorded to $actual entries. Fix the new error instead of baselining it."

@@ -46,12 +46,12 @@ final class EmailChange
 
         $user->getConnection()->transaction(function () use ($user, $email, $proof, $expires): void {
             $current = $user->newQuery()->whereKey($user->getKey())->lockForUpdate()->firstOrFail();
-            if (mb_strtolower($current->email) === $email) {
+            if (mb_strtolower($current->getAttribute('email')) === $email) {
                 $this->fail('email_change_same_address');
             }
             $this->assertAvailable($current, $email);
             $this->cache->put($this->key($current), $this->encrypter->encrypt([
-                'original'   => $current->email,
+                'original'   => $current->getAttribute('email'),
                 'email'      => $email,
                 'proof'      => hash('sha256', $proof),
                 'expires_at' => $expires->getTimestamp(),
@@ -70,7 +70,7 @@ final class EmailChange
     {
         $record = $this->record($user);
         $current = $user->fresh();
-        if ($record === null || $current === null || $record['original'] !== $current->email) {
+        if ($record === null || $current === null || $record['original'] !== $current->getAttribute('email')) {
             return null;
         }
 
@@ -83,7 +83,7 @@ final class EmailChange
             $user->getConnection()->transaction(function () use ($user, $proof): void {
                 $current = $user->newQuery()->whereKey($user->getKey())->lockForUpdate()->firstOrFail();
                 $record = $this->record($current);
-                if ($record === null || $record['original'] !== $current->email
+                if ($record === null || $record['original'] !== $current->getAttribute('email')
                     || ! hash_equals($record['proof'], hash('sha256', $proof))) {
                     $this->fail('email_change_invalid');
                 }

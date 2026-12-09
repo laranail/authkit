@@ -24,9 +24,33 @@ Larastan at **level 8** over `src/` and `database/`:
 composer analyse
 ```
 
-`phpstan-baseline.neon` covers the 100 errors measured when it was first added, in 83 entries. The
-level was measured rather than chosen -- no level is clean (5 reports 26, 6 reports 53, 7 reports 66)
--- so lowering it would have hidden whole categories instead of the specific lines in the baseline.
+`phpstan-baseline.neon` holds **56 entries covering 63 errors**, down from 83 and 100 when Larastan
+was first added. The level was measured rather than chosen -- no level is clean (5 reports 26, 6
+reports 53, 7 reports 66) -- so lowering it would have hidden whole categories instead of the
+specific lines in the baseline.
+
+### The largest cluster was not a typing question
+
+27 of those entries read `expects Authenticatable, Authenticatable|null given`. That looks like the
+Eloquent-model gap and is not: it is **nullability**. `$request->user()` is typed `?Authenticatable`,
+and every route reaching these controllers sits behind authentication middleware -- so the invariant
+held, and nothing in the code said so. The same was true of `AuthResult::$user`, nullable because
+three of its four named constructors carry no user.
+
+Both are now stated once and enforced:
+
+| | |
+|---|---|
+| `Http\Controllers\Concerns\ResolvesAuthenticatedUser` | `authenticatedUser()` and `authenticatedUserModel()`. A route registered without the middleware fails with a message naming the route, rather than as a TypeError inside a service. It is a 500, not a 401: answering 401 would present a packaging bug as a credentials problem. |
+| `Support\AuthResult::authenticated()` | Total on a passed result, refuses on any other. `$user` stays public and unchanged beside it. |
+
+Resolving once also removed repeated work: `TwoFactorManagementController::show()` went back through
+the guard **five times** for one response.
+
+Three copies of the same `two_factor_method` unwrapping collapsed into
+`TwoFactorAuthentication::methodFor()` -- one inline in a JSON payload, one private in
+`LoginController`, one in `CompletePasswordlessLogin` -- each reading a property `Authenticatable`
+does not declare, outside the class that owns the column.
 
 **The baseline ratchets: it may shrink, never grow.** CI asserts the entry count against the number
 recorded when it was taken, so regenerating it to make the job green fails instead. A new error is
@@ -44,6 +68,39 @@ Adding Larastan found five real defects, and they were fixed rather than baselin
 
 Four of the five are the same shape: this package types against Laravel's contracts, which is
 correct, and called methods only the concrete classes declare.
+
+## The baseline cannot absorb a defect
+
+`--generate-baseline` records whatever is true when it runs. That is the point of it, and it is also
+the hazard: a defect introduced minutes earlier is written in beside the legitimate entries and
+becomes indistinguishable from them.
+
+This is not hypothetical. A file-wide rewrite once left `$user` undefined inside
+`LoginController::passed()`. PHP 8 treats that as a warning evaluating to `null`, so the method
+silently passed null -- the exact defect the change existed to remove -- the whole suite stayed
+green, and the regeneration wrote the finding into the baseline, where it would have been carried
+forward indefinitely.
+
+So the baseline is not a free-form exemption list. `tests/Architecture/BaselineAdmissibilityTest.php`
+refuses twelve identifiers outright:
+
+```
+variable.undefined        variable.uninitialized   class.notFound         function.notFound
+method.notFound           staticMethod.notFound    constant.notFound      classConstant.notFound
+deadCode.unreachable      instanceof.alwaysFalse   booleanNot.alwaysTrue  booleanNot.alwaysFalse
+```
+
+Each means *this code cannot work as written*, as against *this type is imprecise*, which is what a
+baseline is for. `property.notFound` is deliberately **not** on the list: its one entry is
+`OneTimeCode::$token`, an Eloquent attribute Larastan cannot see on the model.
+
+The guard asserts the file exists, is non-empty and holds more than twenty entries before it checks
+anything, so a moved or emptied baseline fails rather than passing vacuously. It was proven red three
+ways: with the real `variable.undefined` entry that was absorbed, with the `class.notFound` from the
+dead `LockTimeoutException` catch, and with an emptied file.
+
+**Read a regenerated baseline before trusting it.** The guard catches the twelve worst identifiers;
+it cannot tell you that an `argument.type` entry appeared because the code got worse.
 
 ## An expected-to-fail statement runs in a savepoint
 

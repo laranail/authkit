@@ -82,6 +82,21 @@ final class TwoFactorAuthentication
     }
 
     /**
+     * The method this account has chosen, as a case.
+     *
+     * Two controllers each unwrapped the raw `two_factor_method` column themselves -- one inline in
+     * a JSON payload, one in a private copy -- so the enum-versus-string handling lived twice
+     * outside the class that owns the column, and both read a property `Authenticatable` does not
+     * declare. A stored value that is not a case reads as NONE, matching `enabled()`: an unknown or
+     * corrupt method fails closed.
+     */
+    public function methodFor(Authenticatable $user): TwoFactorMethod
+    {
+        return TwoFactorMethod::tryFrom((string) $this->value($user, 'two_factor_method'))
+            ?? TwoFactorMethod::NONE;
+    }
+
+    /**
      * The rules a submitted code must satisfy for this account's own method.
      *
      * Derived from the generator rather than written out, so the two cannot drift: a channel code's

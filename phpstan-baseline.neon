@@ -1,32 +1,33 @@
-# Baselined 2026-12-09, at level 8: 83 entries covering 100 errors. Measured, not chosen -- no level
-# is clean (5 reports 26, 6 reports 53, 7 reports 66), so lowering the level would hide whole
-# categories rather than the specific lines below.
+# Baselined at level 8. Re-measured 2026-12-09: 56 entries covering 63 errors, down from 83 and 100
+# when Larastan was first added. The level is measured rather than chosen -- no level is clean -- so
+# lowering it would hide whole categories rather than the specific lines below.
 #
-# Nothing here is a known defect. Larastan's five real findings were fixed rather than baselined:
-# a `catch` on `Illuminate\Cache\LockTimeoutException`, a class that does not exist, which made both
-# lock-timeout degradations dead code; `encryptString()`/`decryptString()` called through the
-# `Encrypter` contract, which declares neither; and `deleteToken()` and `validateWithBag()` called
-# through contracts that declare neither.
+# Nothing here is a known defect. What closed the 27 entries was not a type annotation: the largest
+# cluster read "Authenticatable|null given", which is nullability rather than the Eloquent-model
+# question it looked like. `$request->user()` is typed `?Authenticatable`, and every route reaching
+# those controllers is behind authentication middleware, so the invariant held and nothing said so.
+# It is now said once, in ResolvesAuthenticatedUser and AuthResult::authenticated(), and enforced.
 #
-# What remains is one architectural seam and one annotation gap:
+# What remains, by group:
 #
-#   - 29 argument.type, 7 method.nonObject, 5 property.nonObject, 3 property.notFound -- this
-#     package is typed against `Illuminate\Contracts\Auth\Authenticatable`, which is correct (a
-#     laranail package depends on the framework's own contracts) and which PHPStan cannot know is
-#     also an Eloquent model. Closing these means a documented user-model type, not a cast per line.
 #   - 21 missingType.iterableValue, 3 missingType.parameter, 3 missingType.generics -- array shapes
-#     never written down. Mechanical, and worth doing; it is what level 8 is for.
+#     never written down. Mechanical, and still worth doing.
+#   - 10 offsetAccess.nonOffsetAccessible, 6 method.nonObject, 5 property.nonObject -- values read
+#     back out of the cache, which is typed `mixed` at the contract. Narrowing these means asserting
+#     the shape at the boundary where a cache entry is read, not a cast per use.
+#   - 6 argument.type, 3 return.type, 1 property.notFound -- the genuine Authenticatable-versus-Model
+#     residue, now small. `CreateNewUser::create()` returning Foundation\Auth\User is the clearest.
+#   - 3 in Models/Passkey.php and 1 trait.unused -- a MorphTo/BelongsTo signature mismatch and an
+#     unused trait, neither of them this seam.
+#   - 1 arguments.count: generateSecretKey($length) against a Fortify contract declaring none, so the
+#     configured secret length depends on the concrete provider.
+#   - 1 arrayValues.list, 1 property.onlyWritten, and one whereRaw() literal-string in EmailChange,
+#     where the column is the grammar-quoted literal 'email' and carries no caller input.
 #
 # This file ratchets: it may shrink, never grow. A new error is a failure, not a new entry.
 
 parameters:
 	ignoreErrors:
-		-
-			message: '#^Access to an undefined property Illuminate\\Contracts\\Auth\\Authenticatable\:\:\$two_factor_method\.$#'
-			identifier: property.notFound
-			count: 1
-			path: src/Actions/CompletePasswordlessLogin.php
-
 		-
 			message: '#^Parameter \#1 \$entry of method Simtabi\\Laranail\\AuthKit\\Actions\\CompletePasswordlessLogin\:\:resolve\(\) expects array\{user_id\: mixed, guard\: mixed\}, non\-empty\-array given\.$#'
 			identifier: argument.type
@@ -142,66 +143,6 @@ parameters:
 			path: src/Http/Controllers/AbstractVerifyEmailController.php
 
 		-
-			message: '#^Parameter \#1 \$user of method Simtabi\\Laranail\\AuthKit\\Contracts\\DeleteUserInterface\:\:execute\(\) expects Illuminate\\Contracts\\Auth\\Authenticatable&Illuminate\\Database\\Eloquent\\Model, Workbench\\App\\Models\\User\|null given\.$#'
-			identifier: argument.type
-			count: 1
-			path: src/Http/Controllers/Api/DeleteAccountController.php
-
-		-
-			message: '#^Parameter \#1 \$user of method Simtabi\\Laranail\\AuthKit\\Services\\EmailChange\:\:cancel\(\) expects Illuminate\\Database\\Eloquent\\Model, Workbench\\App\\Models\\User\|null given\.$#'
-			identifier: argument.type
-			count: 1
-			path: src/Http/Controllers/Api/EmailChangeController.php
-
-		-
-			message: '#^Parameter \#1 \$user of method Simtabi\\Laranail\\AuthKit\\Services\\EmailChange\:\:confirm\(\) expects Illuminate\\Database\\Eloquent\\Model, Workbench\\App\\Models\\User\|null given\.$#'
-			identifier: argument.type
-			count: 1
-			path: src/Http/Controllers/Api/EmailChangeController.php
-
-		-
-			message: '#^Parameter \#1 \$user of method Simtabi\\Laranail\\AuthKit\\Services\\EmailChange\:\:pending\(\) expects Illuminate\\Database\\Eloquent\\Model, Workbench\\App\\Models\\User\|null given\.$#'
-			identifier: argument.type
-			count: 1
-			path: src/Http/Controllers/Api/EmailChangeController.php
-
-		-
-			message: '#^Parameter \#1 \$user of method Simtabi\\Laranail\\AuthKit\\Services\\EmailChange\:\:request\(\) expects Illuminate\\Database\\Eloquent\\Model, Workbench\\App\\Models\\User\|null given\.$#'
-			identifier: argument.type
-			count: 1
-			path: src/Http/Controllers/Api/EmailChangeController.php
-
-		-
-			message: '#^Parameter \#1 \$user of method Simtabi\\Laranail\\AuthKit\\Http\\Controllers\\Api\\LoginController\:\:methodFor\(\) expects Illuminate\\Contracts\\Auth\\Authenticatable, Illuminate\\Contracts\\Auth\\Authenticatable\|null given\.$#'
-			identifier: argument.type
-			count: 1
-			path: src/Http/Controllers/Api/LoginController.php
-
-		-
-			message: '#^Parameter \#1 \$user of method Simtabi\\Laranail\\AuthKit\\Http\\Controllers\\Api\\LoginController\:\:sendChallengeCode\(\) expects Illuminate\\Contracts\\Auth\\Authenticatable, Illuminate\\Contracts\\Auth\\Authenticatable\|null given\.$#'
-			identifier: argument.type
-			count: 1
-			path: src/Http/Controllers/Api/LoginController.php
-
-		-
-			message: '#^Parameter \#1 \$user of method Simtabi\\Laranail\\AuthKit\\Services\\TwoFactorAuthentication\:\:enabled\(\) expects Illuminate\\Contracts\\Auth\\Authenticatable, Illuminate\\Contracts\\Auth\\Authenticatable\|null given\.$#'
-			identifier: argument.type
-			count: 1
-			path: src/Http/Controllers/Api/LoginController.php
-
-		-
-			message: '#^Parameter \#1 \$user of method Simtabi\\Laranail\\AuthKit\\Services\\TwoFactorChallenges\:\:issue\(\) expects Illuminate\\Contracts\\Auth\\Authenticatable, Illuminate\\Contracts\\Auth\\Authenticatable\|null given\.$#'
-			identifier: argument.type
-			count: 1
-			path: src/Http/Controllers/Api/LoginController.php
-
-		-
-			message: '#^Parameter \$user of method Simtabi\\Laranail\\AuthKit\\Contracts\\IssueTokenForUserInterface\:\:execute\(\) expects Illuminate\\Contracts\\Auth\\Authenticatable, Illuminate\\Contracts\\Auth\\Authenticatable\|null given\.$#'
-			identifier: argument.type
-			count: 2
-			path: src/Http/Controllers/Api/LoginController.php
-
-		-
 			message: '#^Property Simtabi\\Laranail\\AuthKit\\Http\\Controllers\\Api\\LoginController\:\:\$cache is never read, only written\.$#'
 			identifier: property.onlyWritten
 			count: 1
@@ -218,96 +159,6 @@ parameters:
 			identifier: property.nonObject
 			count: 1
 			path: src/Http/Controllers/Api/PasswordlessLoginController.php
-
-		-
-			message: '#^Cannot access property \$two_factor_method on Workbench\\App\\Models\\User\|null\.$#'
-			identifier: property.nonObject
-			count: 2
-			path: src/Http/Controllers/Api/TwoFactorManagementController.php
-
-		-
-			message: '#^Cannot call method getAuthPassword\(\) on Workbench\\App\\Models\\User\|null\.$#'
-			identifier: method.nonObject
-			count: 1
-			path: src/Http/Controllers/Api/TwoFactorManagementController.php
-
-		-
-			message: '#^Parameter \#1 \$user of method Simtabi\\Laranail\\AuthKit\\Services\\OneTimeCodeLimits\:\:assertCanSend\(\) expects Illuminate\\Contracts\\Auth\\Authenticatable, Workbench\\App\\Models\\User\|null given\.$#'
-			identifier: argument.type
-			count: 2
-			path: src/Http/Controllers/Api/TwoFactorManagementController.php
-
-		-
-			message: '#^Parameter \#1 \$user of method Simtabi\\Laranail\\AuthKit\\Services\\OneTimeCodeLimits\:\:recordSend\(\) expects Illuminate\\Contracts\\Auth\\Authenticatable, Workbench\\App\\Models\\User\|null given\.$#'
-			identifier: argument.type
-			count: 2
-			path: src/Http/Controllers/Api/TwoFactorManagementController.php
-
-		-
-			message: '#^Parameter \#1 \$user of method Simtabi\\Laranail\\AuthKit\\Services\\TwoFactorAuthentication\:\:beginChannel\(\) expects Illuminate\\Contracts\\Auth\\Authenticatable, Workbench\\App\\Models\\User\|null given\.$#'
-			identifier: argument.type
-			count: 1
-			path: src/Http/Controllers/Api/TwoFactorManagementController.php
-
-		-
-			message: '#^Parameter \#1 \$user of method Simtabi\\Laranail\\AuthKit\\Services\\TwoFactorAuthentication\:\:beginTotp\(\) expects Illuminate\\Contracts\\Auth\\Authenticatable, Workbench\\App\\Models\\User\|null given\.$#'
-			identifier: argument.type
-			count: 1
-			path: src/Http/Controllers/Api/TwoFactorManagementController.php
-
-		-
-			message: '#^Parameter \#1 \$user of method Simtabi\\Laranail\\AuthKit\\Services\\TwoFactorAuthentication\:\:codeRulesFor\(\) expects Illuminate\\Contracts\\Auth\\Authenticatable, Workbench\\App\\Models\\User\|null given\.$#'
-			identifier: argument.type
-			count: 1
-			path: src/Http/Controllers/Api/TwoFactorManagementController.php
-
-		-
-			message: '#^Parameter \#1 \$user of method Simtabi\\Laranail\\AuthKit\\Services\\TwoFactorAuthentication\:\:confirm\(\) expects Illuminate\\Contracts\\Auth\\Authenticatable, Workbench\\App\\Models\\User\|null given\.$#'
-			identifier: argument.type
-			count: 1
-			path: src/Http/Controllers/Api/TwoFactorManagementController.php
-
-		-
-			message: '#^Parameter \#1 \$user of method Simtabi\\Laranail\\AuthKit\\Services\\TwoFactorAuthentication\:\:disable\(\) expects Illuminate\\Contracts\\Auth\\Authenticatable, Workbench\\App\\Models\\User\|null given\.$#'
-			identifier: argument.type
-			count: 1
-			path: src/Http/Controllers/Api/TwoFactorManagementController.php
-
-		-
-			message: '#^Parameter \#1 \$user of method Simtabi\\Laranail\\AuthKit\\Services\\TwoFactorAuthentication\:\:enabled\(\) expects Illuminate\\Contracts\\Auth\\Authenticatable, Workbench\\App\\Models\\User\|null given\.$#'
-			identifier: argument.type
-			count: 2
-			path: src/Http/Controllers/Api/TwoFactorManagementController.php
-
-		-
-			message: '#^Parameter \#1 \$user of method Simtabi\\Laranail\\AuthKit\\Services\\TwoFactorAuthentication\:\:proofRulesFor\(\) expects Illuminate\\Contracts\\Auth\\Authenticatable, Workbench\\App\\Models\\User\|null given\.$#'
-			identifier: argument.type
-			count: 2
-			path: src/Http/Controllers/Api/TwoFactorManagementController.php
-
-		-
-			message: '#^Parameter \#1 \$user of method Simtabi\\Laranail\\AuthKit\\Services\\TwoFactorAuthentication\:\:recoveryCodes\(\) expects Illuminate\\Contracts\\Auth\\Authenticatable, Workbench\\App\\Models\\User\|null given\.$#'
-			identifier: argument.type
-			count: 1
-			path: src/Http/Controllers/Api/TwoFactorManagementController.php
-
-		-
-			message: '#^Parameter \#1 \$user of method Simtabi\\Laranail\\AuthKit\\Services\\TwoFactorAuthentication\:\:rotateRecoveryCodes\(\) expects Illuminate\\Contracts\\Auth\\Authenticatable, Workbench\\App\\Models\\User\|null given\.$#'
-			identifier: argument.type
-			count: 1
-			path: src/Http/Controllers/Api/TwoFactorManagementController.php
-
-		-
-			message: '#^Parameter \#1 \$user of method Simtabi\\Laranail\\AuthKit\\Services\\TwoFactorAuthentication\:\:sendCode\(\) expects Illuminate\\Contracts\\Auth\\Authenticatable, Workbench\\App\\Models\\User\|null given\.$#'
-			identifier: argument.type
-			count: 1
-			path: src/Http/Controllers/Api/TwoFactorManagementController.php
-
-		-
-			message: '#^Parameter \#1 \$user of method Simtabi\\Laranail\\AuthKit\\Services\\TwoFactorAuthentication\:\:verifyStepUp\(\) expects Illuminate\\Contracts\\Auth\\Authenticatable, Workbench\\App\\Models\\User\|null given\.$#'
-			identifier: argument.type
-			count: 2
-			path: src/Http/Controllers/Api/TwoFactorManagementController.php
 
 		-
 			message: '#^Parameter \#2 \$method of method Simtabi\\Laranail\\AuthKit\\Services\\TwoFactorAuthentication\:\:beginChannel\(\) expects Simtabi\\Laranail\\AuthKit\\Enums\\TwoFactorMethod, Simtabi\\Laranail\\AuthKit\\Enums\\TwoFactorMethod\|null given\.$#'
@@ -422,12 +273,6 @@ parameters:
 			identifier: return.type
 			count: 1
 			path: src/Services/BrowserSessionService.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$email\.$#'
-			identifier: property.notFound
-			count: 4
-			path: src/Services/EmailChange.php
 
 		-
 			message: '#^Method Simtabi\\Laranail\\AuthKit\\Services\\EmailChange\:\:record\(\) return type has no value type specified in iterable type array\.$#'
