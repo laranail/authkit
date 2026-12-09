@@ -24,9 +24,33 @@ Larastan at **level 8** over `src/` and `database/`:
 composer analyse
 ```
 
-`phpstan-baseline.neon` covers the 100 errors measured when it was first added, in 83 entries. The
-level was measured rather than chosen -- no level is clean (5 reports 26, 6 reports 53, 7 reports 66)
--- so lowering it would have hidden whole categories instead of the specific lines in the baseline.
+`phpstan-baseline.neon` holds **56 entries covering 63 errors**, down from 83 and 100 when Larastan
+was first added. The level was measured rather than chosen -- no level is clean (5 reports 26, 6
+reports 53, 7 reports 66) -- so lowering it would have hidden whole categories instead of the
+specific lines in the baseline.
+
+### The largest cluster was not a typing question
+
+27 of those entries read `expects Authenticatable, Authenticatable|null given`. That looks like the
+Eloquent-model gap and is not: it is **nullability**. `$request->user()` is typed `?Authenticatable`,
+and every route reaching these controllers sits behind authentication middleware -- so the invariant
+held, and nothing in the code said so. The same was true of `AuthResult::$user`, nullable because
+three of its four named constructors carry no user.
+
+Both are now stated once and enforced:
+
+| | |
+|---|---|
+| `Http\Controllers\Concerns\ResolvesAuthenticatedUser` | `authenticatedUser()` and `authenticatedUserModel()`. A route registered without the middleware fails with a message naming the route, rather than as a TypeError inside a service. It is a 500, not a 401: answering 401 would present a packaging bug as a credentials problem. |
+| `Support\AuthResult::authenticated()` | Total on a passed result, refuses on any other. `$user` stays public and unchanged beside it. |
+
+Resolving once also removed repeated work: `TwoFactorManagementController::show()` went back through
+the guard **five times** for one response.
+
+Three copies of the same `two_factor_method` unwrapping collapsed into
+`TwoFactorAuthentication::methodFor()` -- one inline in a JSON payload, one private in
+`LoginController`, one in `CompletePasswordlessLogin` -- each reading a property `Authenticatable`
+does not declare, outside the class that owns the column.
 
 **The baseline ratchets: it may shrink, never grow.** CI asserts the entry count against the number
 recorded when it was taken, so regenerating it to make the job green fails instead. A new error is

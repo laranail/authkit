@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Simtabi\Laranail\AuthKit\Http\Controllers\Api;
 
 use Throwable;
-use BackedEnum;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
 use Simtabi\Laranail\AuthKit\Services;
@@ -58,6 +57,7 @@ class LoginController extends AbstractAttemptEmailPasswordLoginController
 
     protected function apiPassed(AuthResult $result): JsonResponse
     {
+        $user = $result->authenticated();
         // Enrolment is the authority, not a config flag. `laranail.authkit.two_factor.enabled`
         // is written by the preset at register time from Fortify's feature list, so its value
         // depends on provider registration order -- and with it in this condition a user with
@@ -65,23 +65,23 @@ class LoginController extends AbstractAttemptEmailPasswordLoginController
         // ordering came out false. `authkit-preset`'s browser login has always asked the service
         // and nothing else; this matches it. The flag still gates the enrolment and challenge
         // endpoints, which is what a feature switch should do.
-        if ($this->twoFactor->enabled($result->user)) {
+        if ($this->twoFactor->enabled($user)) {
             // One implementation of this, shared with sign-in by code, so the two cannot drift into
             // different cache namespaces and leave one of them issuing tokens the challenge
             // endpoint reports as expired.
-            $data = $this->challenges->issue($result->user, $this->guard())
-                + ['method' => $this->methodFor($result->user)];
+            $data = $this->challenges->issue($user, $this->guard())
+                + ['method' => $this->methodFor($user)];
 
             // Sending comes after the challenge is cached, never before: a delivery failure must
             // not stop the challenge existing, and this branch issues no token on any path, so a
             // failure here fails closed by construction. The channel keys are absent rather than
             // null for TOTP, where nothing is sent.
-            return $this->jsonResponse(status: 'mfa_required', data: $data + $this->sendChallengeCode($result->user), code: 202)
+            return $this->jsonResponse(status: 'mfa_required', data: $data + $this->sendChallengeCode($user), code: 202)
                 ->header('Cache-Control', 'no-store');
         }
 
         $tokenResult = $this->issuer->execute(
-            user: $result->user,
+            user: $user,
             name: 'api-login',
         );
 
@@ -94,7 +94,7 @@ class LoginController extends AbstractAttemptEmailPasswordLoginController
     protected function passed(Request $request, AuthResult $result): JsonResponse
     {
         $tokenResult = $this->issuer->execute(
-            user: $result->user,
+            user: $result->authenticated(),
             name: 'api-login',
         );
 
@@ -121,11 +121,15 @@ class LoginController extends AbstractAttemptEmailPasswordLoginController
         ], 429);
     }
 
+    /**
+     * Kept as this controller's own seam, now forwarding: the column is the service's to read.
+     *
+     * It duplicated `TwoFactorManagementController::show()`'s inline unwrapping and read a property
+     * `Authenticatable` does not declare. The surface is unchanged for every caller here.
+     */
     private function methodFor(\Illuminate\Contracts\Auth\Authenticatable $user): string
     {
-        $method = $user->two_factor_method ?? TwoFactorMethod::NONE->value;
-
-        return $method instanceof BackedEnum ? (string) $method->value : (string) $method;
+        return $this->twoFactor->methodFor($user)->value;
     }
 
     /**

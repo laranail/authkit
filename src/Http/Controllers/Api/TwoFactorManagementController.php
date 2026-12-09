@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Simtabi\Laranail\AuthKit\Http\Controllers\Api;
 
-use BackedEnum;
 use LogicException;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -16,23 +15,28 @@ use Simtabi\Laranail\AuthKit\Enums\OneTimeCodePurpose;
 use Simtabi\Laranail\AuthKit\Services\OneTimeCodeLimits;
 use Simtabi\Laranail\AuthKit\Services\TwoFactorAuthentication;
 use Simtabi\Laranail\AuthKit\Exceptions\OneTimeCodeDeliveryException;
+use Simtabi\Laranail\AuthKit\Http\Controllers\Concerns\ResolvesAuthenticatedUser;
 
 final class TwoFactorManagementController
 {
+    use ResolvesAuthenticatedUser;
+
     public function __construct(
         private \Illuminate\Contracts\Hashing\Hasher $hasher,
     ) {}
 
     public function show(Request $request, TwoFactorAuthentication $twoFactor): JsonResponse
     {
+        $user = $this->authenticatedUser($request);
+
         return response()->json([
             'status' => 'success',
             'data'   => [
-                'method' => $request->user()->two_factor_method instanceof BackedEnum
-                    ? $request->user()->two_factor_method->value
-                    : ($request->user()->two_factor_method ?? 'none'),
-                'enabled'                  => $twoFactor->enabled($request->user()),
-                'recovery_codes_remaining' => count($twoFactor->recoveryCodes($request->user())),
+                // The service owns the column; it reads it through one duck-typed accessor and
+                // returns a case, so neither the enum-unwrapping nor a raw property read belongs here.
+                'method'                   => $twoFactor->methodFor($user)->value,
+                'enabled'                  => $twoFactor->enabled($user),
+                'recovery_codes_remaining' => count($twoFactor->recoveryCodes($user)),
             ],
         ]);
     }
@@ -48,7 +52,7 @@ final class TwoFactorManagementController
             // does not hold is refused here rather than reaching the service.
             'method' => ['sometimes', 'string', Rule::enum(TwoFactorMethod::class)],
         ]);
-        $user = $request->user();
+        $user = $this->authenticatedUser($request);
 
         if (! $this->hasher->check($validated['password'], $user->getAuthPassword())) {
             throw ValidationException::withMessages(['password' => __('laranail/authkit::messages.incorrect_password')]);
@@ -103,7 +107,7 @@ final class TwoFactorManagementController
             ])],
         ]);
 
-        $user = $request->user();
+        $user = $this->authenticatedUser($request);
         $purpose = OneTimeCodePurpose::from($validated['purpose'] ?? OneTimeCodePurpose::TwoFactorStepUp->value);
 
         $limits->assertCanSend($user, $purpose);
@@ -126,8 +130,9 @@ final class TwoFactorManagementController
     public function confirm(Request $request, TwoFactorAuthentication $twoFactor): JsonResponse
     {
         // The method's own code, not a written-out shape: a channel code's length is configuration.
-        $validated = $request->validate(['code' => $twoFactor->codeRulesFor($request->user())]);
-        $codes = $twoFactor->confirm($request->user(), $validated['code']);
+        $user = $this->authenticatedUser($request);
+        $validated = $request->validate(['code' => $twoFactor->codeRulesFor($user)]);
+        $codes = $twoFactor->confirm($user, $validated['code']);
 
         if ($codes === null) {
             throw ValidationException::withMessages(['code' => __('laranail/authkit::messages.invalid_authenticator_code')]);
@@ -141,7 +146,7 @@ final class TwoFactorManagementController
 
     public function disable(Request $request, TwoFactorAuthentication $twoFactor): JsonResponse
     {
-        $user = $request->user();
+        $user = $this->authenticatedUser($request);
 
         // A recovery code is accepted here too, so the bound covers both.
         $validated = $request->validate(['code' => $twoFactor->proofRulesFor($user)]);
@@ -157,7 +162,7 @@ final class TwoFactorManagementController
 
     public function regenerateRecoveryCodes(Request $request, TwoFactorAuthentication $twoFactor): JsonResponse
     {
-        $user = $request->user();
+        $user = $this->authenticatedUser($request);
 
         // A recovery code is accepted here too, so the bound covers both.
         $validated = $request->validate(['code' => $twoFactor->proofRulesFor($user)]);

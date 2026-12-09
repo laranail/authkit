@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Simtabi\Laranail\AuthKit\Actions;
 
 use Throwable;
-use BackedEnum;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Contracts\Auth\Authenticatable;
@@ -147,11 +146,9 @@ final class CompletePasswordlessLogin implements CompletePasswordlessLoginInterf
     /** @return array{destination_hint?: string, code_expires_in?: int} */
     private function sendSecondFactorCode(Authenticatable $user): array
     {
-        $method = \Simtabi\Laranail\AuthKit\Enums\TwoFactorMethod::tryFrom(
-            (string) ($user->two_factor_method instanceof BackedEnum
-                ? $user->two_factor_method->value
-                : $user->two_factor_method),
-        );
+        // The third copy of this unwrapping, now the service's: an unknown value read as null here
+        // and reads as NONE there, and both fail the check below, so the behaviour is unchanged.
+        $method = $this->twoFactor->methodFor($user);
 
         if ($method !== \Simtabi\Laranail\AuthKit\Enums\TwoFactorMethod::EMAIL
             && $method !== \Simtabi\Laranail\AuthKit\Enums\TwoFactorMethod::SMS) {
