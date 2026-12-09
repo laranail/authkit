@@ -265,6 +265,13 @@ class AuthKit
         return array_values(array_keys(array_filter($channels, static fn (mixed $on): bool => (bool) $on)));
     }
 
+    /** The token backend `tokens.driver` names: `sanctum` by default, or one a sibling package registers. */
+    public static function tokenDriver(): string
+    {
+        // @facade-call-exempt: Public static compatibility API resolves current configuration/request at call time, never retaining request state.
+        return (string) config(key: 'laranail.authkit.tokens.driver', default: 'sanctum');
+    }
+
     public static function apiPrefix(): string
     {
         // @facade-call-exempt: Public static compatibility API resolves current configuration/request at call time, never retaining request state.

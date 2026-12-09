@@ -7,6 +7,24 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added -- account, token, session and password-confirmation endpoints
+
+- `GET /user` returns the signed-in account through the user presenter.
+- `GET`/`POST /user/confirm-password` record a password confirmation against the token that sent
+  it (or the browser session), fresh for `password_confirmation.timeout_seconds`
+  (`AUTHKIT_PASSWORD_CONFIRMATION_TIMEOUT_SECONDS`, three hours). The new
+  `laranail-authkit-password-confirmed` middleware answers `423` once it has lapsed. A wrong
+  password counts toward account lockout. `PasswordConfirmationsInterface` is the seam.
+- `GET /user/tokens`, `DELETE /user/tokens/{token}` and `DELETE /user/tokens/others` (the last
+  behind a fresh confirmation) manage the account's Sanctum tokens; registered with the Sanctum
+  driver only.
+- `GET /user/sessions` and `DELETE /user/sessions/others` (current password) list and sign out the
+  account's browser sessions for a token client. The listing never includes a session id.
+- Three named limiters: `laranail-authkit-password-confirmation`, `-token-management` and
+  `-session-management`, budgeted under `throttles.*`.
+- `DELETE /user` with account deletion turned off now answers `405`, not `404`, because `GET /user`
+  shares its path.
+
 ### Security -- API responses no longer carry the encrypted two-factor secret
 
 - **`data.user` went out with `two_factor_secret` and `two_factor_recovery_codes`** whenever the

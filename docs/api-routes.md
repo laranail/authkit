@@ -25,6 +25,46 @@ The routes are registered when `laranail.authkit.api.enabled` is true; their def
 | `DELETE /api/auth/user` | Account deletion | configured token guards, current password, [throttled](#throttles) | `204`; deletes the authenticated account and cleans up authentication data. See [account deletion](account-deletion.md). |
 | `PUT /api/auth/user/profile-information`         | Profile management | configured token guards               | Uses AuthKit's profile-update action.                                                 |
 
+### Account, tokens and sessions
+
+| Method and path | Protection | Result |
+| --- | --- | --- |
+| `GET /api/auth/user` | configured token guards | `200` with `data.user`, presented as every other endpoint presents it ([below](#the-user-in-a-response)). Not behind the two-factor gate, so a client that still has to enrol can read it. |
+| `GET /api/auth/user/confirm-password` | configured token guards, [throttled](#throttles) | `data.confirmed` and `data.expires_in` for the credential making the request. |
+| `POST /api/auth/user/confirm-password` | configured token guards, [throttled](#throttles) | Checks `password` and records a confirmation; see [password confirmation](#password-confirmation). |
+| `GET /api/auth/user/tokens` | account routes, [throttled](#throttles) | `data.tokens`: each token's `id`, `name`, `abilities`, `last_used_at`, `expires_at`, `created_at` and whether it is the `current` one. Sanctum only. |
+| `DELETE /api/auth/user/tokens/{token}` | account routes, [throttled](#throttles) | `204`; revokes one of the account's own tokens. Another account's token id answers `404`, as a missing one does. Sanctum only. |
+| `DELETE /api/auth/user/tokens/others` | account routes, fresh password confirmation, [throttled](#throttles) | `data.revoked`; revokes every token but the one making the request. Sanctum only. |
+| `GET /api/auth/user/sessions` | account routes, [throttled](#throttles) | `data.sessions`: each browser session's `ip_address`, `user_agent`, `last_active_at` and `is_current_device`, never its session id. `data.supported` is `false` unless the session driver is `database`. |
+| `DELETE /api/auth/user/sessions/others` | account routes, current `password`, [throttled](#throttles) | `data.signed_out`; deletes the other sessions and re-hashes the same password, which stops every remember-me cookie. |
+
+"Account routes" are the configured token guards plus the two-factor gate when
+`two_factor.required` is on. The token routes are registered only when `tokens.driver` is `sanctum`;
+another driver keeps its tokens elsewhere. Revoking tokens dispatches `TokensRevoked` with scope
+`one` or `others`.
+
+### Password confirmation
+
+A browser confirms its password into its session, as Laravel's `password.confirm` does. A token
+client has no session, so `POST /api/auth/user/confirm-password` records the confirmation against
+the token that sent it: confirming with a phone's token does nothing for a laptop's. It stays fresh
+for `password_confirmation.timeout_seconds` (three hours by default).
+
+Routes behind the `laranail-authkit-password-confirmed` middleware answer `423` with
+`data.reason: password_confirmation_required` once it has lapsed, the status Laravel gives a JSON
+client. Add it to your own routes the same way:
+
+```php
+use Simtabi\Laranail\AuthKit\Providers\AuthKitServiceProvider;
+
+Route::delete('/projects/{project}', DestroyProject::class)
+    ->middleware(['auth:sanctum', AuthKitServiceProvider::PASSWORD_CONFIRMED_MIDDLEWARE]);
+```
+
+A wrong password counts toward [account lockout](account-lockout.md) like a failed sign-in, so a
+stolen token cannot be used to guess the password behind it, and a locked account is refused before
+the password is checked.
+
 ### Account lockout
 
 Account lockout is on by default and enforced across login and new token issuance.
@@ -92,6 +132,9 @@ api group's own `throttle:60,1`. Budgets live in `laranail.authkit.throttles`:
 | `laranail-authkit-two-factor-management` | `/user/two-factor*` | `throttles.two_factor_management` | 10 a minute |
 | `laranail-authkit-account-deletion` | `DELETE /user` | `throttles.account_deletion` | 6 a minute |
 | `laranail-authkit-email-change` | `/user/email-change*`, `PUT /user/profile-information` | `throttles.email_change` | 6 a minute |
+| `laranail-authkit-password-confirmation` | `/user/confirm-password` | `throttles.password_confirmation` | 6 a minute |
+| `laranail-authkit-token-management` | `/user/tokens*` | `throttles.token_management` | 10 a minute |
+| `laranail-authkit-session-management` | `/user/sessions*` | `throttles.session_management` | 6 a minute |
 | `laranail-authkit-two-factor-challenge` | `POST /two-factor/challenge` | `two_factor.challenge_attempts_per_minute` | 10 a minute, per address |
 | `laranail-authkit-passwordless` | `POST /passwordless/start`, `/verify` | `passwordless.attempts_per_minute` | 5 a minute, per address |
 | `laranail-authkit-one-time-code-send` | `POST /user/two-factor/code` | `one_time_code.sends_per_minute` | 5 a minute |

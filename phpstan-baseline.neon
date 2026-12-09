@@ -13,12 +13,6 @@ parameters:
 			path: src/Actions/CreateNewUser.php
 
 		-
-			message: '#^Method Simtabi\\Laranail\\AuthKit\\Actions\\ListBrowserSessions\:\:execute\(\) should return Illuminate\\Support\\Collection\<int, object\> but returns Illuminate\\Support\\Collection\<int, object\{id\: string, ip_address\: string\|null, user_agent\: string\|null, last_activity\: int, is_current_device\: bool\}\>\.$#'
-			identifier: return.type
-			count: 1
-			path: src/Actions/ListBrowserSessions.php
-
-		-
 			message: '#^Access to an undefined property Simtabi\\Laranail\\AuthKit\\Models\\OneTimeCode\:\:\$token\.$#'
 			identifier: property.notFound
 			count: 1

@@ -23,6 +23,9 @@ class AuthKitServiceProvider extends PackageServiceProvider
     /** The vendor-scoped middleware alias that requires verified two-factor authentication. */
     public const string TWO_FACTOR_MIDDLEWARE = 'laranail-authkit-two-factor';
 
+    /** Refuses a credential that has not confirmed its password within `password_confirmation.timeout_seconds`. */
+    public const string PASSWORD_CONFIRMED_MIDDLEWARE = 'laranail-authkit-password-confirmed';
+
     /**
      * The vendor-scoped middleware alias that authorizes an ability against a named guard.
      *
@@ -133,6 +136,7 @@ class AuthKitServiceProvider extends PackageServiceProvider
         $this->app->bind(Contracts\TwoFactorChallengesInterface::class, Services\TwoFactorChallenges::class);
         $this->app->bind(Contracts\UserValidationInterface::class, Services\UserValidationService::class);
         $this->app->bind(Contracts\UserPresenterInterface::class, Services\UserPresenter::class);
+        $this->app->bind(Contracts\PasswordConfirmationsInterface::class, Services\PasswordConfirmations::class);
 
         $this->app->bind(abstract: Contracts\ListBrowserSessionsInterface::class, concrete: Actions\ListBrowserSessions::class);
         $this->app->bind(abstract: Contracts\LogoutOtherBrowserSessionsInterface::class, concrete: Actions\LogoutOtherBrowserSessions::class);
@@ -217,6 +221,11 @@ class AuthKitServiceProvider extends PackageServiceProvider
         );
 
         $router->aliasMiddleware(
+            self::PASSWORD_CONFIRMED_MIDDLEWARE,
+            \Simtabi\Laranail\AuthKit\Http\Middleware\RequirePasswordConfirmation::class,
+        );
+
+        $router->aliasMiddleware(
             self::AUTHORIZE_MIDDLEWARE,
             \Simtabi\Laranail\AuthKit\Http\Middleware\AuthorizeForGuard::class,
         );
@@ -292,6 +301,9 @@ class AuthKitServiceProvider extends PackageServiceProvider
         $limiter->for('laranail-authkit-account-deletion', $this->endpointLimit('account_deletion', 6, 1));
         // Shared by the email-change routes and the profile update, which can change the address too.
         $limiter->for('laranail-authkit-email-change', $this->endpointLimit('email_change', 6, 1));
+        $limiter->for('laranail-authkit-password-confirmation', $this->endpointLimit('password_confirmation', 6, 1));
+        $limiter->for('laranail-authkit-token-management', $this->endpointLimit('token_management', 10, 1));
+        $limiter->for('laranail-authkit-session-management', $this->endpointLimit('session_management', 6, 1));
 
         $twoFactorChallenge = fn (\Illuminate\Http\Request $request) => \Illuminate\Cache\RateLimiting\Limit::perMinute(
             max(1, (int) $this->app->make(ConfigRepository::class)->get('laranail.authkit.two_factor.challenge_attempts_per_minute', 10)),

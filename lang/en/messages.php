@@ -23,6 +23,7 @@ return [
     'invalid_verification_code'              => 'The verification code is invalid.',
     'challenge_processing'                   => 'The challenge is already being processed.',
     'incorrect_password'                     => 'The password is incorrect.',
+    'password_confirmation_required'         => 'Confirm your password to continue.',
     'two_factor_already_enabled'             => 'Two-factor authentication is already enabled.',
     'invalid_authenticator_code'             => 'The authenticator code is invalid.',
     'invalid_authenticator_or_recovery_code' => 'The authenticator or recovery code is invalid.',

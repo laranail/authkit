@@ -123,6 +123,16 @@ return [
         'two_factor_management' => ['max_attempts' => 10, 'decay_minutes' => 1],
         'account_deletion'      => ['max_attempts' => 6, 'decay_minutes' => 1],
         'email_change'          => ['max_attempts' => 6, 'decay_minutes' => 1],
+        'password_confirmation' => ['max_attempts' => 6, 'decay_minutes' => 1],
+        'token_management'      => ['max_attempts' => 10, 'decay_minutes' => 1],
+        'session_management'    => ['max_attempts' => 6, 'decay_minutes' => 1],
+    ],
+
+    // How long `POST /user/confirm-password` stays fresh for the token (or browser session) that
+    // made it. Routes behind the `laranail-authkit-password-confirmed` middleware answer 423 once it
+    // has lapsed. Laravel's own `auth.password_timeout` defaults to the same three hours.
+    'password_confirmation' => [
+        'timeout_seconds' => (int) env(key: 'AUTHKIT_PASSWORD_CONFIRMATION_TIMEOUT_SECONDS', default: 10800),
     ],
 
     'turnstile' => [

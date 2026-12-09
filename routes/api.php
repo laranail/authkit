@@ -84,6 +84,36 @@ Route::prefix(AuthKit::apiPrefix())
                 ->name('passwordless.verify');
         }
 
+        // The signed-in account, presented as every other endpoint presents it. Behind the token
+        // guard alone, not the two-factor gate: a client that must still enrol needs to read it.
+        Route::get('/user', [Api\UserController::class, 'show'])
+            ->middleware(AuthKit::apiTokenMiddleware())
+            ->name('user.show');
+
+        Route::middleware([AuthKit::apiTokenMiddleware(), 'throttle:laranail-authkit-password-confirmation'])->group(function (): void {
+            Route::get('/user/confirm-password', [Api\ConfirmPasswordController::class, 'show'])->name('user-confirm-password.show');
+            Route::post('/user/confirm-password', [Api\ConfirmPasswordController::class, 'store'])->name('user-confirm-password.store');
+        });
+
+        // Sanctum's tokens only: another driver keeps its tokens elsewhere and manages them itself.
+        if (AuthKit::tokenDriver() === 'sanctum') {
+            Route::middleware([...AuthKit::accountMiddleware(), 'throttle:laranail-authkit-token-management'])->group(function (): void {
+                Route::get('/user/tokens', [Api\TokenController::class, 'index'])->name('user-tokens.index');
+                // Declared before `{token}`, which is numeric only, so `others` never reads as an id.
+                Route::delete('/user/tokens/others', [Api\TokenController::class, 'destroyOthers'])
+                    ->middleware(Simtabi\Laranail\AuthKit\Providers\AuthKitServiceProvider::PASSWORD_CONFIRMED_MIDDLEWARE)
+                    ->name('user-tokens.destroy-others');
+                Route::delete('/user/tokens/{token}', [Api\TokenController::class, 'destroy'])
+                    ->whereNumber('token')
+                    ->name('user-tokens.destroy');
+            });
+        }
+
+        Route::middleware([...AuthKit::accountMiddleware(), 'throttle:laranail-authkit-session-management'])->group(function (): void {
+            Route::get('/user/sessions', [Api\BrowserSessionController::class, 'index'])->name('user-sessions.index');
+            Route::delete('/user/sessions/others', [Api\BrowserSessionController::class, 'destroyOthers'])->name('user-sessions.destroy-others');
+        });
+
         Route::post('/logout', Api\LogoutController::class)
             ->middleware(AuthKit::apiTokenMiddleware())
             ->name('logout');
