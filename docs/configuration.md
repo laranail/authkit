@@ -27,6 +27,7 @@ Laravel's `mergeConfigFrom` merge is shallow.
 | `lockout.table` | `authkit_account_lockouts` | Lockout table, configured before migration. |
 | `suspicious_login.enabled` | `false` | Score each successful sign-in, after installing its migration. |
 | `suspicious_login.notify` | `true` | Email the account holder when a sign-in is reported. |
+| `security_notices.enabled` | `true` | Email the account holder when a password, email address, second factor, recovery code or passkey changes. See [security notices](security.md#security-notices). |
 | `suspicious_login.threshold` | `25` | Points at which a sign-in is reported. |
 | `suspicious_login.failure_burst` | `3` | Failures within the window that count as a burst. |
 | `suspicious_login.failure_window_minutes` | `60` | Window the burst is counted over. |
@@ -39,6 +40,19 @@ Laravel's `mergeConfigFrom` merge is shallow.
 
 See [Account lockout](account-lockout.md), [Login](login.md) and [Identity linking](identity-linking.md) for validation and session rules.
 
+## Passwords
+
+Every new password is checked against these. See [Passwords](passwords.md).
+
+| Key | Default | Purpose |
+| --- | --- | --- |
+| `passwords.policy` | `nist` | `nist` applies NIST SP 800-63B-4; `application` uses the application's own `Password::defaults()`. |
+| `passwords.min_length` | `15` | Minimum while a password can be an account's only factor. Below 8 is refused. |
+| `passwords.min_length_with_second_factor` | `8` | Minimum once `two_factor.required` makes every account hold a second factor. |
+| `passwords.max_length` | `64` | Longest password accepted. Below 64 is refused. |
+| `passwords.check_breached` | `true` | Refuse a password found in Have I Been Pwned's range API; an outage lets it through. |
+| `passwords.end_sessions_on_reset` | `true` | Sign every browser out after a password reset. |
+
 ## Fortify and factors
 
 | Key | Default | Purpose |
@@ -46,6 +60,7 @@ See [Account lockout](account-lockout.md), [Login](login.md) and [Identity linki
 | `fortify.views` | `false` | Fortify view registration. The core supplies no Blade pages. |
 | `fortify.features` | reset, profile, password, email verification, passkeys, account deletion | Exact feature names below. |
 | `two_factor.enabled` | `false` | Exposes the TOTP enrollment/challenge API routes. Enrolled accounts still require a factor at login. |
+| `two_factor.required` | `false` | Every account must hold a second factor (NIST AAL2): turns two-factor on, guards the account routes, lowers the password minimum to 8. See [requiring a second factor](two-factor-authentication.md#requiring-a-second-factor). |
 | `two_factor.table` | `users` | Table targeted by the published TOTP migration. |
 | `two_factor.challenge_expiration_minutes` | `5` | Login-challenge lifetime. |
 

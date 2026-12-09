@@ -25,6 +25,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   address. NIST SP 800-63B-4 asks for these on binding, removal and recovery. A notice names the
   change only, and a failing mail transport is reported without undoing the change.
   `AUTHKIT_SECURITY_NOTICES_ENABLED=false` turns them off.
+- **`docs/standards.md`** maps the defaults to NIST SP 800-63B-4 and OWASP ASVS 5.0 item by item,
+  names the departures (email as an opt-in second factor, no Unicode normalisation, lockout off
+  until its table exists, the breach check failing open) and the settings for AAL2.
 - **`RecoveryCodeUsed` event**, carrying `remaining`, dispatched when a recovery code is spent.
 
 ### Changed -- BREAKING: new passwords follow NIST SP 800-63B-4

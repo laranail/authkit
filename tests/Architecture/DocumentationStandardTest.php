@@ -16,7 +16,7 @@ function docPages(): array
 
     // A floor, not merely "not empty": a glob that stops matching would let every assertion
     // below pass having inspected nothing.
-    expect($pages)->toHaveCount(33);
+    expect($pages)->toHaveCount(34);
 
     return $pages;
 }
@@ -71,6 +71,24 @@ it('reads a comment in a fenced block as code, and a second heading outside one 
         ->and(docTopLevelHeadingCount("# Title\n\n# Second\n"))->toBe(2);
 });
 
+/**
+ * The `AUTHKIT_*` names a page mentions. A name ending in `_`, as in `AUTHKIT_PASSWORD_*`, is a family
+ * of names written as a prefix, not a variable, and is not one the config could read.
+ *
+ * @return list<string>
+ */
+function docEnvironmentNames(string $markdown): array
+{
+    preg_match_all('/\b(AUTHKIT_[A-Z0-9_]*[A-Z0-9])(?![A-Z0-9_])/', $markdown, $found);
+
+    return $found[1];
+}
+
+it('reads a written prefix as a family of names, and a full name as a variable', function (): void {
+    expect(docEnvironmentNames('Set `AUTHKIT_PASSWORD_*`, or `AUTHKIT_LOCKOUT_ENABLED=true`.'))
+        ->toBe(['AUTHKIT_LOCKOUT_ENABLED']);
+});
+
 it('documents every environment variable the config reads, and reads every one it documents', function (): void {
     $root = dirname(__DIR__, 2);
 
@@ -82,8 +100,7 @@ it('documents every environment variable the config reads, and reads every one i
 
     $documented = [];
     foreach ([...docPages(), $root . '/README.md'] as $page) {
-        preg_match_all('/\b(AUTHKIT_[A-Z0-9_]+)\b/', file_get_contents($page), $found);
-        $documented = [...$documented, ...$found[1]];
+        $documented = [...$documented, ...docEnvironmentNames(file_get_contents($page))];
     }
 
     $inConfig = array_unique($inConfig[1]);
