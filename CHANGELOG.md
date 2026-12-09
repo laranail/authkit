@@ -177,7 +177,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `laranail::authkit-lockout-migrations` and migrate before upgrading, or set
   `AUTHKIT_LOCKOUT_ENABLED=false`. Sign-in fails closed without the table, as it already did for any
   database failure, and the error now names the table, the tag and the switch instead of surfacing
-  a bare "no such table".
+  a bare "no such table". That holds on PostgreSQL inside a caller's transaction too, where a failed
+  statement aborts the transaction: the lockout's queries run in a savepoint there, so the table
+  check can still run. Session state does the same.
 - **A lock lasts until the password is reset or changed**, as NIST SP 800-63B-4 section 3.2.2
   requires; it lasted 15 minutes and restarted the count. `ResetUserPassword` and
   `UpdateUserPassword` lift it (`AccountUnlocked` reasons `password_reset` and `password_changed`),

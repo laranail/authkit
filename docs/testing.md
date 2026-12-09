@@ -243,6 +243,16 @@ when no earlier test in the process has migrated yet.
 `tests/Feature/TwoFactorMigrationTest.php` is the worked example. Both of its constraint assertions
 were written the plain way, passed locally, and failed in CI on the PostgreSQL leg alone.
 
+**The package's own code needs the same rule, because a caller can hold a transaction.**
+`AccountLockout` and `SessionStates` turn a missing table into an error that names the remedy, by
+catching the failure and asking the schema whether the table exists. On PostgreSQL inside a
+caller's transaction (account deletion runs one) that second query met an aborted transaction, so
+the raw error escaped instead. Both run their queries through `Support\Savepoint::around()`, which
+applies the predicate above, and `tests/Feature/SavepointTest.php` asserts it for every driver.
+The session test missed this, because a `QueryException` is a `RuntimeException` whose message
+names the table: assert `not->toBeInstanceOf(QueryException::class)` when the translation is the
+point.
+
 ## The rate limiter lives in the cache, which the database refresh does not reset
 
 A test that exercises a limit must flush the cache itself. `LazilyRefreshDatabase` rolls the

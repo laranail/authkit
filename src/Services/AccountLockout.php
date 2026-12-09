@@ -14,6 +14,7 @@ use Illuminate\Database\DatabaseManager;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Contracts\Auth\Authenticatable;
+use Simtabi\Laranail\AuthKit\Support\Savepoint;
 use Illuminate\Contracts\Translation\Translator;
 use Simtabi\Laranail\AuthKit\Support\AccountKey;
 use Simtabi\Laranail\AuthKit\Events\AccountLocked;
@@ -199,6 +200,10 @@ final class AccountLockout implements AccountLockoutInterface
      * policy nor the remedy. Any other database failure is rethrown as it was, and so is the
      * original when the table check itself cannot run: either way the request is refused.
      *
+     * On PostgreSQL the query runs in a savepoint when a caller's transaction is open (account
+     * deletion holds one), so the failed statement cannot abort that transaction before the table
+     * check below has run.
+     *
      * @template TResult
      *
      * @param Closure(): TResult $operation
@@ -208,7 +213,7 @@ final class AccountLockout implements AccountLockoutInterface
     private function guarded(Closure $operation): mixed
     {
         try {
-            return $operation();
+            return Savepoint::around($this->connection(), $operation);
         } catch (QueryException $exception) {
             try {
                 $missing = ! $this->connection()->getSchemaBuilder()->hasTable($this->table());

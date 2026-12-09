@@ -19,6 +19,7 @@ use Illuminate\Contracts\Config\Repository;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Contracts\Auth\StatefulGuard;
 use Illuminate\Contracts\Auth\Authenticatable;
+use Simtabi\Laranail\AuthKit\Support\Savepoint;
 use Simtabi\Laranail\AuthKit\Support\AccountKey;
 use Simtabi\Laranail\AuthKit\Enums\PolicySetting;
 use Simtabi\Laranail\AuthKit\Enums\SessionVerdict;
@@ -383,6 +384,10 @@ final class SessionStates implements SessionStatesInterface
      * Fails closed, as account lockout does: a route that must check whether a session is locked
      * does not answer as though it were unlocked because the check could not run.
      *
+     * On PostgreSQL the query runs in a savepoint when a caller's transaction is open (account
+     * deletion holds one), so the failed statement cannot abort that transaction before the table
+     * check below has run.
+     *
      * @template T
      *
      * @param Closure(): T $operation
@@ -392,7 +397,7 @@ final class SessionStates implements SessionStatesInterface
     private function guarded(Closure $operation): mixed
     {
         try {
-            return $operation();
+            return Savepoint::around($this->connection(), $operation);
         } catch (QueryException $exception) {
             try {
                 $missing = ! $this->connection()->getSchemaBuilder()->hasTable($this->table());

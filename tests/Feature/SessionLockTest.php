@@ -203,11 +203,21 @@ it('locks a browser session too, and the lock survives a session id rotation', f
 });
 
 it('fails closed when the state table is missing', function (): void {
-    Illuminate\Support\Facades\Schema::drop((string) config('laranail.authkit.sessions.table'));
+    $table = (string) config('laranail.authkit.sessions.table');
+    Illuminate\Support\Facades\Schema::drop($table);
     $this->withoutExceptionHandling();
 
-    expect(fn () => sessionClient($this, $this->token)->getJson('api/auth/user/tokens'))
-        ->toThrow(RuntimeException::class, 'authkit_session_states');
+    try {
+        sessionClient($this, $this->token)->getJson('api/auth/user/tokens');
+        $this->fail('A route that checks the session lock must refuse when it cannot check.');
+    } catch (RuntimeException $exception) {
+        // A QueryException is a RuntimeException whose message names the table too, so the raw
+        // error would pass a looser assertion. Only the translated one names the remedy.
+        expect($exception)->not->toBeInstanceOf(Illuminate\Database\QueryException::class)
+            ->and($exception->getMessage())->toContain("[{$table}], which does not exist")
+            ->and($exception->getMessage())->toContain('laranail::authkit-session-migrations')
+            ->and($exception->getPrevious())->toBeInstanceOf(Illuminate\Database\QueryException::class);
+    }
 });
 
 it('ends the least recently active browsers beyond the cap when a browser signs in', function (): void {
