@@ -9,6 +9,26 @@ composer pint
 
 The feature suite covers credentials, registration, logout, resets, profile and password updates, passkeys, tokens, and Turnstile behavior. Social identity handling and provider callbacks are tested by [`laranail/authkit-social-login`](https://github.com/laranail/authkit-social-login). In the consuming application, test application-owned routes, response overrides, middleware, mail delivery, and the configured guard.
 
+## The breach check in your own suite
+
+New passwords are checked against Have I Been Pwned's range API by default, so an application's
+tests that register users or change passwords reach the network. The check fails open, so a suite
+without network access still passes, silently, which is why a fake is worth adding. Answer the range
+API in the base test case, finding nothing:
+
+```php
+Http::fake(['api.pwnedpasswords.com/range/*' => Http::response('', 200)]);
+```
+
+Or turn the check off for tests only, in `phpunit.xml`:
+
+```xml
+<env name="AUTHKIT_PASSWORD_CHECK_BREACHED" value="false"/>
+```
+
+To test that a breached password is refused, answer with the suffix of the password's SHA-1 and a
+count, as this package's own `PasswordPolicyTest` does.
+
 ## CI and local databases
 
 Local tests use SQLite. GitHub Actions also checks MySQL, MariaDB and PostgreSQL on PHP 8.5,
