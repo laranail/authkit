@@ -368,6 +368,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Removed
 
+- The unread `Illuminate\Contracts\Cache\Repository $cache` parameter on
+  `Api\LoginController::__construct()`. It was read until the challenge cache moved into
+  `Services\TwoFactorChallenges` when `laranail/otp` was folded in, and the injection was left behind.
+  It was `private`, so no subclass could have used it. The controller is resolved from the container
+  on every route, so only code constructing it by hand with positional arguments is affected; nothing
+  in the estate does.
+
 - `Api\LoginController::passedForTest()`, an `@internal` method whose only caller was
   `tests/Feature/ApiLoginDispatchTest.php`. That test now reaches `passed()` through a test-local
   subclass, which is compiled against the real signature and so fails on a rename where the seam

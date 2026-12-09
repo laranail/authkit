@@ -26,7 +26,6 @@ class LoginController extends AbstractAttemptEmailPasswordLoginController
     public function __construct(
         private IssueTokenForUserInterface $issuer,
         private \Illuminate\Contracts\Config\Repository $config,
-        private \Illuminate\Contracts\Cache\Repository $cache,
         private TwoFactorAuthentication $twoFactor,
         private OneTimeCodeLimits $limits,
         private Services\TwoFactorChallenges $challenges,
