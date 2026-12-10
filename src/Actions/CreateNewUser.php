@@ -51,7 +51,7 @@ class CreateNewUser implements FortifyCreateNewUser
         );
 
         $user = $this->provisioning->create(attributes: [
-            'name'     => $input['name'],
+            'name'     => isset($input['name']) && is_string($input['name']) ? $input['name'] : '',
             'email'    => $input['email'],
             'password' => $input['password'],
         ]);

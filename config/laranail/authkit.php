@@ -50,6 +50,15 @@ return [
          * none. Read by authkit-social-login through `RegistrationPolicyInterface`.
          */
         'providers' => env(key: 'AUTHKIT_REGISTRATION_PROVIDERS'),
+
+        /*
+         * Whether the registration form asks for a name, and whether it asks for the password
+         * twice. Both on by default, as before. Without a name the account is stored with an empty
+         * one, as a provider sign-up without a name is. Without a confirmation a mistyped password
+         * is recovered with a password reset.
+         */
+        'require_name'     => (bool) env(key: 'AUTHKIT_REGISTRATION_REQUIRE_NAME', default: true),
+        'confirm_password' => (bool) env(key: 'AUTHKIT_REGISTRATION_CONFIRM_PASSWORD', default: true),
     ],
 
     'accounts' => [

@@ -59,6 +59,16 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   minutes; the shorter of it and `sessions.idle_lock_minutes` applies. See
   [sessions](docs/sessions.md#an-accounts-own-idle-lock).
 
+### Added -- what a registration asks for
+
+- `AuthKit::passwordRequirements()` describes the active password policy (minimum and maximum
+  length, the breach check, any composition rules), read from the settings `passwordRules()`
+  validates against, so a form can show it. See [passwords](docs/passwords.md#showing-the-rules).
+- `registration.require_name` (`AUTHKIT_REGISTRATION_REQUIRE_NAME`) and
+  `registration.confirm_password` (`AUTHKIT_REGISTRATION_CONFIRM_PASSWORD`), both on by default,
+  make the name and the password confirmation optional on the registration form and
+  `POST /register`. See [registration](docs/registration.md#what-the-form-asks-for).
+
 ### Added -- sign out one device
 
 - `DELETE /user/sessions` signs out the browser sessions named by their handles, behind a fresh

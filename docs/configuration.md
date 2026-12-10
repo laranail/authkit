@@ -20,6 +20,8 @@ Laravel's `mergeConfigFrom` merge is shallow.
 | `login.identifiers` | `['email']` | User columns checked in order; add application-owned `username` when needed. |
 | `registration.enabled` | `true` | Whether a password registration may create an account. See [registration](registration.md#who-may-register). |
 | `registration.providers` | `null` | Whether a provider sign-in may create one; null follows `registration.enabled`. |
+| `registration.require_name` | `true` | Whether registration requires `name`. See [registration](registration.md#what-the-form-asks-for). |
+| `registration.confirm_password` | `true` | Whether registration requires `password_confirmation`. |
 | `accounts.disabled_attribute` | `null` | User attribute that holds a value while the account is disabled. See [disabled accounts](disabled-accounts.md). |
 | `email_change.expires_after_minutes` | `60` | Pending email-change proof lifetime in minutes. |
 | `email_change.verification_url` | `null` | Optional frontend URL containing `{token}`; defaults to the authenticated API verification URL. See [profile management](profile-management.md). |

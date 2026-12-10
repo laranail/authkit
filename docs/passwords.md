@@ -23,6 +23,22 @@ The password policy every registration, reset and password change validates agai
 Periodic rotation is not imposed, and pasting is never blocked: NIST forbids the first and asks that
 the second be allowed.
 
+## Showing the rules
+
+A form that does not say how long the password must be sends most first submissions back: the
+minimum is 15 characters, which few people guess. `AuthKit::passwordRequirements()` describes the
+policy `passwordRules()` validates against, read from the same settings:
+
+```php
+AuthKit::passwordRequirements();
+// ['policy' => 'nist', 'min_length' => 15, 'max_length' => 64, 'checks_breached' => true,
+//  'mixed_case' => false, 'letters' => false, 'numbers' => false, 'symbols' => false]
+```
+
+With the `application` policy it describes Laravel's `Password::default()`, including any
+composition rules it sets. An unknown policy throws, as validation does. authkit-preset shows it
+under every new-password field.
+
 ## The bundled list
 
 `resources/passwords/common.txt` holds the 11,611 entries of 8 or more characters from the list of
