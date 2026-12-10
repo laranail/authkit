@@ -43,9 +43,9 @@ it('refuses a code minted for a different purpose, for every ordered pair', func
         }
     }
 
-    // Four purposes, so twelve ordered pairs. A case added to the enum without a thought about
+    // Five purposes, so twenty ordered pairs. A case added to the enum without a thought about
     // isolation must make this count wrong rather than go unexercised.
-    expect($pairs)->toBe(12);
+    expect($pairs)->toBe(20);
 });
 
 it('refuses a code minted for a different method', function (): void {

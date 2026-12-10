@@ -27,6 +27,17 @@ interface PasswordConfirmationsInterface
      */
     public function confirm(Request $request, Authenticatable $user, #[SensitiveParameter] string $password): int;
 
+    /**
+     * Check a code emailed for this purpose and, when it is right, record the same confirmation a
+     * password would. For an account with no password of its own, such as one a provider created.
+     *
+     * A wrong code counts against the account's code-verification budget, not its lockout: someone
+     * who cannot read the mailbox must not be able to lock its owner out of password sign-in.
+     *
+     * @return int when the confirmation was recorded, as a Unix timestamp
+     */
+    public function confirmWithCode(Request $request, Authenticatable $user, #[SensitiveParameter] string $code): int;
+
     /** Check the password, with the same lockout accounting, without recording a confirmation. */
     public function check(Authenticatable $user, #[SensitiveParameter] string $password): void;
 

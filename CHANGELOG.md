@@ -23,10 +23,22 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   authenticated API route except sign-out and the session lock carry it. See
   [disabled accounts](docs/disabled-accounts.md).
 
+### Added -- confirm with an emailed code
+
+- An account with no password of its own confirms with an emailed code instead:
+  `POST /user/confirm-password/code` sends one, and `POST /user/confirm-password` accepts `code` as
+  well as `password`. Both record the same confirmation, so every route behind
+  `laranail-authkit-password-confirmed` accepts either. New `OneTimeCodePurpose::PasswordConfirmation`,
+  and `PasswordConfirmationsInterface::confirmWithCode()`. A wrong code counts against the code
+  budget, never the account lockout.
+
 ### Changed
 
 - `IssueTokenForUser`, `LoginUser`, `CreateNewUser` and `Actions\Fortify\AttemptToAuthenticate`
   each take one more constructor collaborator, last. See [upgrading](docs/upgrading.md).
+- `PasswordConfirmationsInterface` gains `confirmWithCode()`, and `Services\PasswordConfirmations`
+  takes the code store, its identity and its limits, last. An application's own implementation of
+  the interface adds the method.
 
 ## [0.2.2] - 2026-12-10
 

@@ -53,9 +53,13 @@ hash, clears remember/TOTP credentials and removes active authentication records
 row does not restore the old password, passkeys, recovery codes or tokens. Application-owned data,
 external providers and third-party credential stores need the cleanup hook below.
 
-Passwordless accounts cannot confirm this default flow. Applications supporting them must replace
-`DeleteUserInterface` with an action that requires an appropriate fresh credential proof; a bearer
-token alone must not become sufficient authorization to delete an account.
+Passwordless accounts cannot confirm this default flow, which checks the password inside the
+deletion's own transaction. Applications supporting them replace `DeleteUserInterface` with an action
+that requires a fresh credential proof; a bearer token alone must not become sufficient authorization
+to delete an account. The proof such an account can give is an emailed code: route the deletion
+behind `laranail-authkit-password-confirmed`, and the account confirms with
+`POST /api/auth/user/confirm-password/code` and then `POST /api/auth/user/confirm-password` with the
+code. See [password confirmation](api-routes.md#password-confirmation).
 
 ## Application cleanup and extension points
 

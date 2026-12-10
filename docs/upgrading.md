@@ -32,6 +32,10 @@ Nothing changes until you set something: registration stays open and no account 
   | `Actions\CreateNewUser` | `RegistrationPolicyInterface $registration` |
   | `Actions\Fortify\AttemptToAuthenticate` | `AccountStatusInterface $accounts` |
 
+- `PasswordConfirmationsInterface` gains
+  `confirmWithCode(Request $request, Authenticatable $user, string $code): int`. An application that
+  binds its own implementation adds it; `Services\PasswordConfirmations` takes
+  `OneTimeCodesInterface`, `OneTimeCodeIdentity` and `OneTimeCodeLimitsInterface`, appended last.
 - `AuthKit::accountMiddleware()` now includes `laranail-authkit-active`. A route list asserted
   against it gains one entry.
 - With authkit-social-login, `registration.enabled` set to `false` now also stops a provider

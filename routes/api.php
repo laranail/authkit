@@ -93,6 +93,9 @@ Route::prefix(AuthKit::apiPrefix())
         Route::middleware([AuthKit::apiTokenMiddleware(), AuthKit::activeMiddleware(), AuthKit::unlockedMiddleware(), 'throttle:laranail-authkit-password-confirmation'])->group(function (): void {
             Route::get('/user/confirm-password', [Api\ConfirmPasswordController::class, 'show'])->name('user-confirm-password.show');
             Route::post('/user/confirm-password', [Api\ConfirmPasswordController::class, 'store'])->name('user-confirm-password.store');
+            Route::post('/user/confirm-password/code', [Api\ConfirmPasswordController::class, 'sendCode'])
+                ->middleware('throttle:laranail-authkit-one-time-code-send')
+                ->name('user-confirm-password.code');
         });
 
         // Sanctum's tokens only: another driver keeps its tokens elsewhere and manages them itself.

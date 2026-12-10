@@ -121,7 +121,10 @@ hash_hmac('sha256', "authkit.v1\0{purpose}\0{account key}\0{method}", config('ap
 Three properties follow, each with a guard:
 
 - **A code minted for one step fails at every other.** An enrolment code cannot complete a login,
-  and a login code cannot authorise disabling the factor it just satisfied.
+  a login code cannot authorise disabling the factor it just satisfied, and neither can stand in
+  for a [password confirmation](api-routes.md#password-confirmation). The steps are the cases of
+  `OneTimeCodePurpose`: two-factor enrolment, challenge and step-up, passwordless sign-in, and
+  password confirmation.
 - **A code for one account fails for another**, including the same id in a second table, because the
   account key covers the model class as well as the identifier.
 - **No address or phone number is an input**, so the code table holds no contact data even by
