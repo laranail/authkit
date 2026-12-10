@@ -7,6 +7,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed -- one password-change migration
+
+- The two publish-only migrations in `database/migrations/password-change` (`password_change_required_at`
+  from 0.2.1, `password_set_at` from 0.3.0) are one, `add_password_columns_to_users_table`. It adds
+  each column only when absent, so an application that already published and ran the two earlier
+  files runs this one as a no-op. The publish tag is unchanged.
+
 ## [0.3.0] - 2026-12-10
 
 ### Added -- one registration policy, and disabled accounts

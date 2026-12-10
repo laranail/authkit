@@ -73,7 +73,7 @@ it('hands every migration directory to the migrator, except the publish-only one
 
     // Non-vacuity, and a ceiling: a directory added later must be loaded too, or this fails.
     expect($directories)->toHaveCount(8)
-        ->and($files)->toHaveCount(10)
+        ->and($files)->toHaveCount(9)
         ->and($loaded)->toHaveCount(7)
         ->and(authKitMigrationPaths())->toEqualCanonicalizing(array_map('realpath', $loaded));
 
