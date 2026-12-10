@@ -30,6 +30,7 @@ return [
     'passkey_ceremony_expired'               => 'That passkey request has expired. Start again.',
     'passkey_not_accepted'                   => 'That passkey could not be verified.',
     'two_factor_already_enabled'             => 'Two-factor authentication is already enabled.',
+    'email_unverified'                       => 'Verify your email address before adding another way to sign in.',
     'invalid_authenticator_code'             => 'The authenticator code is invalid.',
     'invalid_authenticator_or_recovery_code' => 'The authenticator or recovery code is invalid.',
     'two_factor_required'                    => 'Two-factor authentication must be enabled.',
@@ -70,5 +71,7 @@ return [
     'security_notice_recovery_code_used'         => 'A recovery code was used to sign in to your account or to change it.',
     'security_notice_passkey_added'              => 'A passkey was added to your account.',
     'security_notice_passkey_removed'            => 'A passkey was removed from your account.',
+    'security_notice_identity_linked'            => 'Another account, such as Google or GitHub, was linked to your account and can now be used to sign in to it.',
+    'security_notice_identity_unlinked'          => 'An account that could sign in to yours, such as Google or GitHub, was unlinked.',
     'security_notice_outro'                      => 'If this was you, you need do nothing. If it was not, reset your password now and contact us.',
 ];

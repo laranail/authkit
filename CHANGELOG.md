@@ -7,6 +7,38 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-10
+
+### Security -- pre-registered accounts are claimed by their address's owner
+
+- Someone could register an account in another person's address, never verify it, and keep a way in
+  once that person arrived: a passkey or a second factor survived a password reset, and an emailed
+  sign-in code did not remove them either. The first proof of an unverified account's mailbox now
+  claims it. `Actions\ClaimAccount` (behind `Contracts\ClaimAccountInterface`) replaces the
+  password, revokes every issued token, ends every session, deletes passkeys, the second factor,
+  a pending email change, outstanding codes and the retained sign-in history, marks the address
+  verified and dispatches `Verified`. A password reset and a sign-in by emailed code call it.
+- New event `AccountClaimed` (`userType`, `userId`, `proof`), dispatched synchronously inside the
+  claim so a package removes what it stores; authkit-social-login removes linked identities there.
+- An unverified account can no longer gain a way in: two-factor enrolment and passkey registration
+  answer `403`, and `IdentityLinking::issueIntent()` refuses with the new
+  `IdentityLinkFailure::EmailUnverified`. The `Passkey` model enforces this for every path.
+- Both rules apply only to a user model that implements `MustVerifyEmail`, the signal Laravel's
+  `verified` middleware reads. A model without it behaves as before.
+- `SecurityChange` gains `IDENTITY_LINKED` and `IDENTITY_UNLINKED`, with their notice lines, for
+  authkit-social-login to send through `SecurityNoticesInterface`.
+
+See [pre-registered accounts](docs/pre-registered-accounts.md).
+
+### Added -- a challenge any first factor can start
+
+- `Actions\StartTwoFactorChallenge` issues the token API's two-factor challenge and returns the
+  `202 mfa_required` body, for a first factor that is not a password: authkit-social-login's
+  provider sign-in uses it. A test holds its body equal to `Api\LoginController`'s, which still
+  builds the same steps inline.
+- `AuthKit::TWO_FACTOR_PENDING` names the session key a browser sign-in owing its second factor is
+  stored under, so the packages that write it and the preset page that reads it agree.
+
 ## [0.2.1] - 2026-12-10
 
 ### Added -- Unicode normalisation of passwords (opt-in)
@@ -900,7 +932,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   API surface under `laranail.authkit.api`; and Fortify's user-creation, profile, password and
   reset actions bound to AuthKit's own.
 
-[Unreleased]: https://github.com/laranail/authkit/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/laranail/authkit/compare/v0.2.2...HEAD
+[0.2.2]: https://github.com/laranail/authkit/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/laranail/authkit/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/laranail/authkit/compare/v0.1.3...v0.2.0
 [0.1.3]: https://github.com/laranail/authkit/compare/v0.1.2...v0.1.3

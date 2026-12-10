@@ -2,6 +2,10 @@
 
 Passkeys use Fortify's native integration with `laravel/passkeys`. Auth Kit configures the feature and supplies a morph-aware model and trait; Fortify and `laravel/passkeys` perform WebAuthn ceremonies, validation, controllers, and responses.
 
+An account whose user model implements `MustVerifyEmail` cannot register a passkey until its
+address is verified: the `Passkey` model refuses to be created, and the API's options endpoint
+answers `403` before the ceremony starts. See [pre-registered accounts](pre-registered-accounts.md).
+
 ## Model and migration
 
 The authenticatable model must implement Fortify's `PasskeyUser` contract and use `PasskeyAuthenticatable`:

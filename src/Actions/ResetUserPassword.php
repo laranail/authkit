@@ -25,6 +25,7 @@ class ResetUserPassword implements FortifyResetUserPassword
         private AccountLockoutInterface $lockout,
         private \Simtabi\Laranail\AuthKit\Contracts\PasswordNormalizerInterface $passwords,
         private \Simtabi\Laranail\AuthKit\Contracts\PasswordChangeRequirementsInterface $passwordChanges,
+        private \Simtabi\Laranail\AuthKit\Contracts\ClaimAccountInterface $claims,
     ) {}
 
     /**
@@ -39,6 +40,11 @@ class ResetUserPassword implements FortifyResetUserPassword
             input: $input,
             rules: ResetPasswordRequest::rulesFor(),
         );
+
+        // A reset link is the first message only the address's owner can answer. On an account whose
+        // address was never proven, everything already on it may be its registrant's, so the claim
+        // removes it before the chosen password is written below.
+        $this->claims->execute($user, \Simtabi\Laranail\AuthKit\Enums\AccountClaimProof::PasswordReset);
 
         $user->forceFill([
             'password'       => $this->hasher->make($this->passwords->normalize($input['password'])),

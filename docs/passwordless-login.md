@@ -112,6 +112,14 @@ fail-open this section exists to prevent. So the consistent branch is taken.
 Pair them so it does not arise: sign-in by email with a TOTP factor, or sign-in by SMS with an email
 factor. A population that needs high assurance should have this flow off.
 
+## A first sign-in claims an unverified account
+
+An emailed code proves the mailbox exactly as a reset link does. On an account whose address is
+still unverified, verifying the code removes every way into the account its registrant could have
+added -- including a second factor, so the address's owner is not challenged for a code only the
+registrant can produce -- and marks the address verified. An SMS code proves a number the registrant
+chose, so it claims nothing. See [pre-registered accounts](pre-registered-accounts.md).
+
 ## No account is created on first use
 
 Three reasons, and the second is decisive:

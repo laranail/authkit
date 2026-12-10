@@ -64,6 +64,7 @@ final class CompletePasswordlessLogin implements CompletePasswordlessLoginInterf
         private TwoFactorAuthenticationInterface $twoFactor,
         private TwoFactorChallengesInterface $challenges,
         private IssueTokenForUserInterface $issuer,
+        private \Simtabi\Laranail\AuthKit\Contracts\ClaimAccountInterface $claims,
     ) {}
 
     #[NoDiscard('a verification result that is not acted on lets the request through')]
@@ -112,6 +113,15 @@ final class CompletePasswordlessLogin implements CompletePasswordlessLoginInterf
 
         $this->cache->forget($key);
         $this->limits->clearVerifyFailures($user);
+
+        // An emailed code proves the mailbox exactly as a reset link does, so an account whose
+        // address was never proven is claimed here as it is there -- before the factor check, because
+        // a factor on such an account may be its registrant's, and keeping it would hand the
+        // address's owner a challenge only the registrant can answer. A text-message code proves a
+        // number the registrant chose, so it claims nothing.
+        if ($user instanceof \Illuminate\Database\Eloquent\Model && ($entry['channel'] ?? null) === \Simtabi\Laranail\AuthKit\Enums\TwoFactorMethod::EMAIL->value) {
+            $this->claims->execute($user, \Simtabi\Laranail\AuthKit\Enums\AccountClaimProof::OneTimeCode);
+        }
 
         $secondFactor = $this->twoFactor->enabled($user);
 

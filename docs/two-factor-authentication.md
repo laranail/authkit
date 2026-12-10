@@ -27,6 +27,10 @@ see [security](security.md).
 
 ## Enable
 
+An account whose user model implements `MustVerifyEmail` cannot enrol until its address is
+verified; `beginTotp()` and `beginChannel()` answer `403` until it is. See
+[pre-registered accounts](pre-registered-accounts.md).
+
 `php artisan migrate` adds the columns. With `AUTHKIT_RUN_MIGRATIONS=false`, publish the
 migration first:
 
@@ -38,6 +42,15 @@ php artisan migrate
 For an API-only Auth Kit installation, set `laranail.authkit.two_factor.enabled` to `true` in the published Auth Kit config. The preset enables this core setting when `Features::twoFactorAuthentication()` is present in the preset feature list. The installer accepts `--two-factor-authentication`.
 
 The migration adds `two_factor_method` (`none`, `totp`, `email` or `sms`, default `none`), the encrypted TOTP secret and recovery-code columns, and a confirmation timestamp. Configure `laranail.authkit.two_factor.table` if the authentication model uses a table other than `users` before running the migration.
+
+## Other first factors stop at the challenge too
+
+A sign-in that is not a password stops at the same challenge. Over the API,
+`Actions\StartTwoFactorChallenge::execute($user, $guard)` caches the challenge, sends a code for an
+email or SMS factor, and returns the `data` of the `202 mfa_required` response the password sign-in
+gives; authkit-social-login's provider sign-in uses it. In the browser, a first factor stores the
+pending sign-in under `AuthKit::TWO_FACTOR_PENDING` (`user_id`, `guard`, `remember`) and redirects to
+authkit-preset's challenge page.
 
 ## Requiring a second factor
 

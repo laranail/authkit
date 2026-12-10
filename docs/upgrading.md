@@ -7,10 +7,34 @@ Breaking changes, and what to do about them. Versions not listed here need no ac
 [Explicit service dependencies](#explicit-service-dependencies) and the move of social login, belong
 to 0.1.x.
 
-**From 0.2.0 to the next release**, only
+**From 0.2.1 to 0.2.2**, read
+[Unverified accounts are claimed, and cannot enrol](#unverified-accounts-are-claimed-and-cannot-enrol).
+
+**From 0.2.0 to 0.2.1**, only
 [Constructors gain password collaborators](#constructors-gain-password-collaborators) applies, and
 only to an application that extends or constructs those classes itself. Both new password features
 are off by default.
+
+## Unverified accounts are claimed, and cannot enrol
+
+Applies only when the user model implements `MustVerifyEmail`. Nothing changes for a verified
+account, or for a model without the contract.
+
+- **A password reset or an emailed sign-in code on an unverified account now removes** its
+  passkeys, second factor, tokens, sessions, pending email change and sign-in history, and marks
+  the address verified. Until now an unverified user who had enrolled a factor kept it through a
+  reset; they enrol again after it.
+- **Two-factor enrolment and passkey registration answer `403`** for an unverified account, and
+  identity linking refuses with `IdentityLinkFailure::EmailUnverified`. A user who enrolled before
+  verifying keeps what they enrolled until the claim above. Send unverified users to verification
+  first; the preset does.
+- **Constructors:** `ResetUserPassword` and `CompletePasswordlessLogin` gain a
+  `ClaimAccountInterface` as their last parameter. Both are resolved from the container, so only an
+  application that constructs or extends them itself needs to pass it.
+- **A listener on `AccountClaimed` runs inside the claim's transaction**, so one that throws now
+  fails the reset or sign-in that triggered it.
+
+See [pre-registered accounts](pre-registered-accounts.md).
 
 ## Constructors gain password collaborators
 
