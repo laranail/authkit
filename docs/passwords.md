@@ -241,7 +241,14 @@ application's to check.
 `passwords.history` refuses a new password that matches the account's current one or any it has
 remembered, and remembers each password a change or a reset replaces. It needs
 [laranail/password-history](https://github.com/laranail/password-history), which keeps the hashes
-and decides how many (`LARANAIL_PASSWORD_HISTORY_KEEP`, 5 by default):
+and decides how many (`LARANAIL_PASSWORD_HISTORY_KEEP`, 5 by default). Laranail packages install
+from their git repositories, not Packagist, so add it and `laranail/console`, which it requires, beside
+the entries in [installation](installation.md#point-composer-at-the-repositories):
+
+```json
+{"type": "vcs", "url": "https://github.com/laranail/password-history.git"},
+{"type": "vcs", "url": "https://github.com/laranail/console.git"},
+```
 
 ```bash
 composer require laranail/password-history
@@ -302,7 +309,13 @@ transaction, and only for chosen passwords.
 `passwords.strength` adds [laranail/password-tools](https://github.com/laranail/password-tools)'
 zxcvbn score to the rules, so a password that meets the length and list checks but is guessable, such
 as a walk along the keyboard, is refused. The form's email, name and login fields count against it.
-The floor is password-tools' own `LARANAIL_PASSWORD_TOOLS_MIN_SCORE` (3 of 4).
+The floor is password-tools' own `LARANAIL_PASSWORD_TOOLS_MIN_SCORE` (3 of 4). It installs from git
+the same way, with `laranail/console` beside it:
+
+```json
+{"type": "vcs", "url": "https://github.com/laranail/password-tools.git"},
+{"type": "vcs", "url": "https://github.com/laranail/console.git"},
+```
 
 ```bash
 composer require laranail/password-tools
