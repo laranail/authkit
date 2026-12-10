@@ -24,6 +24,7 @@ The routes are registered when `laranail.authkit.api.enabled` is true; their def
 | `POST /api/auth/forgot-password`                 | Password reset     | Guest; [throttled](#throttles)         | Sends a reset link through Laravel's password broker.                                  |
 | `POST /api/auth/reset-password`                  | Password reset     | Guest; [throttled](#throttles)         | Validates the token and resets the password.                                           |
 | `PUT /api/auth/user/password`                    | Password updates   | configured token guards               | Uses AuthKit's password-update action.                                                |
+| `GET /api/auth/user/password` | Password updates | configured token guards | Whether the holder chose the password, whether a change is required, and with `passwords.history` on, when it changed. See [passwords](passwords.md#when-the-password-changed). |
 | `DELETE /api/auth/user` | Account deletion | configured token guards, current password, [throttled](#throttles) | `204`; deletes the authenticated account and cleans up authentication data. See [account deletion](account-deletion.md). |
 | `PUT /api/auth/user/profile-information`         | Profile management | configured token guards               | Uses AuthKit's profile-update action.                                                 |
 

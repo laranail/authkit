@@ -30,6 +30,8 @@
         "web-auth/webauthn-lib": "<5.3.18"
     },
     "require-dev": {
+        "laranail/password-history": "^0.1",
+        "laranail/password-tools": "^0.1",
         "larastan/larastan": "^3.0",
         "laravel/pint": "^1.30",
         "orchestra/testbench": "^11.0",
@@ -38,7 +40,9 @@
     },
     "suggest": {
         "ext-intl": "Required by AUTHKIT_PASSWORD_NORMALIZE_UNICODE=true, which hashes and checks passwords in Unicode NFKC form.",
-        "laranail/settings": "Change the lockout threshold, throttles, session times and password lengths at runtime: set AUTHKIT_SETTINGS_STORE=laranail-settings."
+        "laranail/settings": "Change the lockout threshold, throttles, session times and password lengths at runtime: set AUTHKIT_SETTINGS_STORE=laranail-settings.",
+        "laranail/password-history": "Refuse a password the account has used before, and report when it changed: set AUTHKIT_PASSWORD_HISTORY=true.",
+        "laranail/password-tools": "Refuse guessable passwords by zxcvbn score: set AUTHKIT_PASSWORD_STRENGTH=true."
     },
     "autoload": {
         "psr-4": {
@@ -67,6 +71,18 @@
         {
             "type": "vcs",
             "url": "https://github.com/laranail/package-tools.git"
+        },
+        {
+            "type": "vcs",
+            "url": "https://github.com/laranail/console.git"
+        },
+        {
+            "type": "vcs",
+            "url": "https://github.com/laranail/password-history.git"
+        },
+        {
+            "type": "vcs",
+            "url": "https://github.com/laranail/password-tools.git"
         },
         {
             "type": "composer",

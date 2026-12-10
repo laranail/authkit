@@ -22,7 +22,7 @@ are off by default.
 
 Nothing changes until you set something: registration stays open and no account is disabled.
 
-- Six classes take more constructor collaborators, appended last. A subclass that overrides
+- Eight classes take more constructor collaborators, appended last. A subclass that overrides
   the constructor passes it on:
 
   | Class | New last parameter |
@@ -30,9 +30,14 @@ Nothing changes until you set something: registration stays open and no account 
   | `Actions\IssueTokenForUser` | `AccountStatusInterface $accounts` |
   | `Actions\LoginUser` | `AccountStatusInterface $accounts` |
   | `Actions\CreateNewUser` | `RegistrationPolicyInterface $registration`, then `ChosenPasswordsInterface $chosenPasswords` |
-  | `Actions\ResetUserPassword` | `ChosenPasswordsInterface $chosenPasswords` |
-  | `Actions\UpdateUserPassword` | `ChosenPasswordsInterface $chosenPasswords` |
+  | `Actions\ResetUserPassword` | `ChosenPasswordsInterface $chosenPasswords`, then `PasswordHistoryInterface $history` |
+  | `Actions\UpdateUserPassword` | `ChosenPasswordsInterface $chosenPasswords`, then `PasswordHistoryInterface $history` |
+  | `Actions\DeleteUser` | `PasswordHistoryInterface $passwordHistory` |
+  | `Actions\ClaimAccount` | `PasswordHistoryInterface $passwordHistory` |
   | `Actions\Fortify\AttemptToAuthenticate` | `AccountStatusInterface $accounts` |
+
+- `AuthKit::passwordRequirements()` returns one more key, `scores_strength`. A test asserting the
+  whole array adds it. Password history and strength scoring are both off until you switch them on.
 
 - `PasswordConfirmationsInterface` gains
   `confirmWithCode(Request $request, Authenticatable $user, string $code): int` and

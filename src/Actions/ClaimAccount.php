@@ -61,6 +61,7 @@ final class ClaimAccount implements ClaimAccountInterface
         private SessionStatesInterface $sessionStates,
         private OneTimeCodesInterface $codes,
         private OneTimeCodeIdentity $identity,
+        private \Simtabi\Laranail\AuthKit\Contracts\PasswordHistoryInterface $passwordHistory,
     ) {}
 
     public function execute(Model&Authenticatable $user, AccountClaimProof $proof): void
@@ -107,6 +108,8 @@ final class ClaimAccount implements ClaimAccountInterface
             $this->sessions->deleteOthersFor($current);
             $this->sessionStates->forget($current);
             $this->emailChanges->cancel($current);
+            // The passwords remembered so far were the registrant's, not the address owner's.
+            $this->passwordHistory->forget($current);
             $this->loginRisk->forget($current, (string) $this->config->get('laranail.authkit.guard', 'web'));
 
             foreach (OneTimeCodePurpose::cases() as $purpose) {
