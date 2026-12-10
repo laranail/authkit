@@ -16,7 +16,7 @@ function docPages(): array
 
     // A floor, not merely "not empty": a glob that stops matching would let every assertion
     // below pass having inspected nothing.
-    expect($pages)->toHaveCount(37);
+    expect($pages)->toHaveCount(38);
 
     return $pages;
 }
@@ -105,6 +105,14 @@ it('documents every environment variable the config reads, and reads every one i
 
     $inConfig = array_unique($inConfig[1]);
     $documented = array_unique($documented);
+
+    // Named in docs/upgrading.md, where social login moved out of this package; read by
+    // laranail/authkit-social-login's config, not this one. Measured 2026-12-10: two names. Each
+    // entry must still be documented and must not be read here, so the list cannot go stale.
+    $readBySocialLogin = ['AUTHKIT_GOOGLE_CLIENT_ID', 'AUTHKIT_SOCIAL_ENABLED'];
+    expect(array_values(array_diff($readBySocialLogin, $documented)))->toBe([], 'exempt but no longer documented')
+        ->and(array_values(array_intersect($readBySocialLogin, $inConfig)))->toBe([], 'exempt but read by this config');
+    $documented = array_diff($documented, $readBySocialLogin);
 
     // Non-vacuity: a regex that stopped matching would make both differences empty and pass.
     expect($inConfig)->not->toBeEmpty()->and($documented)->not->toBeEmpty();

@@ -96,6 +96,7 @@ The documentation lives in this repository under [`docs/`](docs/).
 - [Extending AuthKit](docs/extending.md) — decorate or replace any service, limiter or setting from the application
 - [Security](docs/security.md) — the guarantees this package makes and the ones it does not
 - [Release](docs/release.md) — versioning, tagging, and ordering across the family
+- [Upgrading](docs/upgrading.md) — breaking changes between releases and what to do about each
 
 ### Reference
 

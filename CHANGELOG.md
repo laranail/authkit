@@ -7,6 +7,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- The upgrade notes moved from `UPGRADING.md` to `docs/upgrading.md`, beside the rest of the
+  documentation and under the name the AuthKit family uses (`authkit-oauth` and
+  `authkit-social-login` already keep theirs there). `UPGRADING.md` stays as a pointer, so existing
+  links keep working.
+
 ## [0.2.0] - 2026-12-10
 
 ### Added -- the server-database legs run locally
