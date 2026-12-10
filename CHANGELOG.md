@@ -86,10 +86,32 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   and still never the id. `BrowserSessionsInterface::deleteFor()` is new. See
   [browser sessions](docs/browser-sessions.md#signing-one-device-out).
 
+### Added -- refuse a password used before, and score strength
+
+- `passwords.history` (`AUTHKIT_PASSWORD_HISTORY`, default off) refuses a new password that matches
+  the account's current one or one it remembered, at a change and at a reset, and remembers each
+  password a change or a reset replaces, through the suggested laranail/password-history. The hash
+  is remembered in the transaction that writes the new password; a password nobody chose (a
+  provider's or a claim's) is not remembered; a candidate is checked in both Unicode forms; and a
+  history that cannot be read refuses the change. Deleting or claiming an account forgets it. See
+  [passwords](docs/passwords.md#refusing-a-password-used-before).
+- `GET /api/auth/user/password` answers `chosen`, `change_required` and, with history on, `changes`:
+  when the password changed, newest first, never a hash. The times need laranail/password-history
+  0.1.1 or later, whose store implements `PasswordHistoryTimeline`.
+- `passwords.strength` (`AUTHKIT_PASSWORD_STRENGTH`, default off) adds the suggested
+  laranail/password-tools' zxcvbn score to the password rules, against the form's email, name and
+  login fields. `AuthKit::passwordRequirements()` reports it as `scores_strength`.
+- `Contracts\PasswordHistoryInterface`, bound to `Services\PasswordHistory`, and
+  `Rules\PasswordNotReused`.
+
 ### Changed
 
 - `IssueTokenForUser`, `LoginUser`, `CreateNewUser` and `Actions\Fortify\AttemptToAuthenticate`
   each take one more constructor collaborator, last. See [upgrading](docs/upgrading.md).
+- `UpdateUserPassword`, `ResetUserPassword`, `DeleteUser` and `ClaimAccount` take
+  `PasswordHistoryInterface`, last, and write the new password in a transaction on the user's
+  connection. A subclass that calls the parent constructor passes it.
+- `AuthKit::passwordRequirements()` gains `scores_strength`.
 - `PasswordConfirmationsInterface` gains `confirmWithCode()` and `checkCode()`, and
   `SessionStatesInterface` gains `unlockWithCode()`, `BrowserSessionsInterface` gains
   `deleteFor()`, and `Services\PasswordConfirmations`

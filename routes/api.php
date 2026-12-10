@@ -198,6 +198,11 @@ Route::prefix(AuthKit::apiPrefix())
             Route::put('/user/password', [Api\UpdatePasswordController::class, 'update'])
                 ->middleware(AuthKit::accountMiddleware())
                 ->name('user-password.update');
+
+            // When the password changed and whether a change is due, for an account page.
+            Route::get('/user/password', [Api\PasswordStatusController::class, 'show'])
+                ->middleware(AuthKit::accountMiddleware())
+                ->name('user-password.show');
         }
 
         if (AuthKit::hasFeature('delete-account')) {

@@ -27,6 +27,7 @@ class ResetUserPassword implements FortifyResetUserPassword
         private \Simtabi\Laranail\AuthKit\Contracts\PasswordChangeRequirementsInterface $passwordChanges,
         private \Simtabi\Laranail\AuthKit\Contracts\ClaimAccountInterface $claims,
         private \Simtabi\Laranail\AuthKit\Contracts\ChosenPasswordsInterface $chosenPasswords,
+        private \Simtabi\Laranail\AuthKit\Contracts\PasswordHistoryInterface $history,
     ) {}
 
     /**
@@ -37,9 +38,17 @@ class ResetUserPassword implements FortifyResetUserPassword
      */
     public function reset($user, array $input): void
     {
+        $rules = ResetPasswordRequest::rulesFor();
+
+        // Not on an account whose address was never proven: the history there is its registrant's,
+        // and the claim below forgets it.
+        if (! \Simtabi\Laranail\AuthKit\Support\EmailVerification::pending($user) && ($notReused = $this->history->rule($user)) !== null) {
+            $rules['password'][] = $notReused;
+        }
+
         $this->validation->validate(
             input: $input,
-            rules: ResetPasswordRequest::rulesFor(),
+            rules: $rules,
         );
 
         // A reset link is the first message only the address's owner can answer. On an account whose
@@ -47,10 +56,19 @@ class ResetUserPassword implements FortifyResetUserPassword
         // removes it before the chosen password is written below.
         $this->claims->execute($user, \Simtabi\Laranail\AuthKit\Enums\AccountClaimProof::PasswordReset);
 
-        $user->forceFill([
-            'password'       => $this->hasher->make($this->passwords->normalize($input['password'])),
-            'remember_token' => null,
-        ])->save();
+        // After the claim, so a password the claim wrote is never the one remembered.
+        $outgoing = $this->history->outgoing($user);
+
+        $user->getConnection()->transaction(function () use ($user, $input, $outgoing): void {
+            $user->forceFill([
+                'password'       => $this->hasher->make($this->passwords->normalize($input['password'])),
+                'remember_token' => null,
+            ])->save();
+
+            if ($outgoing !== null) {
+                $this->history->remember($user, $outgoing);
+            }
+        });
 
         $this->issuers->revokeAll($user);
 

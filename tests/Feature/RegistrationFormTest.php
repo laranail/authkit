@@ -30,8 +30,9 @@ afterEach(function (): void {
 
 it('describes the NIST policy it validates against, and follows its settings', function (): void {
     expect(AuthKit::passwordRequirements())->toBe([
-        'policy'     => 'nist', 'min_length' => 15, 'max_length' => 64, 'checks_breached' => false,
-        'mixed_case' => false, 'letters' => false, 'numbers' => false, 'symbols' => false,
+        'policy'          => 'nist', 'min_length' => 15, 'max_length' => 64, 'checks_breached' => false,
+        'mixed_case'      => false, 'letters' => false, 'numbers' => false, 'symbols' => false,
+        'scores_strength' => false,
     ]);
 
     config(['laranail.authkit.passwords.min_length' => 20]);

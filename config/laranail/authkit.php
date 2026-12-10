@@ -250,6 +250,14 @@ return [
     | that just signed in is found in Have I Been Pwned, while `check_breached` is on. The flag needs
     | the `laranail::authkit-password-change-migrations` column; docs/passwords.md has the why.
     |
+    | `history` refuses a password the account has used before, its current one included, and
+    | remembers each one it replaces. It needs laranail/password-history, which keeps the hashes and
+    | decides how many (its own `keep`). Off by default: NIST SP 800-63B-4 asks for no history, and
+    | a regime that does, such as PCI DSS 4.0 requirement 8.3.7, turns it on.
+    |
+    | `strength` adds laranail/password-tools' zxcvbn score to the rules, against the form's email,
+    | name and login fields, with that package's own `min_score` as the floor. Off by default.
+    |
     */
 
     'passwords' => [
@@ -261,6 +269,8 @@ return [
         'end_sessions_on_reset'         => (bool) env(key: 'AUTHKIT_PASSWORD_RESET_ENDS_SESSIONS', default: true),
         'normalize_unicode'             => (bool) env(key: 'AUTHKIT_PASSWORD_NORMALIZE_UNICODE', default: false),
         'require_change_when_breached'  => (bool) env(key: 'AUTHKIT_PASSWORD_REQUIRE_CHANGE_WHEN_BREACHED', default: false),
+        'history'                       => (bool) env(key: 'AUTHKIT_PASSWORD_HISTORY', default: false),
+        'strength'                      => (bool) env(key: 'AUTHKIT_PASSWORD_STRENGTH', default: false),
     ],
 
     'two_factor' => [

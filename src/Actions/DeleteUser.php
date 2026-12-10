@@ -43,6 +43,7 @@ final class DeleteUser implements DeleteUserInterface
         private \Simtabi\Laranail\AuthKit\Services\OneTimeCodeIdentity $identity,
         private \Simtabi\Laranail\AuthKit\Contracts\SessionStatesInterface $sessionStates,
         private \Simtabi\Laranail\AuthKit\Contracts\PasswordNormalizerInterface $passwordForms,
+        private \Simtabi\Laranail\AuthKit\Contracts\PasswordHistoryInterface $passwordHistory,
     ) {}
 
     public function execute(Model&Authenticatable $user, string $password): void
@@ -98,6 +99,9 @@ final class DeleteUser implements DeleteUserInterface
             $this->loginRisk->forget($current, (string) $this->config->get('laranail.authkit.guard', 'web'));
             // And the lock and lifetime state of each of its tokens and browsers.
             $this->sessionStates->forget($current);
+            // Its remembered password hashes are credential material: they go with it, on both paths,
+            // as the password column itself is replaced on a soft delete.
+            $this->passwordHistory->forget($current);
             // So do any codes outstanding for it, across every purpose and both channels: a live
             // code outlives the row it proves possession of otherwise.
             foreach (OneTimeCodePurpose::cases() as $purpose) {

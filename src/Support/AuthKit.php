@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Simtabi\Laranail\AuthKit\Support;
 
 use Closure;
+use RuntimeException;
 use InvalidArgumentException;
 use Illuminate\Validation\Rules\Password;
 use Simtabi\Laranail\AuthKit\Enums\PolicySetting;
@@ -239,17 +240,23 @@ class AuthKit
      */
     public static function passwordRules(): array
     {
-        if (self::passwordPolicyName() === 'application') {
-            return [Password::default()];
+        $contextFields = array_values(array_unique(['email', 'name', ...self::loginIdentifiers()]));
+
+        $rules = self::passwordPolicyName() === 'application'
+            ? [Password::default()]
+            : self::nistPolicy()->rules(
+                // @facade-call-exempt: Public static compatibility API resolves current configuration/request at call time, never retaining request state.
+                serviceName: (string) config(key: 'app.name', default: ''),
+                contextFields: $contextFields,
+                // @facade-call-exempt: Public static compatibility API resolves current configuration/request at call time, never retaining request state.
+                hashDriver: (string) config(key: 'hashing.driver', default: 'bcrypt'),
+            );
+
+        if (self::scoresPasswordStrength()) {
+            $rules[] = self::strengthRule($contextFields);
         }
 
-        return self::nistPolicy()->rules(
-            // @facade-call-exempt: Public static compatibility API resolves current configuration/request at call time, never retaining request state.
-            serviceName: (string) config(key: 'app.name', default: ''),
-            contextFields: array_values(array_unique(['email', 'name', ...self::loginIdentifiers()])),
-            // @facade-call-exempt: Public static compatibility API resolves current configuration/request at call time, never retaining request state.
-            hashDriver: (string) config(key: 'hashing.driver', default: 'bcrypt'),
-        );
+        return $rules;
     }
 
     /**
@@ -260,7 +267,10 @@ class AuthKit
      * describes Laravel's `Password::default()`. A form that shows no hint sends most first
      * submissions back: the NIST minimum is 15 characters, which few people guess.
      *
-     * @return array{policy: string, min_length: int, max_length: ?int, checks_breached: bool, mixed_case: bool, letters: bool, numbers: bool, symbols: bool}
+     * `scores_strength` says whether `passwords.strength` adds a zxcvbn score, which a form can only
+     * describe, not predict: a meter beside the field is password-tools' own endpoint.
+     *
+     * @return array{policy: string, min_length: int, max_length: ?int, checks_breached: bool, mixed_case: bool, letters: bool, numbers: bool, symbols: bool, scores_strength: bool}
      */
     public static function passwordRequirements(): array
     {
@@ -276,6 +286,7 @@ class AuthKit
                 'letters'         => (bool) $applied['letters'],
                 'numbers'         => (bool) $applied['numbers'],
                 'symbols'         => (bool) $applied['symbols'],
+                'scores_strength' => self::scoresPasswordStrength(),
             ];
         }
 
@@ -290,6 +301,7 @@ class AuthKit
             'letters'         => false,
             'numbers'         => false,
             'symbols'         => false,
+            'scores_strength' => self::scoresPasswordStrength(),
         ];
     }
 
@@ -439,6 +451,29 @@ class AuthKit
             // @facade-call-exempt: Public static compatibility API resolves current configuration/request at call time, never retaining request state.
             app(TurnstileRule::class),
         ];
+    }
+
+    /** Whether `passwords.strength` adds laranail/password-tools' zxcvbn score to the rules. */
+    private static function scoresPasswordStrength(): bool
+    {
+        // @facade-call-exempt: Public static compatibility API resolves current configuration/request at call time, never retaining request state.
+        return (bool) config(key: 'laranail.authkit.passwords.strength', default: false);
+    }
+
+    /**
+     * laranail/password-tools' rule, scored against the form's own details. That package is
+     * suggested, not required, so a missing one is reported here, where the switch is first used.
+     *
+     * @param list<string> $contextFields
+     */
+    private static function strengthRule(array $contextFields): \Simtabi\Laranail\PasswordTools\Rules\StrongPassword
+    {
+        // @facade-call-exempt: Public static compatibility API resolves current configuration/request at call time, never retaining request state.
+        if (! class_exists(\Simtabi\Laranail\PasswordTools\Rules\StrongPassword::class) || ! app()->bound(\Simtabi\Laranail\PasswordTools\Contracts\PasswordScorer::class)) {
+            throw new RuntimeException('laranail.authkit.passwords.strength is on, but laranail/password-tools is not installed or its service provider is not registered.');
+        }
+
+        return new \Simtabi\Laranail\PasswordTools\Rules\StrongPassword(userInputsField: $contextFields);
     }
 
     /** @return 'nist'|'application' */
