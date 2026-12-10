@@ -57,6 +57,7 @@ The provider package looks that up, because it owns the table.
 
 | Step | Refuses |
 |---|---|
+| `issueIntent`, `consumeIntent` | The account's address is unverified (`EmailUnverified`) |
 | `issueIntent` | No credential confirmed within `auth.password_timeout` |
 | `consumeIntent` | A token already spent, unknown, or expired |
 | `consumeIntent` | A different user, guard, provider or authentication context than the one that started it |
@@ -82,7 +83,7 @@ The application owns this start endpoint; this is an illustrative request, not a
 POST /api/auth/connections/github
 Content-Type: application/json
 
-{ "password": "CURRENT_PASSWORD" }
+{ "password": <the account's current password> }
 ```
 
 The password is checked through the guard's own provider, so an application that has replaced its
@@ -111,6 +112,7 @@ where an API wants a 403, and both are the same refusal.
 
 | Case | Meaning |
 |---|---|
+| `EmailUnverified` | Verify the account's address first; see [pre-registered accounts](pre-registered-accounts.md) |
 | `RecentAuthenticationRequired` | Confirm a password, then start again |
 | `IntentInvalid` | Unknown, expired, or already spent |
 | `IntentMismatch` | Finished by a different user, guard, provider or context |

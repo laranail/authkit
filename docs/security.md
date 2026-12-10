@@ -30,6 +30,13 @@ disable the factor locking it out.
 identifier are both keyed with it. That matches what key rotation already does to a stored TOTP
 secret, and it fails closed: codes stop verifying rather than start verifying for the wrong account.
 
+## Pre-registered accounts
+
+An account registered in somebody else's address cannot keep a way in once that address's owner
+arrives. The first proof of an unverified account's mailbox removes every way into it its registrant
+could have added, and none can be added before the address is verified. See
+[pre-registered accounts](pre-registered-accounts.md).
+
 ## Security notices
 
 An account's holder is emailed when a way of signing in to it changes, so the holder of a hijacked
@@ -43,6 +50,7 @@ is bound or removed and when an account is recovered. On by default:
 | Two-factor turned on or off | the account |
 | Recovery codes regenerated, or one spent | the account |
 | Passkey added or removed | the account |
+| A provider such as Google linked or unlinked (sent by authkit-social-login) | the account |
 
 A notice names the change and nothing else: no address, client or code. It is sent after the change
 is made, and a mail transport that fails is reported to the application's exception handler while

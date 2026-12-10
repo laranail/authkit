@@ -27,6 +27,10 @@ see [security](security.md).
 
 ## Enable
 
+An account whose user model implements `MustVerifyEmail` cannot enrol until its address is
+verified; `beginTotp()` and `beginChannel()` answer `403` until it is. See
+[pre-registered accounts](pre-registered-accounts.md).
+
 `php artisan migrate` adds the columns. With `AUTHKIT_RUN_MIGRATIONS=false`, publish the
 migration first:
 
