@@ -26,6 +26,17 @@ class AuthKit
     public const SOCIAL_LOGIN = 'social-login';
 
     /**
+     * The session key holding a browser sign-in that still owes its second factor.
+     *
+     * Written by every browser first factor that stops at the challenge -- the preset's password
+     * login and authkit-social-login's provider callback -- and read by the preset's challenge page,
+     * which finishes the sign-in. Here for the same reason as `SOCIAL_LOGIN`: the packages that write
+     * it and the one that reads it cannot see each other. The value is `user_id`, `guard` and
+     * `remember`.
+     */
+    public const TWO_FACTOR_PENDING = 'authkit.two_factor_pending';
+
+    /**
      * Resolves a redirect target ahead of this package's own config, or null to defer.
      *
      * @var (Closure(string): ?string)|null

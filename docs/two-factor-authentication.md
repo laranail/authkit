@@ -43,6 +43,15 @@ For an API-only Auth Kit installation, set `laranail.authkit.two_factor.enabled`
 
 The migration adds `two_factor_method` (`none`, `totp`, `email` or `sms`, default `none`), the encrypted TOTP secret and recovery-code columns, and a confirmation timestamp. Configure `laranail.authkit.two_factor.table` if the authentication model uses a table other than `users` before running the migration.
 
+## Other first factors stop at the challenge too
+
+A sign-in that is not a password stops at the same challenge. Over the API,
+`Actions\StartTwoFactorChallenge::execute($user, $guard)` caches the challenge, sends a code for an
+email or SMS factor, and returns the `data` of the `202 mfa_required` response the password sign-in
+gives; authkit-social-login's provider sign-in uses it. In the browser, a first factor stores the
+pending sign-in under `AuthKit::TWO_FACTOR_PENDING` (`user_id`, `guard`, `remember`) and redirects to
+authkit-preset's challenge page.
+
 ## Requiring a second factor
 
 Two-factor is optional per account unless the application requires it:

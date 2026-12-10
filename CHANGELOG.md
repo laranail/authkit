@@ -28,6 +28,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 See [pre-registered accounts](docs/pre-registered-accounts.md).
 
+### Added -- a challenge any first factor can start
+
+- `Actions\StartTwoFactorChallenge` issues the token API's two-factor challenge and returns the
+  `202 mfa_required` body, for a first factor that is not a password: authkit-social-login's
+  provider sign-in uses it. A test holds its body equal to `Api\LoginController`'s, which still
+  builds the same steps inline.
+- `AuthKit::TWO_FACTOR_PENDING` names the session key a browser sign-in owing its second factor is
+  stored under, so the packages that write it and the preset page that reads it agree.
+
 ## [0.2.1] - 2026-12-10
 
 ### Added -- Unicode normalisation of passwords (opt-in)
