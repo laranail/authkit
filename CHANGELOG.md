@@ -7,6 +7,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-10
+
 ### Security -- pre-registered accounts are claimed by their address's owner
 
 - Someone could register an account in another person's address, never verify it, and keep a way in
@@ -930,7 +932,8 @@ See [pre-registered accounts](docs/pre-registered-accounts.md).
   API surface under `laranail.authkit.api`; and Fortify's user-creation, profile, password and
   reset actions bound to AuthKit's own.
 
-[Unreleased]: https://github.com/laranail/authkit/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/laranail/authkit/compare/v0.2.2...HEAD
+[0.2.2]: https://github.com/laranail/authkit/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/laranail/authkit/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/laranail/authkit/compare/v0.1.3...v0.2.0
 [0.1.3]: https://github.com/laranail/authkit/compare/v0.1.2...v0.1.3

@@ -7,7 +7,7 @@ Breaking changes, and what to do about them. Versions not listed here need no ac
 [Explicit service dependencies](#explicit-service-dependencies) and the move of social login, belong
 to 0.1.x.
 
-**From 0.2.1 to the next release**, read
+**From 0.2.1 to 0.2.2**, read
 [Unverified accounts are claimed, and cannot enrol](#unverified-accounts-are-claimed-and-cannot-enrol).
 
 **From 0.2.0 to 0.2.1**, only
