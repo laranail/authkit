@@ -30,7 +30,7 @@
         "web-auth/webauthn-lib": "<5.3.18"
     },
     "require-dev": {
-        "laranail/password-history": "^0.1",
+        "laranail/password-history": "^0.1.1",
         "laranail/password-tools": "^0.1",
         "larastan/larastan": "^3.0",
         "laravel/pint": "^1.30",
