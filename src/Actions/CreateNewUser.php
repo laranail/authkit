@@ -18,6 +18,7 @@ class CreateNewUser implements FortifyCreateNewUser
         private UserProvisioningService $provisioning,
         private UserValidationInterface $validation,
         private \Illuminate\Contracts\Events\Dispatcher $events,
+        private \Simtabi\Laranail\AuthKit\Contracts\RegistrationPolicyInterface $registration,
     ) {}
 
     /**
@@ -34,6 +35,13 @@ class CreateNewUser implements FortifyCreateNewUser
         // email is already taken".
         if (isset($input['email']) && is_string($input['email'])) {
             $input['email'] = $this->provisioning->normaliseEmail($input['email']);
+        }
+
+        // Asked before validation, so a closed registration says so rather than listing the
+        // fields of a form that cannot succeed. 403, not 422: nothing the caller types will help.
+        $email = isset($input['email']) && is_string($input['email']) ? $input['email'] : null;
+        if (! $this->registration->allows(\Simtabi\Laranail\AuthKit\Enums\RegistrationPath::Password, $email)) {
+            throw new \Illuminate\Auth\Access\AuthorizationException(__('laranail/authkit::messages.registration_closed'));
         }
 
         $this->validation->validate(

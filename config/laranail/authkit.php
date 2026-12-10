@@ -34,6 +34,35 @@ return [
         'identifiers' => ['email'],
     ],
 
+    'registration' => [
+        /*
+         * Whether a new account may be created with a password: the registration form and
+         * `POST /register`. On by default, as before. The browser form is also Fortify's
+         * `registration` feature, which decides whether the form is mounted at all; this decides
+         * whether a submission may create the account. See docs/account-access.md.
+         */
+        'enabled' => (bool) env(key: 'AUTHKIT_REGISTRATION_ENABLED', default: true),
+
+        /*
+         * Whether a first sign-in with an identity provider may create an account. Null follows
+         * `enabled`, so one switch closes every way in; `true` with `enabled` false is "sign up
+         * with a provider only", and `false` lets a provider sign existing accounts in but create
+         * none. Read by authkit-social-login through `RegistrationPolicyInterface`.
+         */
+        'providers' => env(key: 'AUTHKIT_REGISTRATION_PROVIDERS'),
+    ],
+
+    'accounts' => [
+        /*
+         * A user attribute that holds a value only while the account is disabled, such as a
+         * `disabled_at` timestamp or a boolean `is_disabled`. A disabled account cannot sign in by
+         * any first factor, and its existing tokens and sessions are refused, not revoked, so
+         * enabling it again restores them. Null, the default, disables nothing. The application
+         * owns the column; bind `AccountStatusInterface` for anything richer.
+         */
+        'disabled_attribute' => env(key: 'AUTHKIT_ACCOUNTS_DISABLED_ATTRIBUTE'),
+    ],
+
     // Browser clients may supply a verification page URL containing {token}.
     'email_change' => [
         'expires_after_minutes' => 60,

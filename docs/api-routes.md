@@ -14,7 +14,7 @@ The routes are registered when `laranail.authkit.api.enabled` is true; their def
 
 | Method and path                                  | Feature            | Protection                             | Result                                                                                 |
 |--------------------------------------------------|--------------------|----------------------------------------|----------------------------------------------------------------------------------------|
-| `POST /api/auth/register`                        | Registration       | Guest; [throttled](#throttles)         | `201` with `status`, `data.token`, and `data.user`.                                    |
+| `POST /api/auth/register`                        | Registration       | Guest; [throttled](#throttles)         | `201` with `status`, `data.token`, and `data.user`; `403` with `registration_closed` when the [registration policy](registration.md#who-may-register) refuses. |
 | `POST /api/auth/login`                           | Login              | Guest; [throttled](#throttles)         | `200` with token and user; enrolled TOTP accounts receive `202` with a challenge, invalid credentials return `422`, throttling and enabled account lockout return `429`. |
 | `POST /api/auth/logout`                          | Logout             | configured token guards               | Revokes the current token.                                                             |
 | `POST /api/auth/email/verification-notification` | Email verification | configured token guards, [throttled](#throttles) | Sends a verification notification.                                                   |

@@ -18,7 +18,7 @@ it('writes the two-factor method only through its enum', function (): void {
     );
 
     // Assert the size of what was inspected: a glob that stops matching must fail, not report clean.
-    expect($files)->toHaveCount(212);
+    expect($files)->toHaveCount(218);
 
     $literals = [];
     $writes = 0;

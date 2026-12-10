@@ -28,6 +28,7 @@ final class AttemptToAuthenticate extends FortifyAttemptToAuthenticate
         LoginRateLimiter $limiter,
         private PasswordNormalizerInterface $passwords,
         private PasswordChangeRequirementsInterface $passwordChanges,
+        private \Simtabi\Laranail\AuthKit\Contracts\AccountStatusInterface $accounts,
     ) {
         parent::__construct($guard, $limiter);
     }
@@ -60,6 +61,18 @@ final class AttemptToAuthenticate extends FortifyAttemptToAuthenticate
 
         if ($this->guard->attempt($credentials, $request->boolean('remember'))) {
             $user = $this->guard->user();
+
+            // Fortify's pipeline signs the browser in itself rather than through LoginUserInterface,
+            // so the account's status is asked here too. A disabled account that knew its password
+            // is signed straight back out and told why: the password was right, so nothing is
+            // disclosed to someone who did not already know it.
+            if ($user !== null && ! $this->accounts->canSignIn($user)) {
+                $this->guard->logout();
+
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    Fortify::username() => [__('laranail/authkit::messages.account_unavailable')],
+                ]);
+            }
 
             if ($user !== null) {
                 $this->passwordChanges->flagIfBreached($user, $password);

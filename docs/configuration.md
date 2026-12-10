@@ -18,6 +18,9 @@ Laravel's `mergeConfigFrom` merge is shallow.
 | `run_migrations` | `true` | Hand the package's migrations to the migrator, so `php artisan migrate` creates every table. `false` to publish and run your own copies. |
 | `login.field` | `email` | Input field containing the login identifier. |
 | `login.identifiers` | `['email']` | User columns checked in order; add application-owned `username` when needed. |
+| `registration.enabled` | `true` | Whether a password registration may create an account. See [registration](registration.md#who-may-register). |
+| `registration.providers` | `null` | Whether a provider sign-in may create one; null follows `registration.enabled`. |
+| `accounts.disabled_attribute` | `null` | User attribute that holds a value while the account is disabled. See [disabled accounts](disabled-accounts.md). |
 | `email_change.expires_after_minutes` | `60` | Pending email-change proof lifetime in minutes. |
 | `email_change.verification_url` | `null` | Optional frontend URL containing `{token}`; defaults to the authenticated API verification URL. See [profile management](profile-management.md). |
 | `identity_linking.intent_ttl_minutes` | `10` | Lifetime of a single-use link attempt. |

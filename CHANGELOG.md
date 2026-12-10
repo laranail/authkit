@@ -7,6 +7,27 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added -- one registration policy, and disabled accounts
+
+- `Contracts\RegistrationPolicyInterface::allows(RegistrationPath $path, ?string $email)`, asked by
+  every path that creates an account: `CreateNewUser` (the form and `POST /register`) asks for
+  `RegistrationPath::Password`, and authkit-social-login asks for `RegistrationPath::Provider`. The
+  default, `Services\RegistrationPolicy`, reads `registration.enabled` (default `true`) and
+  `registration.providers` (default `null`, following `enabled`). A refused registration answers
+  `403` with `registration_closed`. See [registration](docs/registration.md#who-may-register).
+- `Contracts\AccountStatusInterface::canSignIn()`, asked where every credential is minted:
+  `IssueTokenForUser`, `LoginUser` and Fortify's sign-in step. The default, `Services\AccountStatus`,
+  reads the user attribute named in `accounts.disabled_attribute` (default `null`: nobody is
+  disabled). The new `laranail-authkit-active` middleware refuses tokens and sessions an account
+  held before it was disabled, without revoking them; `AuthKit::accountMiddleware()` and every
+  authenticated API route except sign-out and the session lock carry it. See
+  [disabled accounts](docs/disabled-accounts.md).
+
+### Changed
+
+- `IssueTokenForUser`, `LoginUser`, `CreateNewUser` and `Actions\Fortify\AttemptToAuthenticate`
+  each take one more constructor collaborator, last. See [upgrading](docs/upgrading.md).
+
 ## [0.2.2] - 2026-12-10
 
 ### Security -- pre-registered accounts are claimed by their address's owner

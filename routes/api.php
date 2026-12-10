@@ -60,7 +60,7 @@ Route::prefix(AuthKit::apiPrefix())
             ->name('two-factor.challenge');
 
         if (AuthKit::twoFactorEnabled()) {
-            Route::middleware([AuthKit::apiTokenMiddleware(), AuthKit::unlockedMiddleware(), 'throttle:laranail-authkit-two-factor-management'])->group(function (): void {
+            Route::middleware([AuthKit::apiTokenMiddleware(), AuthKit::activeMiddleware(), AuthKit::unlockedMiddleware(), 'throttle:laranail-authkit-two-factor-management'])->group(function (): void {
                 Route::get('/user/two-factor', [Api\TwoFactorManagementController::class, 'show'])->name('user-two-factor.show');
                 Route::post('/user/two-factor', [Api\TwoFactorManagementController::class, 'begin'])->name('user-two-factor.begin');
                 Route::post('/user/two-factor/confirm', [Api\TwoFactorManagementController::class, 'confirm'])->name('user-two-factor.confirm');
@@ -87,10 +87,10 @@ Route::prefix(AuthKit::apiPrefix())
         // The signed-in account, presented as every other endpoint presents it. Behind the token
         // guard alone, not the two-factor gate: a client that must still enrol needs to read it.
         Route::get('/user', [Api\UserController::class, 'show'])
-            ->middleware(AuthKit::apiTokenMiddleware())
+            ->middleware([AuthKit::apiTokenMiddleware(), AuthKit::activeMiddleware()])
             ->name('user.show');
 
-        Route::middleware([AuthKit::apiTokenMiddleware(), AuthKit::unlockedMiddleware(), 'throttle:laranail-authkit-password-confirmation'])->group(function (): void {
+        Route::middleware([AuthKit::apiTokenMiddleware(), AuthKit::activeMiddleware(), AuthKit::unlockedMiddleware(), 'throttle:laranail-authkit-password-confirmation'])->group(function (): void {
             Route::get('/user/confirm-password', [Api\ConfirmPasswordController::class, 'show'])->name('user-confirm-password.show');
             Route::post('/user/confirm-password', [Api\ConfirmPasswordController::class, 'store'])->name('user-confirm-password.store');
         });
@@ -158,11 +158,11 @@ Route::prefix(AuthKit::apiPrefix())
 
         if (AuthKit::hasFeature('email-verification')) {
             Route::post('/email/verification-notification', [Api\EmailVerificationNotificationController::class, 'store'])
-                ->middleware([AuthKit::apiTokenMiddleware(), AuthKit::unlockedMiddleware(), 'throttle:laranail-authkit-verification-send'])
+                ->middleware([AuthKit::apiTokenMiddleware(), AuthKit::activeMiddleware(), AuthKit::unlockedMiddleware(), 'throttle:laranail-authkit-verification-send'])
                 ->name('verification.send');
 
             Route::get('/email/verify/{id}/{hash}', Api\VerifyEmailController::class)
-                ->middleware([AuthKit::apiTokenMiddleware(), AuthKit::unlockedMiddleware(), 'signed', 'throttle:laranail-authkit-verification-verify'])
+                ->middleware([AuthKit::apiTokenMiddleware(), AuthKit::activeMiddleware(), AuthKit::unlockedMiddleware(), 'signed', 'throttle:laranail-authkit-verification-verify'])
                 ->name('verification.verify');
         }
 

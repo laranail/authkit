@@ -30,6 +30,8 @@ return [
     'passkey_ceremony_expired'               => 'That passkey request has expired. Start again.',
     'passkey_not_accepted'                   => 'That passkey could not be verified.',
     'two_factor_already_enabled'             => 'Two-factor authentication is already enabled.',
+    'account_unavailable'                    => 'This account cannot sign in. Contact support if you think this is a mistake.',
+    'registration_closed'                    => 'Registration is closed.',
     'email_unverified'                       => 'Verify your email address before adding another way to sign in.',
     'invalid_authenticator_code'             => 'The authenticator code is invalid.',
     'invalid_authenticator_or_recovery_code' => 'The authenticator or recovery code is invalid.',
