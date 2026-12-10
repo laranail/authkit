@@ -149,6 +149,10 @@ Route::prefix(AuthKit::apiPrefix())
             Route::get('/user/lock', [Api\SessionLockController::class, 'show'])->name('user-lock.show');
             Route::post('/user/lock', [Api\SessionLockController::class, 'store'])->name('user-lock.store');
             Route::post('/user/unlock', [Api\SessionLockController::class, 'unlock'])->name('user-lock.unlock');
+            // A locked client cannot reach the confirmation routes, so it asks for its code here.
+            Route::post('/user/unlock/code', [Api\ConfirmPasswordController::class, 'sendCode'])
+                ->middleware('throttle:laranail-authkit-one-time-code-send')
+                ->name('user-lock.code');
         });
 
         Route::post('/logout', Api\LogoutController::class)

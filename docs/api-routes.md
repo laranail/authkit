@@ -56,7 +56,8 @@ lifetime, `401 session_expired`. See [session lock, lifetime and limits](session
 | --- | --- |
 | `GET /api/auth/user/lock` | `locked`, `idle_lock_minutes`, `locks_in`, `expires_in`. |
 | `POST /api/auth/user/lock` | Locks this token now. |
-| `POST /api/auth/user/unlock` | Unlocks it with `password`; a wrong one counts toward account lockout. |
+| `POST /api/auth/user/unlock` | Unlocks it with `password`, or `code` for an account with no password; a wrong password counts toward account lockout, a wrong code against the code budget. |
+| `POST /api/auth/user/unlock/code` | `202`: emails a password-confirmation code to unlock with, from where a locked client can still reach. |
 
 ### Passwordless sign-in
 
@@ -180,7 +181,7 @@ api group's own `throttle:60,1`. Budgets live in `laranail.authkit.throttles`:
 | `laranail-authkit-session-lock` | `/user/lock`, `/user/unlock` | `throttles.session_lock` | 6 a minute |
 | `laranail-authkit-two-factor-challenge` | `POST /two-factor/challenge` | `two_factor.challenge_attempts_per_minute` | 10 a minute, per address |
 | `laranail-authkit-passwordless` | `POST /passwordless/start`, `/verify` | `passwordless.attempts_per_minute` | 5 a minute, per address |
-| `laranail-authkit-one-time-code-send` | `POST /user/two-factor/code` | `one_time_code.sends_per_minute` | 5 a minute |
+| `laranail-authkit-one-time-code-send` | `POST /user/two-factor/code`, `POST /user/confirm-password/code`, `POST /user/unlock/code` | `one_time_code.sends_per_minute` | 5 a minute |
 
 Each `throttles` entry takes `max_attempts` and `decay_minutes`. To change how a limiter keys or
 answers, register the same name from the application's own provider, which boots after this one:

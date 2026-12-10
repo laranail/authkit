@@ -76,7 +76,7 @@ final class SessionStates implements SessionStatesInterface
             return SessionVerdict::Locked;
         }
 
-        $idle = $this->positive(PolicySetting::SessionsIdleLockMinutes);
+        $idle = $this->idleMinutes($request->user());
 
         if ($idle !== null && $now - $state['last_active_at'] >= $idle * 60) {
             $this->markLocked($credential, $now, 'idle');
@@ -119,28 +119,18 @@ final class SessionStates implements SessionStatesInterface
 
     public function unlock(Request $request, Authenticatable $user, #[SensitiveParameter] string $password): SessionVerdict
     {
-        $credential = $this->credential($request) ?? throw new RuntimeException('There is no signed-in token or session to unlock.');
-        $now = now()->getTimestamp();
+        return $this->release($request, $user, fn () => $this->confirmations->check($user, $password));
+    }
 
-        if ($this->hasExpired($this->state($credential, $now), $now)) {
-            $this->expire($request, $credential);
-
-            return SessionVerdict::Expired;
-        }
-
-        // Throws on a wrong password, having counted it toward account lockout.
-        $this->confirmations->check($user, $password);
-
-        $this->guarded(fn (): int => $this->query()->where('credential_key', $credential['key'])->update(['locked_at' => null, 'last_active_at' => $now]));
-        $this->events->dispatch(new SessionUnlocked($user::class, (string) $user->getAuthIdentifier()));
-
-        return SessionVerdict::Active;
+    public function unlockWithCode(Request $request, Authenticatable $user, #[SensitiveParameter] string $code): SessionVerdict
+    {
+        return $this->release($request, $user, fn () => $this->confirmations->checkCode($user, $code));
     }
 
     public function status(Request $request): array
     {
         $credential = $this->credential($request);
-        $idle = $this->positive(PolicySetting::SessionsIdleLockMinutes);
+        $idle = $this->idleMinutes($request->user());
         $absolute = $this->positive(PolicySetting::SessionsAbsoluteLifetimeMinutes);
 
         if ($credential === null) {
@@ -238,6 +228,54 @@ final class SessionStates implements SessionStatesInterface
     private static function sessionKey(string $value): string
     {
         return hash('sha256', 'session|' . $value);
+    }
+
+    /**
+     * Unlock once the proof passes. Expiry is checked first, so a proof is never spent on a
+     * credential that is already gone.
+     *
+     * @param Closure(): void $proof throws when the holder has not proven themselves
+     */
+    private function release(Request $request, Authenticatable $user, Closure $proof): SessionVerdict
+    {
+        $credential = $this->credential($request) ?? throw new RuntimeException('There is no signed-in token or session to unlock.');
+        $now = now()->getTimestamp();
+
+        if ($this->hasExpired($this->state($credential, $now), $now)) {
+            $this->expire($request, $credential);
+
+            return SessionVerdict::Expired;
+        }
+
+        // Throws when the proof fails: a wrong password counts toward account lockout, a wrong code
+        // against the code budget.
+        $proof();
+
+        $this->guarded(fn (): int => $this->query()->where('credential_key', $credential['key'])->update(['locked_at' => null, 'last_active_at' => $now]));
+        $this->events->dispatch(new SessionUnlocked($user::class, (string) $user->getAuthIdentifier()));
+
+        return SessionVerdict::Active;
+    }
+
+    /**
+     * The idle lock for this account: the application's, or a shorter one the account chose.
+     *
+     * Read from the user attribute named in `sessions.idle_lock_attribute`, in minutes. Only ever
+     * shorter: an account cannot stretch the window the application set, and with no application
+     * window it cannot add one the application did not ask for.
+     */
+    private function idleMinutes(?Authenticatable $user): ?int
+    {
+        $idle = $this->positive(PolicySetting::SessionsIdleLockMinutes);
+        $attribute = $this->config->get('laranail.authkit.sessions.idle_lock_attribute');
+
+        if ($idle === null || $user === null || ! is_string($attribute) || $attribute === '') {
+            return $idle;
+        }
+
+        $own = $user->{$attribute} ?? null;
+
+        return is_numeric($own) && (int) $own > 0 ? min($idle, (int) $own) : $idle;
     }
 
     /**

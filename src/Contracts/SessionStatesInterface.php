@@ -44,6 +44,12 @@ interface SessionStatesInterface
      */
     public function unlock(Request $request, Authenticatable $user, #[SensitiveParameter] string $password): SessionVerdict;
 
+    /**
+     * Unlock with a code emailed for password confirmation, for an account with no password of its
+     * own. Same outcomes as {@see unlock()}.
+     */
+    public function unlockWithCode(Request $request, Authenticatable $user, #[SensitiveParameter] string $code): SessionVerdict;
+
     /** @return array{locked: bool, idle_lock_minutes: int|null, locks_in: int|null, expires_in: int|null} */
     public function status(Request $request): array;
 

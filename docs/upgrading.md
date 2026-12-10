@@ -35,7 +35,9 @@ Nothing changes until you set something: registration stays open and no account 
   | `Actions\Fortify\AttemptToAuthenticate` | `AccountStatusInterface $accounts` |
 
 - `PasswordConfirmationsInterface` gains
-  `confirmWithCode(Request $request, Authenticatable $user, string $code): int`. An application that
+  `confirmWithCode(Request $request, Authenticatable $user, string $code): int` and
+  `checkCode(Authenticatable $user, string $code): void`, and `SessionStatesInterface` gains
+  `unlockWithCode(Request $request, Authenticatable $user, string $code): SessionVerdict`. An application that
   binds its own implementation adds it; `Services\PasswordConfirmations` takes
   `OneTimeCodesInterface`, `OneTimeCodeIdentity` and `OneTimeCodeLimitsInterface`, appended last.
 - `AuthKit::accountMiddleware()` now includes `laranail-authkit-active`. A route list asserted

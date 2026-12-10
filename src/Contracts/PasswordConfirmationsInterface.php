@@ -38,6 +38,12 @@ interface PasswordConfirmationsInterface
      */
     public function confirmWithCode(Request $request, Authenticatable $user, #[SensitiveParameter] string $code): int;
 
+    /**
+     * Check a code emailed for password confirmation without recording a confirmation: what a
+     * locked session unlocks with when the account has no password.
+     */
+    public function checkCode(Authenticatable $user, #[SensitiveParameter] string $code): void;
+
     /** Check the password, with the same lockout accounting, without recording a confirmation. */
     public function check(Authenticatable $user, #[SensitiveParameter] string $password): void;
 

@@ -42,6 +42,13 @@ final class PasswordConfirmations implements PasswordConfirmationsInterface
 
     public function confirmWithCode(Request $request, Authenticatable $user, #[SensitiveParameter] string $code): int
     {
+        $this->checkCode($user, $code);
+
+        return $this->record($request);
+    }
+
+    public function checkCode(Authenticatable $user, #[SensitiveParameter] string $code): void
+    {
         $this->limits->assertCanVerify($user);
 
         $identifier = $this->identity->for($user, OneTimeCodePurpose::PasswordConfirmation, TwoFactorMethod::EMAIL);
@@ -53,8 +60,6 @@ final class PasswordConfirmations implements PasswordConfirmationsInterface
         }
 
         $this->limits->clearVerifyFailures($user);
-
-        return $this->record($request);
     }
 
     public function check(Authenticatable $user, #[SensitiveParameter] string $password): void

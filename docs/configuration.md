@@ -45,6 +45,7 @@ Laravel's `mergeConfigFrom` merge is shallow.
 | `throttles.<endpoint>.decay_minutes` | `1` | That endpoint's window. |
 | `sessions.idle_lock_minutes` | `null` | Lock a token or session after this many idle minutes, without signing out. See [sessions](sessions.md). |
 | `sessions.absolute_lifetime_minutes` | `null` | End a token or session this long after sign-in. |
+| `sessions.idle_lock_attribute` | `null` | User attribute holding the account's own idle lock in minutes; only ever shorter than `sessions.idle_lock_minutes`. See [sessions](sessions.md). |
 | `sessions.max_per_account` | `null` | Revoke the least recently used tokens (and, with the database session driver, browsers) beyond this many. |
 | `sessions.connection`, `sessions.table` | `null`, `authkit_session_states` | Where session state is kept. |
 | `settings.store` | `config` | Where an administrator's policy values come from: `config` or `laranail-settings`. See [policy settings](policy-settings.md). |

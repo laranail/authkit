@@ -29,6 +29,7 @@ it('puts every token-authenticated API route behind the unlocked middleware but 
         'laranail-auth-api.user-lock.show',
         'laranail-auth-api.user-lock.store',
         'laranail-auth-api.user-lock.unlock',
+        'laranail-auth-api.user-lock.code',   // the code that unlocks is asked for while locked
     ];
 
     $authenticated = [];

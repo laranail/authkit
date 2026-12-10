@@ -93,6 +93,12 @@ const DECLARED_KEY_SHARES = [
     ],
     // 2026-12-10: a code verifies the same address the signed link does. Separate counters would
     // let a caller send and guess twice as often for one capability.
+    // 2026-12-10: the unlock code is a password-confirmation code, sent by the same action; a locked
+    // client asks for it from the lock routes because the confirmation routes are behind the lock.
+    'laranail-authkit-one-time-code-send' => [
+        'laranail-auth-api.user-confirm-password',
+        'laranail-auth-api.user-lock',
+    ],
     'laranail-authkit-verification-send' => [
         'laranail-auth-api.verification',
         'laranail-auth-api.verification.code',

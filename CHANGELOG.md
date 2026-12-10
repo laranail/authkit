@@ -49,11 +49,22 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   is absent. authkit-social-login reads it before unlinking a last provider. See
   [passwords](docs/passwords.md#whether-a-password-was-chosen).
 
+### Added -- unlock with a code, and an account's own idle lock
+
+- A locked token or session unlocks with an emailed code as well as the password:
+  `POST /user/unlock/code` sends one from the lock routes a locked client can reach, and
+  `POST /user/unlock` accepts `code`. `SessionStatesInterface::unlockWithCode()` and
+  `PasswordConfirmationsInterface::checkCode()` are new.
+- `sessions.idle_lock_attribute` names a user attribute holding the account's own idle lock in
+  minutes; the shorter of it and `sessions.idle_lock_minutes` applies. See
+  [sessions](docs/sessions.md#an-accounts-own-idle-lock).
+
 ### Changed
 
 - `IssueTokenForUser`, `LoginUser`, `CreateNewUser` and `Actions\Fortify\AttemptToAuthenticate`
   each take one more constructor collaborator, last. See [upgrading](docs/upgrading.md).
-- `PasswordConfirmationsInterface` gains `confirmWithCode()`, and `Services\PasswordConfirmations`
+- `PasswordConfirmationsInterface` gains `confirmWithCode()` and `checkCode()`, and
+  `SessionStatesInterface` gains `unlockWithCode()`, and `Services\PasswordConfirmations`
   takes the code store, its identity and its limits, last. An application's own implementation of
   the interface adds the method.
 
