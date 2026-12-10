@@ -25,6 +25,7 @@ return [
     'incorrect_password'                     => 'The password is incorrect.',
     'password_confirmation_required'         => 'Confirm your password to continue.',
     'session_locked'                         => 'This session is locked. Enter your password to unlock it.',
+    'password_change_required'               => 'Change your password to continue.',
     'session_expired'                        => 'This session has ended. Sign in again.',
     'passkey_ceremony_expired'               => 'That passkey request has expired. Start again.',
     'passkey_not_accepted'                   => 'That passkey could not be verified.',

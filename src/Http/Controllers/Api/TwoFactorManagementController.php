@@ -13,6 +13,7 @@ use Illuminate\Validation\ValidationException;
 use Simtabi\Laranail\AuthKit\Enums\TwoFactorMethod;
 use Simtabi\Laranail\AuthKit\Enums\OneTimeCodePurpose;
 use Simtabi\Laranail\AuthKit\Contracts\OneTimeCodeLimitsInterface;
+use Simtabi\Laranail\AuthKit\Contracts\PasswordNormalizerInterface;
 use Simtabi\Laranail\AuthKit\Exceptions\OneTimeCodeDeliveryException;
 use Simtabi\Laranail\AuthKit\Contracts\TwoFactorAuthenticationInterface;
 use Simtabi\Laranail\AuthKit\Http\Controllers\Concerns\ResolvesAuthenticatedUser;
@@ -45,6 +46,7 @@ final class TwoFactorManagementController
         Request $request,
         TwoFactorAuthenticationInterface $twoFactor,
         OneTimeCodeLimitsInterface $limits,
+        PasswordNormalizerInterface $passwords,
     ): JsonResponse {
         $validated = $request->validate([
             'password' => ['required', 'string'],
@@ -54,7 +56,12 @@ final class TwoFactorManagementController
         ]);
         $user = $this->authenticatedUser($request);
 
-        if (! $this->hasher->check($validated['password'], $user->getAuthPassword())) {
+        // With Unicode normalisation off, the check is the hasher's, exactly as before it existed.
+        $matches = $passwords->enabled()
+            ? $passwords->matchingForm($validated['password'], $user->getAuthPassword()) !== null
+            : $this->hasher->check($validated['password'], $user->getAuthPassword());
+
+        if (! $matches) {
             throw ValidationException::withMessages(['password' => __('laranail/authkit::messages.incorrect_password')]);
         }
 

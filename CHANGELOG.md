@@ -7,6 +7,52 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added -- Unicode normalisation of passwords (opt-in)
+
+- `passwords.normalize_unicode` (`AUTHKIT_PASSWORD_NORMALIZE_UNICODE`, off by default) hashes every
+  password authkit sets in Unicode NFKC form, and checks every password authkit verifies in that form
+  first and as received second, so the same password typed on two keyboards is one password
+  (NIST SP 800-63B-4 3.1.1.2). A hash written before the switch still verifies and is rewritten from
+  the normalised form during that account's next successful sign-in, through the guard's user
+  provider, with no `PasswordUpdated` event and no session or token ended. Off, every path hashes and
+  checks exactly as before. The global `hash` driver is not touched.
+- It needs the intl extension, now in `suggest`: with the option on and the extension missing,
+  hashing or checking a password throws and `laranail::authkit.doctor` fails, rather than hashing
+  through the polyfill.
+- `PasswordNormalizerInterface`, bound to `Services\PasswordNormalizer`, is the one place the form is
+  decided; decorate it like any other seam. `Rules\CurrentPassword` replaces `current_password:<guard>`
+  only while the option is on, and `UpdatePasswordRequest::rulesFor()` gains two optional arguments
+  to pass it.
+- authkit binds its own subclasses of Fortify's `AttemptToAuthenticate` and `ConfirmPassword`, so
+  Fortify's `POST /login` and browser password confirmation follow the option too. Each defers to
+  Fortify's class while the option is off, and always when the application set Fortify's
+  `authenticateUsing()` or `confirmPasswordsUsing()` callback.
+- Constructors gain a `PasswordNormalizerInterface` argument: `AttemptEmailPasswordLogin`,
+  `UpdateUserPassword`, `ResetUserPassword`, `DeleteUser`, `LogoutOtherBrowserSessions`,
+  `Services\PasswordConfirmations`, `Services\IdentityLinking` and `Services\UserProvisioningService`.
+  The container supplies it; only code that constructs these classes by hand needs to pass it.
+
+### Added -- forcing a password change on evidence of compromise (opt-in)
+
+- A nullable `password_change_required_at` column on the user model's table, from a publish-only
+  migration, `laranail::authkit-password-change-migrations`: `php artisan migrate` does not run it
+  until it is published. Every read tolerates the column being absent.
+- `PasswordChangeRequirementsInterface` (`Services\PasswordChangeRequirements`) flags, clears and
+  reads the flag. Flagging fires the new `PasswordChangeRequired` event (`userType`, `userId`,
+  `reason`), once per flag.
+- `php artisan laranail::authkit.require-password-change {user} {reason}` flags an account by numeric
+  id or by any login column.
+- The `laranail-authkit-password-change` middleware holds a flagged account to the routes named
+  `logout`, `password.*`, `user-password.*` and `user-confirm-password.*`: a JSON request gets `403`
+  with the reason `password_change_required`, a browser is redirected to `user-password.edit` when
+  the application has it, otherwise `403`.
+- A password update or reset lifts the flag.
+- `passwords.require_change_when_breached` (`AUTHKIT_PASSWORD_REQUIRE_CHANGE_WHEN_BREACHED`, off by
+  default) flags an account with reason `breached` when a password that just signed in is in Have I
+  Been Pwned, while `passwords.check_breached` is on. An unreachable service flags no one.
+- `AttemptEmailPasswordLogin`, `UpdateUserPassword` and `ResetUserPassword` also gain a
+  `PasswordChangeRequirementsInterface` constructor argument, supplied by the container.
+
 ### Changed
 
 - The upgrade notes moved from `UPGRADING.md` to `docs/upgrading.md`, beside the rest of the

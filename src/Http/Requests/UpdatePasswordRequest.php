@@ -6,14 +6,26 @@ namespace Simtabi\Laranail\AuthKit\Http\Requests;
 
 use Illuminate\Foundation\Http\FormRequest;
 use Simtabi\Laranail\AuthKit\Support\AuthKit;
+use Simtabi\Laranail\AuthKit\Rules\CurrentPassword;
+use Illuminate\Contracts\Auth\Factory as AuthFactory;
+use Simtabi\Laranail\AuthKit\Contracts\PasswordNormalizerInterface;
 
 class UpdatePasswordRequest extends FormRequest
 {
-    /** @return array<string, array<int, mixed>> */
-    public static function rulesFor(string $guard): array
+    /**
+     * With a normaliser that is on, the current password is checked in both its forms by the
+     * package's own rule; otherwise by Laravel's `current_password:<guard>`, exactly as before.
+     *
+     * @return array<string, array<int, mixed>>
+     */
+    public static function rulesFor(string $guard, ?PasswordNormalizerInterface $passwords = null, ?AuthFactory $auth = null): array
     {
+        $current = $passwords !== null && $auth !== null && $passwords->enabled()
+            ? new CurrentPassword($auth, $passwords, $guard)
+            : "current_password:{$guard}";
+
         return [
-            'current_password' => ['required', 'string', "current_password:{$guard}"],
+            'current_password' => ['required', 'string', $current],
             'password'         => ['required', 'string', ...AuthKit::passwordRules(), 'confirmed'],
         ];
     }
@@ -26,10 +38,14 @@ class UpdatePasswordRequest extends FormRequest
         ];
     }
 
-    /** @return array<string, array<int, mixed>> */
-    public function rules(): array
+    /**
+     * Resolved through the container, as Laravel calls `rules()`, so the normaliser is injected.
+     *
+     * @return array<string, array<int, mixed>>
+     */
+    public function rules(PasswordNormalizerInterface $passwords, AuthFactory $auth): array
     {
-        return self::rulesFor(guard: AuthKit::guard());
+        return self::rulesFor(guard: AuthKit::guard(), passwords: $passwords, auth: $auth);
     }
 
     /** @return array<string, string> */

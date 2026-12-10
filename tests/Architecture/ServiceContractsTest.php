@@ -28,6 +28,8 @@ const DECORATABLE_SERVICES = [
     Services\AuthKitSettings::class,
     Services\NullSettingsStore::class,
     Services\LaranailSettingsStore::class,
+    Services\PasswordNormalizer::class,
+    Services\PasswordChangeRequirements::class,
 ];
 
 /** @return list<string> every named type in a parameter, property or return declaration */

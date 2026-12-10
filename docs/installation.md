@@ -66,6 +66,22 @@ migration. The table and connection names are configurable under each feature's 
 before migrating. The two-factor columns go on `laranail.authkit.two_factor.table`, `users` by
 default, which must exist when the migration runs.
 
+## The migration `php artisan migrate` does not run
+
+One migration is publish-only: the package never hands it to the migrator, so installing or upgrading
+authkit does not alter the users table for it.
+
+| Table or columns | Used by | Tag |
+| --- | --- | --- |
+| `password_change_required_at` on the user model's table | [Forcing a password change](passwords.md#forcing-a-password-change) | `laranail::authkit-password-change-migrations` |
+
+```bash
+php artisan vendor:publish --tag=laranail::authkit-password-change-migrations
+php artisan migrate
+```
+
+Without it, no account is treated as flagged, and the command that flags one explains how to add it.
+
 ## Run your own copies instead
 
 Set `AUTHKIT_RUN_MIGRATIONS=false` and the package hands the migrator nothing. Publish the

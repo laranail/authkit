@@ -85,6 +85,8 @@ Every rule above then comes from `Password::default()`, and none of the package'
 | `passwords.max_length` | `AUTHKIT_PASSWORD_MAX_LENGTH` | `64` |
 | `passwords.check_breached` | `AUTHKIT_PASSWORD_CHECK_BREACHED` | `true` |
 | `passwords.end_sessions_on_reset` | `AUTHKIT_PASSWORD_RESET_ENDS_SESSIONS` | `true` |
+| `passwords.normalize_unicode` | `AUTHKIT_PASSWORD_NORMALIZE_UNICODE` | `false` |
+| `passwords.require_change_when_breached` | `AUTHKIT_PASSWORD_REQUIRE_CHANGE_WHEN_BREACHED` | `false` |
 
 A minimum below 8, or a maximum below 64 or below the minimum, throws when the first password is
 validated and names the setting. An unknown `policy` throws too, rather than falling back to
@@ -95,10 +97,107 @@ something weaker than what was asked for.
 - **The account's own details are read from the submitted form.** Registration and reset submit the
   email, so both are checked against it. A password change submits only the passwords, so it is
   checked against the service's name alone.
-- **Passwords are not Unicode-normalised.** NIST asks for NFKC or NFKD normalisation before hashing.
-  Laravel hashes the bytes it receives, and normalising now would stop every existing password that
-  holds a non-normalised character from verifying. The two forms of such a password are therefore
-  different passwords.
+- **Passwords are not Unicode-normalised unless you turn it on.** With
+  `AUTHKIT_PASSWORD_NORMALIZE_UNICODE` off, which is the default, Laravel hashes the bytes it receives,
+  and two spellings of one character are two passwords. See [Unicode normalisation](#unicode-normalisation).
+- **Normalisation covers authkit's own flows.** A password the application hashes or checks itself,
+  or through Fortify's `authenticateUsing()` or `confirmPasswordsUsing()` callbacks, is not
+  normalised. Neither is the password Fortify's own two-factor redirect checks, which runs only when
+  Fortify's `two-factor-authentication` feature is on; authkit's default features leave it off.
+
+## Unicode normalisation
+
+NIST SP 800-63B-4 asks for a password to be normalised before it is hashed, so the same password
+typed on two keyboards, or pasted from two applications, is one password. An accented letter can
+arrive as one code point (U+00E9) or as a letter and a combining accent (U+0065 U+0301), and a
+full-width letter from an East Asian input method is a different code point from the plain one.
+
+```env
+# @credential-literal-exempt: a switch, not a credential
+AUTHKIT_PASSWORD_NORMALIZE_UNICODE=true
+```
+
+With it on, authkit uses NFKC:
+
+- **Every password authkit sets** -- at registration, reset, change, and when signing other browsers
+  out -- is hashed from its NFKC form.
+- **Every password authkit checks** -- sign-in through the API, `AttemptEmailPasswordLogin` and
+  Fortify's own `POST /login`, the current-password rule, password confirmation in the browser and
+  over the API, session unlock, account deletion, two-factor enrolment and identity linking -- is
+  checked in its NFKC form first, then as received.
+- **A hash written before the switch** therefore still verifies. When only the form as received
+  matches, the hash is rewritten from the NFKC form during that successful sign-in, through the
+  guard's user provider. That is not a password change: no `PasswordUpdated` event fires, and no
+  session or token ends.
+
+NFKC rather than NFC because the compatibility forms (full-width letters, ligatures, superscript
+digits) are exactly what differs between input methods, and NIST names NFKC or NFKD. NFKC rather than
+NFKD because it keeps the stored form short.
+
+It needs the PHP **intl** extension. Laravel installs a polyfill that defines `Normalizer` without it,
+and authkit will not hash through that: a password hash must not depend on Unicode tables that move
+with a Composer update. With the option on and the extension missing, every password authkit hashes or
+checks throws, naming the extension, and `php artisan laranail::authkit.doctor` fails. Install
+`ext-intl` before turning it on.
+
+The global `hash` driver is left alone, so code outside authkit's flows hashes exactly as before.
+
+## Forcing a password change
+
+NIST SP 800-63B-4 asks for a forced change on evidence that a password is compromised. authkit flags
+the account; the flag holds it to the routes that change a password until it does.
+
+The flag is a nullable `password_change_required_at` column on the users table. It ships as a
+publish-only migration, so installing or upgrading authkit never alters that table on its own:
+
+```bash
+php artisan vendor:publish --tag=laranail::authkit-password-change-migrations
+php artisan migrate
+```
+
+Until it runs, no account is treated as flagged, and flagging one fails with that command.
+
+**Flagging an account.** From the command line, by numeric id or by any login column:
+
+```bash
+php artisan laranail::authkit.require-password-change ama@example.com "found in a credential dump"
+```
+
+Or from code, through `PasswordChangeRequirementsInterface::flag($user, $reason)`. Either fires
+[`PasswordChangeRequired`](events.md), once: an account already flagged keeps its first timestamp.
+
+**Holding the account.** Put the `laranail-authkit-password-change` middleware after authentication on
+the routes a flagged account must not reach:
+
+```php
+Route::middleware(['auth', 'laranail-authkit-password-change'])->group(function () {
+    Route::get('/dashboard', DashboardController::class);
+});
+```
+
+A flagged account can still reach the routes named `logout`, `password.*`, `user-password.*` and
+`user-confirm-password.*`, with or without a prefix. Anything else answers a JSON request with `403`:
+
+```json
+{ "status": "failed", "data": { "reason": "password_change_required", "message": "Change your password to continue." } }
+```
+
+and redirects a browser to `user-password.edit` -- under the current route's own name prefix first, so
+a multi-guard preset sends each guard to its own screen -- or answers `403` when the application has no
+such route. authkit does not add the middleware to its own API routes, so an application decides where
+it applies.
+
+**Lifting the flag.** Any new password lifts it: a change through `UpdateUserPassword` or a reset
+through `ResetUserPassword`. `PasswordChangeRequirementsInterface::clear($user)` lifts it by hand.
+
+**Flagging a breached password at sign-in.** With
+`AUTHKIT_PASSWORD_REQUIRE_CHANGE_WHEN_BREACHED=true` and `AUTHKIT_PASSWORD_CHECK_BREACHED` on, a
+password that has just signed in is looked up in Have I Been Pwned, by the first five characters of
+its SHA-1 hash as at registration, and a hit flags the account with reason `breached`. The sign-in
+itself succeeds; the flag does the rest. An unreachable service flags no one. Off by default, because
+it adds a network call to every password sign-in. It covers authkit's own sign-in and Fortify's
+`POST /login`; a sign-in through an application's `Fortify::authenticateUsing()` callback is the
+application's to check.
 
 ## After a reset
 

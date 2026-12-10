@@ -23,6 +23,8 @@ class ResetUserPassword implements FortifyResetUserPassword
         private BrowserSessionsInterface $sessions,
         private \Illuminate\Contracts\Config\Repository $config,
         private AccountLockoutInterface $lockout,
+        private \Simtabi\Laranail\AuthKit\Contracts\PasswordNormalizerInterface $passwords,
+        private \Simtabi\Laranail\AuthKit\Contracts\PasswordChangeRequirementsInterface $passwordChanges,
     ) {}
 
     /**
@@ -39,7 +41,7 @@ class ResetUserPassword implements FortifyResetUserPassword
         );
 
         $user->forceFill([
-            'password'       => $this->hasher->make($input['password']),
+            'password'       => $this->hasher->make($this->passwords->normalize($input['password'])),
             'remember_token' => null,
         ])->save();
 
@@ -58,6 +60,9 @@ class ResetUserPassword implements FortifyResetUserPassword
         // bound again, and a reset is that binding. The guard only scopes a non-Eloquent account;
         // an Eloquent one is keyed by its table and id under every guard.
         $this->lockout->clear($user, (string) $this->config->get('laranail.authkit.guard', 'web'), 'password_reset');
+
+        // A forced change is satisfied by any new password, reset or update alike.
+        $this->passwordChanges->clear($user);
 
         $this->events->dispatch(new \Simtabi\Laranail\AuthKit\Events\PasswordUpdated($user::class, (string) $user->getAuthIdentifier(), 'reset'));
     }

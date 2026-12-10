@@ -133,7 +133,7 @@ it('tells the reader about every migration the provider publishes', function ():
     );
 
     $tags = array_unique($tags[1]);
-    expect($tags)->toHaveCount(6);
+    expect($tags)->toHaveCount(7);
 
     $installation = file_get_contents($root . '/docs/installation.md');
     foreach ($tags as $tag) {

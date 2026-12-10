@@ -7,6 +7,29 @@ Breaking changes, and what to do about them. Versions not listed here need no ac
 [Explicit service dependencies](#explicit-service-dependencies) and the move of social login, belong
 to 0.1.x.
 
+**From 0.2.0 to the next release**, only
+[Constructors gain password collaborators](#constructors-gain-password-collaborators) applies, and
+only to an application that extends or constructs those classes itself. Both new password features
+are off by default.
+
+## Constructors gain password collaborators
+
+Unicode normalisation and the forced password change are decided by two new contracts, which these
+classes now take in their constructors. The container supplies both, so `app(TheClass::class)` and
+injection need nothing. A subclass with its own constructor forwards them to the parent; code that
+builds one with `new` passes them.
+
+| Class | Gains |
+| --- | --- |
+| `Actions\AttemptEmailPasswordLogin` | `PasswordNormalizerInterface`, `PasswordChangeRequirementsInterface` |
+| `Actions\UpdateUserPassword` | `PasswordNormalizerInterface`, `PasswordChangeRequirementsInterface` |
+| `Actions\ResetUserPassword` | `PasswordNormalizerInterface`, `PasswordChangeRequirementsInterface` |
+| `Actions\LogoutOtherBrowserSessions` | `PasswordNormalizerInterface` |
+| `Services\UserProvisioningService` | `PasswordNormalizerInterface` |
+
+`DeleteUser`, `PasswordConfirmations` and `IdentityLinking` gain the normaliser too, but are `final`.
+`UpdatePasswordRequest::rulesFor()` gains two optional arguments, so existing calls are unchanged.
+
 ## PHP 8.5
 
 The floor is now `^8.5`. A PHP 8.4 application stays on the previous release.

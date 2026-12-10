@@ -33,6 +33,7 @@ final class IdentityLinking implements IdentityLinkingInterface
         private CacheRepository $cache,
         private AuthFactory $auth,
         private \Illuminate\Contracts\Config\Repository $config,
+        private \Simtabi\Laranail\AuthKit\Contracts\PasswordNormalizerInterface $passwords,
     ) {}
 
     public function issueIntent(Request $request, Authenticatable $user, string $guard, string $provider): string
@@ -143,7 +144,7 @@ final class IdentityLinking implements IdentityLinkingInterface
             return false;
         }
 
-        if (! $this->auth->guard($guard)->getProvider()->validateCredentials($user, ['password' => $password])) {
+        if ($this->passwords->acceptedForm($this->auth->guard($guard)->getProvider(), $user, ['password' => $password]) === null) {
             return false;
         }
 

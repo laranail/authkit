@@ -43,8 +43,8 @@ browser application at AAL2 adds its own, and does not offer "remember me".
 | Compare new passwords against a blocklist | Met: a bundled common-password list, repetition, the account's own details, and Have I Been Pwned | [Passwords](passwords.md) |
 | Verify the whole password, never a truncated one | Met: a password bcrypt would truncate is refused; argon2id has no such limit | [Passwords](passwords.md) |
 | No periodic password changes | Met: passwords never expire | -- |
-| Force a change on evidence of compromise | **The application's.** Passwords are checked when set, not afterwards | -- |
-| Normalise Unicode passwords before hashing | **Departure**, see below | [Passwords](passwords.md) |
+| Force a change on evidence of compromise | **Opt-in.** A command or a breached sign-in flags the account, and a middleware holds it to the password screen; needs a published migration | [Passwords](passwords.md#forcing-a-password-change) |
+| Normalise Unicode passwords before hashing | **Opt-in**, NFKC, off by default; see below | [Passwords](passwords.md#unicode-normalisation) |
 | No more than 100 consecutive failed attempts on one account | **On by default at 100**; the password stays disabled until it is reset or changed | [Account lockout](account-lockout.md) |
 | At AAL2, at least one replay-resistant authenticator | Met: a TOTP code is refused a second time within its window, emailed and texted codes are single-use, and passkeys | [Two-factor](two-factor-authentication.md) |
 | At AAL2, offer at least one phishing-resistant option | Met: passkeys are on by default | [Passkeys](passkeys.md) |
@@ -71,9 +71,16 @@ already rest on: the mailbox is already where a password reset goes. It is not T
 [security page](security.md#the-second-factor-is-not-one-strength) says so. Sign-in by emailed code is
 one factor, at the assurance of a password-reset link, and never satisfies a second factor.
 
-**No Unicode normalisation.** NIST recommends normalising a password before hashing it, so the same
-password typed on two keyboards matches. Normalising now would change the hash of every existing
-non-ASCII password and lock those accounts out, so it needs a migration path of its own.
+**Unicode normalisation is opt-in.** NIST recommends normalising a password before hashing it, so the
+same password typed on two keyboards matches. `AUTHKIT_PASSWORD_NORMALIZE_UNICODE=true` turns it on,
+with a migration path: a hash written before the switch still verifies, and is rewritten from the
+normalised form at that account's next sign-in. It stays off by default because it needs the intl
+extension, and because an application that also checks passwords outside authkit's flows would see
+the two disagree. See [Passwords](passwords.md#unicode-normalisation).
+
+**A forced change on evidence of compromise is opt-in.** It needs a column on the users table, which
+an install should not add unasked, so it ships as a publish-only migration. See
+[Passwords](passwords.md#forcing-a-password-change).
 
 **Account lockout follows NIST, and can be relaxed.** NIST caps consecutive failed attempts on one
 account at 100 and, at the limit, disables the authenticator until the subscriber binds it again. The

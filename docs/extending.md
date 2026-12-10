@@ -54,6 +54,8 @@ codes without a constant-time check, is a hole the package can no longer close.
 | `LoginRiskAssessorInterface` | `Services\LoginRiskAssessor` | per request (`scoped`) | [Suspicious login detection](suspicious-login.md) |
 | `PasskeyCeremoniesInterface` | `Services\PasskeyCeremonies` | per resolve | [Passkeys](passkeys.md#over-the-token-api) |
 | `PasswordConfirmationsInterface` | `Services\PasswordConfirmations` | per resolve | [API routes](api-routes.md#password-confirmation) |
+| `PasswordNormalizerInterface` | `Services\PasswordNormalizer` | per resolve | [Passwords](passwords.md#unicode-normalisation) |
+| `PasswordChangeRequirementsInterface` | `Services\PasswordChangeRequirements` | per resolve | [Passwords](passwords.md#forcing-a-password-change) |
 | `OneTimeCodeLimitsInterface` | `Services\OneTimeCodeLimits` | per resolve | [One-time codes](one-time-codes.md) |
 | `OneTimeCodesInterface` | `Services\OneTimeCodes` | per resolve | [One-time codes](one-time-codes.md) |
 | `AuthKitSettingsInterface` | `Services\AuthKitSettings` | per resolve | [Policy settings](policy-settings.md) |
