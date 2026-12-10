@@ -34,4 +34,18 @@ class Passkey extends BasePasskey
     {
         return $this->getAttribute('passkeyable_id');
     }
+
+    /**
+     * A passkey cannot belong to an account whose address is unproven.
+     *
+     * On the model, so it holds for every way one is stored: Fortify's browser routes, authkit's
+     * API and anything an application adds. A passkey added before the address is proven came
+     * from whoever registered it, who need not be the address's owner.
+     */
+    protected static function booted(): void
+    {
+        static::creating(static function (self $passkey): void {
+            \Simtabi\Laranail\AuthKit\Support\EmailVerification::assertVerified($passkey->passkeyable);
+        });
+    }
 }

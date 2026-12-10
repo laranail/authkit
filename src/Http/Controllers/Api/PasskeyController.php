@@ -49,6 +49,10 @@ final class PasskeyController
     public function options(Request $request, GenerateRegistrationOptions $generate): JsonResponse
     {
         $user = $this->passkeyUser($request);
+
+        // Here as well as on the model, so a client is refused before the ceremony, not after it.
+        \Simtabi\Laranail\AuthKit\Support\EmailVerification::assertVerified($user);
+
         $options = $generate($user);
 
         return response()->json([

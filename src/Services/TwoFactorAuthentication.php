@@ -148,6 +148,8 @@ final class TwoFactorAuthentication implements TwoFactorAuthenticationInterface
      */
     public function beginTotp(Authenticatable $user): array
     {
+        \Simtabi\Laranail\AuthKit\Support\EmailVerification::assertVerified($user);
+
         if ($this->enabled($user)) {
             throw new LogicException(__('laranail/authkit::messages.two_factor_already_enabled'));
         }
@@ -210,6 +212,8 @@ final class TwoFactorAuthentication implements TwoFactorAuthenticationInterface
      */
     public function beginChannel(Authenticatable $user, TwoFactorMethod $method): array
     {
+        \Simtabi\Laranail\AuthKit\Support\EmailVerification::assertVerified($user);
+
         if ($this->enabled($user)) {
             throw new LogicException(__('laranail/authkit::messages.two_factor_already_enabled'));
         }

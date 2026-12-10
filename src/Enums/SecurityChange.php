@@ -22,4 +22,10 @@ enum SecurityChange: string
     case RECOVERY_CODE_USED = 'recovery_code_used';
     case PASSKEY_ADDED = 'passkey_added';
     case PASSKEY_REMOVED = 'passkey_removed';
+
+    /** Another account (a social or identity provider) can now sign in to this one. Sent by authkit-social-login. */
+    case IDENTITY_LINKED = 'identity_linked';
+
+    /** An identity provider can no longer sign in to this account. Sent by authkit-social-login. */
+    case IDENTITY_UNLINKED = 'identity_unlinked';
 }

@@ -38,6 +38,12 @@ final class IdentityLinking implements IdentityLinkingInterface
 
     public function issueIntent(Request $request, Authenticatable $user, string $guard, string $provider): string
     {
+        // First, because it is the more fundamental refusal: a recent password proves the
+        // registrant, and until the address is proven the registrant need not be its owner.
+        if (\Simtabi\Laranail\AuthKit\Support\EmailVerification::pending($user)) {
+            throw IdentityLinkException::because(IdentityLinkFailure::EmailUnverified);
+        }
+
         if (! $this->recentlyAuthenticated(request: $request, user: $user, guard: $guard)) {
             throw IdentityLinkException::because(IdentityLinkFailure::RecentAuthenticationRequired);
         }
@@ -59,6 +65,12 @@ final class IdentityLinking implements IdentityLinkingInterface
 
         if (! is_array($record)) {
             throw IdentityLinkException::because(IdentityLinkFailure::IntentInvalid);
+        }
+
+        // After the spend, so the attempt is gone either way. The address can stop being verified
+        // between start and finish -- an email change does that -- and the rule is the same.
+        if (\Simtabi\Laranail\AuthKit\Support\EmailVerification::pending($user)) {
+            throw IdentityLinkException::because(IdentityLinkFailure::EmailUnverified);
         }
 
         $stored = LinkIntent::fromArray($record);

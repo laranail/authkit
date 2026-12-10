@@ -12,6 +12,9 @@ namespace Simtabi\Laranail\AuthKit\Enums;
  */
 enum IdentityLinkFailure: string
 {
+    /** The account's address is not verified yet, so no new way of signing in may be added to it. */
+    case EmailUnverified = 'email_unverified';
+
     /** No credential was confirmed recently enough to add a new way of signing in. */
     case RecentAuthenticationRequired = 'recent_authentication_required';
 
@@ -27,6 +30,7 @@ enum IdentityLinkFailure: string
     public function message(): string
     {
         return match ($this) {
+            self::EmailUnverified              => __('laranail/authkit::messages.email_unverified'),
             self::RecentAuthenticationRequired => __('laranail/authkit::messages.recent_authentication_required'),
             self::IntentInvalid,
             self::IntentMismatch             => __('laranail/authkit::messages.link_request_invalid'),
