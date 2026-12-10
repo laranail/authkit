@@ -59,12 +59,21 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   minutes; the shorter of it and `sessions.idle_lock_minutes` applies. See
   [sessions](docs/sessions.md#an-accounts-own-idle-lock).
 
+### Added -- sign out one device
+
+- `DELETE /user/sessions` signs out the browser sessions named by their handles, behind a fresh
+  password confirmation, and cycles the remember token so a signed-out browser cannot come back
+  through its cookie. `GET /user/sessions` lists a `handle` for each session, an HMAC of its id,
+  and still never the id. `BrowserSessionsInterface::deleteFor()` is new. See
+  [browser sessions](docs/browser-sessions.md#signing-one-device-out).
+
 ### Changed
 
 - `IssueTokenForUser`, `LoginUser`, `CreateNewUser` and `Actions\Fortify\AttemptToAuthenticate`
   each take one more constructor collaborator, last. See [upgrading](docs/upgrading.md).
 - `PasswordConfirmationsInterface` gains `confirmWithCode()` and `checkCode()`, and
-  `SessionStatesInterface` gains `unlockWithCode()`, and `Services\PasswordConfirmations`
+  `SessionStatesInterface` gains `unlockWithCode()`, `BrowserSessionsInterface` gains
+  `deleteFor()`, and `Services\PasswordConfirmations`
   takes the code store, its identity and its limits, last. An application's own implementation of
   the interface adds the method.
 

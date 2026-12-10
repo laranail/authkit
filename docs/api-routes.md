@@ -38,7 +38,8 @@ The routes are registered when `laranail.authkit.api.enabled` is true; their def
 | `GET /api/auth/user/tokens` | account routes, [throttled](#throttles) | `data.tokens`: each token's `id`, `name`, `abilities`, `last_used_at`, `expires_at`, `created_at` and whether it is the `current` one. Sanctum only. |
 | `DELETE /api/auth/user/tokens/{token}` | account routes, [throttled](#throttles) | `204`; revokes one of the account's own tokens. Another account's token id answers `404`, as a missing one does. Sanctum only. |
 | `DELETE /api/auth/user/tokens/others` | account routes, fresh password confirmation, [throttled](#throttles) | `data.revoked`; revokes every token but the one making the request. Sanctum only. |
-| `GET /api/auth/user/sessions` | account routes, [throttled](#throttles) | `data.sessions`: each browser session's `ip_address`, `user_agent`, `last_active_at` and `is_current_device`, never its session id. `data.supported` is `false` unless the session driver is `database`. |
+| `GET /api/auth/user/sessions` | account routes, [throttled](#throttles) | `data.sessions`: each browser session's `handle`, `ip_address`, `user_agent`, `last_active_at` and `is_current_device`, never its session id. `data.supported` is `false` unless the session driver is `database`. |
+| `DELETE /api/auth/user/sessions` | account routes, fresh password confirmation, [throttled](#throttles) | `data.signed_out`; signs out the sessions named in `handles` (1 to 50 of the listed handles), never the current one, and cycles the remember token so a signed-out browser cannot come back through its cookie. Another account's handle signs out nothing. |
 | `DELETE /api/auth/user/sessions/others` | account routes, current `password`, [throttled](#throttles) | `data.signed_out`; deletes the other sessions and re-hashes the same password, which stops every remember-me cookie. |
 
 "Account routes" are the configured token guards plus the two-factor gate when

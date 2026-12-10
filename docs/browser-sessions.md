@@ -32,8 +32,9 @@ $sessions = app(ListBrowserSessionsInterface::class)->execute(
 );
 ```
 
-Each entry carries `id`, `ip_address`, `user_agent`, `last_activity` and `is_current_device`, most
-recently active first. The current device is flagged rather than filtered out, because a device list
+Each entry carries `id`, `handle`, `ip_address`, `user_agent`, `last_activity` and `is_current_device`,
+most recently active first. Show the `handle`, never the `id`: anyone holding a session id can ride
+that session, while the handle is an HMAC of it keyed with the application key. The current device is flagged rather than filtered out, because a device list
 missing its own entry reads as though something is wrong with it.
 
 ## Signing other devices out
@@ -50,6 +51,27 @@ $ended = app(LogoutOtherBrowserSessionsInterface::class)->execute(
 Both halves are needed and neither is sufficient on its own. Rotating the remembered password hash is
 what actually stops the other browsers on their next request; deleting the rows is what stops them
 still being listed as active afterwards. A password change performs the same cleanup.
+
+## Signing one device out
+
+A lost phone is signed out on its own, without the laptop beside it, by its handle:
+
+```php
+use Simtabi\Laranail\AuthKit\Contracts\BrowserSessionsInterface;
+
+$ended = app(BrowserSessionsInterface::class)->deleteFor(
+    user: $request->user(),
+    handles: [$handle],
+    currentSessionId: $request->session()->getId(),
+);
+```
+
+It deletes only the user's own sessions and never the current one; a handle naming another
+account's session deletes nothing. The API's `DELETE /user/sessions` sits behind a fresh password
+confirmation and also cycles the account's remember token, because a deleted row alone does not
+sign a remembered browser out: its cookie signs it straight back in. The other browsers keep their
+live sessions and need the password again only once those end. An application calling
+`deleteFor()` itself does the same.
 
 ## Extending
 

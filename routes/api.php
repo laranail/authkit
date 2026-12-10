@@ -115,6 +115,9 @@ Route::prefix(AuthKit::apiPrefix())
         Route::middleware([...AuthKit::accountMiddleware(), 'throttle:laranail-authkit-session-management'])->group(function (): void {
             Route::get('/user/sessions', [Api\BrowserSessionController::class, 'index'])->name('user-sessions.index');
             Route::delete('/user/sessions/others', [Api\BrowserSessionController::class, 'destroyOthers'])->name('user-sessions.destroy-others');
+            Route::delete('/user/sessions', [Api\BrowserSessionController::class, 'destroy'])
+                ->middleware(Simtabi\Laranail\AuthKit\Providers\AuthKitServiceProvider::PASSWORD_CONFIRMED_MIDDLEWARE)
+                ->name('user-sessions.destroy');
         });
 
         if (AuthKit::hasFeature('passkeys')) {

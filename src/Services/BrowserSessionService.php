@@ -44,7 +44,7 @@ class BrowserSessionService implements BrowserSessionsInterface
      * The current device is flagged rather than filtered out, because a device list whose own
      * entry is missing reads as though something is wrong with it.
      *
-     * @return Collection<int, object{id: string, ip_address: ?string, user_agent: ?string, last_activity: int, is_current_device: bool}>
+     * @return Collection<int, object{id: string, handle: string, ip_address: ?string, user_agent: ?string, last_activity: int, is_current_device: bool}>
      */
     public function forUser(Authenticatable $user, ?string $currentSessionId = null): Collection
     {
@@ -52,17 +52,7 @@ class BrowserSessionService implements BrowserSessionsInterface
             return new Collection;
         }
 
-        return $this->query()
-            ->where('user_id', $user->getAuthIdentifier())
-            ->orderByDesc('last_activity')
-            ->get()
-            ->map(fn (object $session): object => (object) [
-                'id'                => $session->id,
-                'ip_address'        => $session->ip_address ?? null,
-                'user_agent'        => $session->user_agent ?? null,
-                'last_activity'     => (int) $session->last_activity,
-                'is_current_device' => $currentSessionId !== null && $session->id === $currentSessionId,
-            ]);
+        return new Collection($this->rowsFor($user, $currentSessionId));
     }
 
     /**
@@ -97,6 +87,27 @@ class BrowserSessionService implements BrowserSessionsInterface
      *
      * @return int the number of rows removed
      */
+    public function deleteFor(Authenticatable $user, array $handles, ?string $currentSessionId = null): int
+    {
+        if (! $this->isSupported() || $handles === []) {
+            return 0;
+        }
+
+        $wanted = array_flip(array_filter($handles, is_string(...)));
+
+        // Matched in PHP rather than in SQL: the handle is a keyed digest, so the table cannot be
+        // searched by it. An account holds a handful of sessions, which is what makes this cheap.
+        $ids = $this->query()
+            ->where('user_id', $user->getAuthIdentifier())
+            ->pluck('id')
+            ->map(static fn (mixed $id): string => (string) $id)
+            ->filter(fn (string $id): bool => $id !== $currentSessionId && isset($wanted[$this->handle($id)]))
+            ->values()
+            ->all();
+
+        return $ids === [] ? 0 : $this->query()->where('user_id', $user->getAuthIdentifier())->whereIn('id', $ids)->delete();
+    }
+
     public function deleteOldestFor(Authenticatable $user, int $keep): int
     {
         if (! $this->isSupported()) {
@@ -112,6 +123,38 @@ class BrowserSessionService implements BrowserSessionsInterface
             ->all(), max(0, $keep));
 
         return $oldest === [] ? 0 : $this->query()->whereIn('id', $oldest)->delete();
+    }
+
+    /**
+     * The rows as plain objects, most recently active first.
+     *
+     * Typed as an array before it is wrapped: `Collection`'s value type is invariant, so a
+     * collection of `stdClass` rows would not satisfy the declared shape, while an array's would.
+     *
+     * @return array<int, object{id: string, handle: string, ip_address: ?string, user_agent: ?string, last_activity: int, is_current_device: bool}>
+     */
+    private function rowsFor(Authenticatable $user, ?string $currentSessionId): array
+    {
+        return $this->query()
+            ->where('user_id', $user->getAuthIdentifier())
+            ->orderByDesc('last_activity')
+            ->get()
+            ->map(fn (object $session): object => (object) [
+                'id'                => (string) $session->id,
+                'handle'            => $this->handle((string) $session->id),
+                'ip_address'        => isset($session->ip_address) ? (string) $session->ip_address : null,
+                'user_agent'        => isset($session->user_agent) ? (string) $session->user_agent : null,
+                'last_activity'     => (int) $session->last_activity,
+                'is_current_device' => $currentSessionId !== null && $session->id === $currentSessionId,
+            ])
+            ->values()
+            ->all();
+    }
+
+    /** An opaque name for a session, keyed with the application key, safe to put on a page. */
+    private function handle(string $id): string
+    {
+        return hash_hmac('sha256', 'authkit.session.v1|' . $id, (string) $this->config->get('app.key'));
     }
 
     private function query(): Builder

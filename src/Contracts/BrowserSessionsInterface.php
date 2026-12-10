@@ -25,7 +25,7 @@ interface BrowserSessionsInterface
      * The current device is flagged rather than filtered out, because a device list whose own
      * entry is missing reads as though something is wrong with it.
      *
-     * @return Collection<int, object{id: string, ip_address: ?string, user_agent: ?string, last_activity: int, is_current_device: bool}>
+     * @return Collection<int, object{id: string, handle: string, ip_address: ?string, user_agent: ?string, last_activity: int, is_current_device: bool}>
      */
     public function forUser(Authenticatable $user, ?string $currentSessionId = null): Collection;
 
@@ -48,4 +48,17 @@ interface BrowserSessionsInterface
      * @return int the number of rows removed
      */
     public function deleteOldestFor(Authenticatable $user, int $keep): int;
+
+    /**
+     * Delete the user's sessions named by their handles, never the current one.
+     *
+     * A handle is what {@see forUser()} lists for each session: an HMAC of its id, so the id itself,
+     * which would let anyone holding it ride that session, never reaches a page. A handle that names
+     * another user's session, or none, deletes nothing.
+     *
+     * @param list<string> $handles
+     *
+     * @return int the number of rows removed
+     */
+    public function deleteFor(Authenticatable $user, array $handles, ?string $currentSessionId = null): int;
 }

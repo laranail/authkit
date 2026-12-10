@@ -37,7 +37,9 @@ Nothing changes until you set something: registration stays open and no account 
 - `PasswordConfirmationsInterface` gains
   `confirmWithCode(Request $request, Authenticatable $user, string $code): int` and
   `checkCode(Authenticatable $user, string $code): void`, and `SessionStatesInterface` gains
-  `unlockWithCode(Request $request, Authenticatable $user, string $code): SessionVerdict`. An application that
+  `unlockWithCode(Request $request, Authenticatable $user, string $code): SessionVerdict`, and
+  `BrowserSessionsInterface` gains
+  `deleteFor(Authenticatable $user, array $handles, ?string $currentSessionId = null): int`. An application that
   binds its own implementation adds it; `Services\PasswordConfirmations` takes
   `OneTimeCodesInterface`, `OneTimeCodeIdentity` and `OneTimeCodeLimitsInterface`, appended last.
 - `AuthKit::accountMiddleware()` now includes `laranail-authkit-active`. A route list asserted
