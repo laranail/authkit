@@ -84,8 +84,10 @@ it('refuses a code for an identifier that holds none', function (): void {
 it('returns validation rules drawn from the configured length', function (): void {
     $length = config(key: 'laranail.authkit.one_time_codes.length');
 
+    // A space or hyphen between characters is allowed, so the upper bound leaves room for them and
+    // the pattern counts the code's own characters.
     expect(value: app(OneTimeCodes::class)->validationRules())
-        ->toBe(['required', 'string', 'min:' . $length, 'max:' . $length]);
+        ->toBe(['required', 'string', 'min:' . $length, 'max:' . (2 * $length), sprintf('regex:/^[\s\-]*(?:[^\s\-][\s\-]*){%d}$/u', $length)]);
 });
 
 it('never stores the plain code in the database', function (): void {

@@ -59,6 +59,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   minutes; the shorter of it and `sessions.idle_lock_minutes` applies. See
   [sessions](docs/sessions.md#an-accounts-own-idle-lock).
 
+### Changed -- a code may be typed with spaces or hyphens
+
+- A one-time code and an authenticator code are accepted as `123 456` or `123-456`: whitespace and
+  hyphens are removed before the check, unless the configured `one_time_codes.characters` uses them.
+  `OneTimeCodes::validationRules()` now returns a pattern counting the code's own characters and a
+  `max` twice the length, and the TOTP rules from `codeRulesFor()` are `min:6|max:12` with the same
+  kind of pattern. The API challenge and sign-in-by-code edges accept printable ASCII with spaces.
+  Code that compared those rule lists exactly needs the new values.
+
 ### Added -- what a registration asks for
 
 - `AuthKit::passwordRequirements()` describes the active password policy (minimum and maximum

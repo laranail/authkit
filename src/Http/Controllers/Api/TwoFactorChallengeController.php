@@ -36,8 +36,9 @@ final class TwoFactorChallengeController
             // The former `min:6|max:21` was a union of the authenticator's six and a recovery
             // code's twenty-one, and a configured channel length outside that was rejected before
             // anything looked at it. What bounds guessing is the store's attempt budget, the route
-            // throttle and the per-account limiter -- never a length filter.
-            'code' => ['required', 'string', 'min:1', 'max:64', 'regex:/^[\x21-\x7e]+$/'],
+            // throttle and the per-account limiter -- never a length filter. Printable ASCII with
+            // spaces, because a code is often typed as "123 456"; the method's check strips them.
+            'code' => ['required', 'string', 'min:1', 'max:64', 'regex:/^[\x20-\x7e]+$/'],
         ]);
 
         $key = \Simtabi\Laranail\AuthKit\Services\TwoFactorChallenges::keyFor($validated['challenge_token']);
