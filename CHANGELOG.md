@@ -7,6 +7,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-10
+
 ### Added -- one registration policy, and disabled accounts
 
 - `Contracts\RegistrationPolicyInterface::allows(RegistrationPath $path, ?string $email)`, asked by
