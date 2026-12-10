@@ -24,7 +24,7 @@ final class CompletePasswordlessLoginRequest extends FormRequest
     {
         return [
             'challenge_token' => ['required', 'string', 'size:64'],
-            'code'            => ['required', 'string', 'min:1', 'max:64', 'regex:/^[\x21-\x7e]+$/'],
+            'code'            => ['required', 'string', 'min:1', 'max:64', 'regex:/^[\x20-\x7e]+$/'],
         ];
     }
 }

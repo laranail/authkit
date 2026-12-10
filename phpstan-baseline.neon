@@ -42,11 +42,6 @@ parameters:
 			count: 1
 			path: src/PasskeyAuthenticatable.php
 
-		-
-			message: '#^Method Simtabi\\Laranail\\AuthKit\\Services\\BrowserSessionService\:\:forUser\(\) should return Illuminate\\Support\\Collection\<int, object\{id\: string, ip_address\: string\|null, user_agent\: string\|null, last_activity\: int, is_current_device\: bool\}\> but returns Illuminate\\Support\\Collection\<int, object\{id\: mixed, ip_address\: mixed, user_agent\: mixed, last_activity\: int, is_current_device\: bool\}&stdClass\>\.$#'
-			identifier: return.type
-			count: 1
-			path: src/Services/BrowserSessionService.php
 
 		-
 			message: '#^Parameter \#1 \$sql of method Illuminate\\Database\\Eloquent\\Builder\<Illuminate\\Database\\Eloquent\\Model\>\:\:whereRaw\(\) expects Illuminate\\Contracts\\Database\\Query\\Expression\|literal\-string, non\-falsy\-string given\.$#'

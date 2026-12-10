@@ -7,6 +7,119 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-10
+
+### Added -- one registration policy, and disabled accounts
+
+- `Contracts\RegistrationPolicyInterface::allows(RegistrationPath $path, ?string $email)`, asked by
+  every path that creates an account: `CreateNewUser` (the form and `POST /register`) asks for
+  `RegistrationPath::Password`, and authkit-social-login asks for `RegistrationPath::Provider`. The
+  default, `Services\RegistrationPolicy`, reads `registration.enabled` (default `true`) and
+  `registration.providers` (default `null`, following `enabled`). A refused registration answers
+  `403` with `registration_closed`. See [registration](docs/registration.md#who-may-register).
+- `Contracts\AccountStatusInterface::canSignIn()`, asked where every credential is minted:
+  `IssueTokenForUser`, `LoginUser` and Fortify's sign-in step. The default, `Services\AccountStatus`,
+  reads the user attribute named in `accounts.disabled_attribute` (default `null`: nobody is
+  disabled). The new `laranail-authkit-active` middleware refuses tokens and sessions an account
+  held before it was disabled, without revoking them; `AuthKit::accountMiddleware()` and every
+  authenticated API route except sign-out and the session lock carry it. See
+  [disabled accounts](docs/disabled-accounts.md).
+
+### Added -- confirm with an emailed code
+
+- An account with no password of its own confirms with an emailed code instead:
+  `POST /user/confirm-password/code` sends one, and `POST /user/confirm-password` accepts `code` as
+  well as `password`. Both record the same confirmation, so every route behind
+  `laranail-authkit-password-confirmed` accepts either. New `OneTimeCodePurpose::PasswordConfirmation`,
+  and `PasswordConfirmationsInterface::confirmWithCode()`. A wrong code counts against the code
+  budget, never the account lockout.
+
+### Added -- verify an address with a code
+
+- `POST /email/verification-code` emails a code to the address being verified, and
+  `POST /email/verify/code` verifies with it, beside the signed link. New
+  `OneTimeCodePurpose::EmailVerification`. It verifies and does not claim: the person entering it is
+  signed in to the account. `SendTwoFactorCode::execute()` takes an optional destination, so the
+  code reaches the address being verified whatever the two-factor email attribute is. See
+  [email verification](docs/email-verification.md#verify-with-a-code).
+
+### Added -- whether a password was chosen
+
+- `password_set_at`, in the password-change migrations (publish-only, the same tag), records when
+  the holder chose a password: registration, a reset and a change record it, and a claim clears it.
+  `Contracts\ChosenPasswordsInterface::chosen()` answers `true`, `false`, or `null` while the column
+  is absent. authkit-social-login reads it before unlinking a last provider. See
+  [passwords](docs/passwords.md#whether-a-password-was-chosen).
+
+### Added -- unlock with a code, and an account's own idle lock
+
+- A locked token or session unlocks with an emailed code as well as the password:
+  `POST /user/unlock/code` sends one from the lock routes a locked client can reach, and
+  `POST /user/unlock` accepts `code`. `SessionStatesInterface::unlockWithCode()` and
+  `PasswordConfirmationsInterface::checkCode()` are new.
+- `sessions.idle_lock_attribute` names a user attribute holding the account's own idle lock in
+  minutes; the shorter of it and `sessions.idle_lock_minutes` applies. See
+  [sessions](docs/sessions.md#an-accounts-own-idle-lock).
+
+### Changed -- a code may be typed with spaces or hyphens
+
+- A one-time code and an authenticator code are accepted as `123 456` or `123-456`: whitespace and
+  hyphens are removed before the check, unless the configured `one_time_codes.characters` uses them.
+  `OneTimeCodes::validationRules()` now returns a pattern counting the code's own characters and a
+  `max` twice the length, and the TOTP rules from `codeRulesFor()` are `min:6|max:12` with the same
+  kind of pattern. The API challenge and sign-in-by-code edges accept printable ASCII with spaces.
+  Code that compared those rule lists exactly needs the new values.
+
+### Added -- what a registration asks for
+
+- `AuthKit::passwordRequirements()` describes the active password policy (minimum and maximum
+  length, the breach check, any composition rules), read from the settings `passwordRules()`
+  validates against, so a form can show it. See [passwords](docs/passwords.md#showing-the-rules).
+- `registration.require_name` (`AUTHKIT_REGISTRATION_REQUIRE_NAME`) and
+  `registration.confirm_password` (`AUTHKIT_REGISTRATION_CONFIRM_PASSWORD`), both on by default,
+  make the name and the password confirmation optional on the registration form and
+  `POST /register`. See [registration](docs/registration.md#what-the-form-asks-for).
+
+### Added -- sign out one device
+
+- `DELETE /user/sessions` signs out the browser sessions named by their handles, behind a fresh
+  password confirmation, and cycles the remember token so a signed-out browser cannot come back
+  through its cookie. `GET /user/sessions` lists a `handle` for each session, an HMAC of its id,
+  and still never the id. `BrowserSessionsInterface::deleteFor()` is new. See
+  [browser sessions](docs/browser-sessions.md#signing-one-device-out).
+
+### Added -- refuse a password used before, and score strength
+
+- `passwords.history` (`AUTHKIT_PASSWORD_HISTORY`, default off) refuses a new password that matches
+  the account's current one or one it remembered, at a change and at a reset, and remembers each
+  password a change or a reset replaces, through the suggested laranail/password-history. The hash
+  is remembered in the transaction that writes the new password; a password nobody chose (a
+  provider's or a claim's) is not remembered; a candidate is checked in both Unicode forms; and a
+  history that cannot be read refuses the change. Deleting or claiming an account forgets it. See
+  [passwords](docs/passwords.md#refusing-a-password-used-before).
+- `GET /api/auth/user/password` answers `chosen`, `change_required` and, with history on, `changes`:
+  when the password changed, newest first, never a hash. The times need laranail/password-history
+  0.1.1 or later, whose store implements `PasswordHistoryTimeline`.
+- `passwords.strength` (`AUTHKIT_PASSWORD_STRENGTH`, default off) adds the suggested
+  laranail/password-tools' zxcvbn score to the password rules, against the form's email, name and
+  login fields. `AuthKit::passwordRequirements()` reports it as `scores_strength`.
+- `Contracts\PasswordHistoryInterface`, bound to `Services\PasswordHistory`, and
+  `Rules\PasswordNotReused`.
+
+### Changed
+
+- `IssueTokenForUser`, `LoginUser`, `CreateNewUser` and `Actions\Fortify\AttemptToAuthenticate`
+  each take one more constructor collaborator, last. See [upgrading](docs/upgrading.md).
+- `UpdateUserPassword`, `ResetUserPassword`, `DeleteUser` and `ClaimAccount` take
+  `PasswordHistoryInterface`, last, and write the new password in a transaction on the user's
+  connection. A subclass that calls the parent constructor passes it.
+- `AuthKit::passwordRequirements()` gains `scores_strength`.
+- `PasswordConfirmationsInterface` gains `confirmWithCode()` and `checkCode()`, and
+  `SessionStatesInterface` gains `unlockWithCode()`, `BrowserSessionsInterface` gains
+  `deleteFor()`, and `Services\PasswordConfirmations`
+  takes the code store, its identity and its limits, last. An application's own implementation of
+  the interface adds the method.
+
 ## [0.2.2] - 2026-12-10
 
 ### Security -- pre-registered accounts are claimed by their address's owner

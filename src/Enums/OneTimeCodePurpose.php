@@ -25,4 +25,16 @@ enum OneTimeCodePurpose: string
 
     /** Signing in with a code instead of a password. */
     case Passwordless = 'passwordless';
+
+    /**
+     * Confirming it is still the account's holder before a sensitive change, instead of typing a
+     * password: the way an account with no password -- one made by a provider sign-in -- confirms.
+     */
+    case PasswordConfirmation = 'password-confirmation';
+
+    /**
+     * Proving the signed-in account receives mail at its address, as the verification link does,
+     * for a person reading the mail on another device or behind a scanner that spends links.
+     */
+    case EmailVerification = 'email-verification';
 }

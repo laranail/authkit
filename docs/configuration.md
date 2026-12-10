@@ -18,6 +18,11 @@ Laravel's `mergeConfigFrom` merge is shallow.
 | `run_migrations` | `true` | Hand the package's migrations to the migrator, so `php artisan migrate` creates every table. `false` to publish and run your own copies. |
 | `login.field` | `email` | Input field containing the login identifier. |
 | `login.identifiers` | `['email']` | User columns checked in order; add application-owned `username` when needed. |
+| `registration.enabled` | `true` | Whether a password registration may create an account. See [registration](registration.md#who-may-register). |
+| `registration.providers` | `null` | Whether a provider sign-in may create one; null follows `registration.enabled`. |
+| `registration.require_name` | `true` | Whether registration requires `name`. See [registration](registration.md#what-the-form-asks-for). |
+| `registration.confirm_password` | `true` | Whether registration requires `password_confirmation`. |
+| `accounts.disabled_attribute` | `null` | User attribute that holds a value while the account is disabled. See [disabled accounts](disabled-accounts.md). |
 | `email_change.expires_after_minutes` | `60` | Pending email-change proof lifetime in minutes. |
 | `email_change.verification_url` | `null` | Optional frontend URL containing `{token}`; defaults to the authenticated API verification URL. See [profile management](profile-management.md). |
 | `identity_linking.intent_ttl_minutes` | `10` | Lifetime of a single-use link attempt. |
@@ -42,6 +47,7 @@ Laravel's `mergeConfigFrom` merge is shallow.
 | `throttles.<endpoint>.decay_minutes` | `1` | That endpoint's window. |
 | `sessions.idle_lock_minutes` | `null` | Lock a token or session after this many idle minutes, without signing out. See [sessions](sessions.md). |
 | `sessions.absolute_lifetime_minutes` | `null` | End a token or session this long after sign-in. |
+| `sessions.idle_lock_attribute` | `null` | User attribute holding the account's own idle lock in minutes; only ever shorter than `sessions.idle_lock_minutes`. See [sessions](sessions.md). |
 | `sessions.max_per_account` | `null` | Revoke the least recently used tokens (and, with the database session driver, browsers) beyond this many. |
 | `sessions.connection`, `sessions.table` | `null`, `authkit_session_states` | Where session state is kept. |
 | `settings.store` | `config` | Where an administrator's policy values come from: `config` or `laranail-settings`. See [policy settings](policy-settings.md). |

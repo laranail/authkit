@@ -63,6 +63,10 @@ final class OneTimeCodes implements OneTimeCodesInterface
     #[NoDiscard('a verification result that is not acted on lets the request through')]
     public function validate(string $identifier, #[SensitiveParameter] string $token): bool
     {
+        // A code read off a phone is typed as "123 456" or "123-456"; the separators are not part
+        // of it. Stripped before the reservation, so a spaced right code is still right.
+        $token = $this->withoutSeparators($token);
+
         // Read once, so a setting changed between the two comparisons cannot let a code through
         // that the reservation had already counted as over budget.
         $maxAttempts = $this->maxAttempts();
@@ -98,17 +102,26 @@ final class OneTimeCodes implements OneTimeCodesInterface
     /**
      * The rules a submitted code must satisfy, for a caller that knows which method it is checking.
      *
+     * Spaces and hyphens between characters are allowed, unless the configured alphabet uses them:
+     * the code is exactly `length` characters once they are removed, which validate() does too.
+     *
      * @return list<string>
      */
     public function validationRules(): array
     {
         $length = $this->length();
+        $separators = $this->separatorClass();
+
+        if ($separators === '') {
+            return ['required', 'string', 'min:' . $length, 'max:' . $length];
+        }
 
         return [
             'required',
             'string',
             'min:' . $length,
-            'max:' . $length,
+            'max:' . (2 * $length),
+            sprintf('regex:/^[%1$s]*(?:[^%1$s][%1$s]*){%2$d}$/u', $separators, $length),
         ];
     }
 
@@ -165,6 +178,24 @@ final class OneTimeCodes implements OneTimeCodesInterface
         }
 
         return $token;
+    }
+
+    /**
+     * The separators a person may type between characters, as a regex class body: whitespace and
+     * the hyphen, less any the alphabet itself uses, which then belong to the code.
+     */
+    private function separatorClass(): string
+    {
+        $alphabet = $this->characters();
+
+        return (preg_match('/\s/u', $alphabet) === 1 ? '' : '\s') . (str_contains($alphabet, '-') ? '' : '\-');
+    }
+
+    private function withoutSeparators(#[SensitiveParameter] string $token): string
+    {
+        $separators = $this->separatorClass();
+
+        return $separators === '' ? $token : (preg_replace('/[' . $separators . ']+/u', '', $token) ?? $token);
     }
 
     private function length(): int

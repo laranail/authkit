@@ -97,6 +97,7 @@ it('admits both a method code and a recovery code where a step-up accepts either
     config(['laranail.authkit.one_time_codes.length' => 24]);
     $channel = $twoFactor->proofRulesFor(enrolledWith(TwoFactorMethod::EMAIL));
 
-    expect($channel)->toBe(['required', 'string', 'min:21', 'max:24'])
+    // The upper bound leaves room for a space or hyphen between each character.
+    expect($channel)->toBe(['required', 'string', 'min:21', 'max:48'])
         ->and(Validator::make(['code' => $recovery], ['code' => $channel])->passes())->toBeTrue();
 });

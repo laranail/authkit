@@ -26,9 +26,9 @@ class RegisterRequest extends FormRequest
     public static function rulesFor(): array
     {
         return array_merge([
-            'name'     => ['required', 'string', 'max:255'],
+            'name'     => [AuthKit::registrationRequiresName() ? 'required' : 'nullable', 'string', 'max:255'],
             'email'    => ['required', 'string', 'email', 'max:255', Rule::unique(table: UserModelResolver::resolve())],
-            'password' => ['required', 'string', ...AuthKit::passwordRules(), 'confirmed'],
+            'password' => ['required', 'string', ...AuthKit::passwordRules(), ...(AuthKit::registrationConfirmsPassword() ? ['confirmed'] : [])],
         ], [
             // @facade-call-exempt: The public static validation API shares rules with non-HTTP Fortify callers.
             config(key: 'laranail.authkit.turnstile.input', default: 'cf-turnstile-response') => AuthKit::turnstileRules(),

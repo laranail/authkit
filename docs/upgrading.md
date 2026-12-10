@@ -7,6 +7,9 @@ Breaking changes, and what to do about them. Versions not listed here need no ac
 [Explicit service dependencies](#explicit-service-dependencies) and the move of social login, belong
 to 0.1.x.
 
+**From 0.2.2 to the next release**, read
+[A registration policy and disabled accounts](#a-registration-policy-and-disabled-accounts).
+
 **From 0.2.1 to 0.2.2**, read
 [Unverified accounts are claimed, and cannot enrol](#unverified-accounts-are-claimed-and-cannot-enrol).
 
@@ -14,6 +17,40 @@ to 0.1.x.
 [Constructors gain password collaborators](#constructors-gain-password-collaborators) applies, and
 only to an application that extends or constructs those classes itself. Both new password features
 are off by default.
+
+## A registration policy and disabled accounts
+
+Nothing changes until you set something: registration stays open and no account is disabled.
+
+- Eight classes take more constructor collaborators, appended last. A subclass that overrides
+  the constructor passes it on:
+
+  | Class | New last parameter |
+  | --- | --- |
+  | `Actions\IssueTokenForUser` | `AccountStatusInterface $accounts` |
+  | `Actions\LoginUser` | `AccountStatusInterface $accounts` |
+  | `Actions\CreateNewUser` | `RegistrationPolicyInterface $registration`, then `ChosenPasswordsInterface $chosenPasswords` |
+  | `Actions\ResetUserPassword` | `ChosenPasswordsInterface $chosenPasswords`, then `PasswordHistoryInterface $history` |
+  | `Actions\UpdateUserPassword` | `ChosenPasswordsInterface $chosenPasswords`, then `PasswordHistoryInterface $history` |
+  | `Actions\DeleteUser` | `PasswordHistoryInterface $passwordHistory` |
+  | `Actions\ClaimAccount` | `PasswordHistoryInterface $passwordHistory` |
+  | `Actions\Fortify\AttemptToAuthenticate` | `AccountStatusInterface $accounts` |
+
+- `AuthKit::passwordRequirements()` returns one more key, `scores_strength`. A test asserting the
+  whole array adds it. Password history and strength scoring are both off until you switch them on.
+
+- `PasswordConfirmationsInterface` gains
+  `confirmWithCode(Request $request, Authenticatable $user, string $code): int` and
+  `checkCode(Authenticatable $user, string $code): void`, and `SessionStatesInterface` gains
+  `unlockWithCode(Request $request, Authenticatable $user, string $code): SessionVerdict`, and
+  `BrowserSessionsInterface` gains
+  `deleteFor(Authenticatable $user, array $handles, ?string $currentSessionId = null): int`. An application that
+  binds its own implementation adds it; `Services\PasswordConfirmations` takes
+  `OneTimeCodesInterface`, `OneTimeCodeIdentity` and `OneTimeCodeLimitsInterface`, appended last.
+- `AuthKit::accountMiddleware()` now includes `laranail-authkit-active`. A route list asserted
+  against it gains one entry.
+- With authkit-social-login, `registration.enabled` set to `false` now also stops a provider
+  sign-in from creating accounts. Set `registration.providers` to `true` to keep provider sign-up.
 
 ## Unverified accounts are claimed, and cannot enrol
 

@@ -43,6 +43,11 @@ if (! $codes->validate('ama@example.com', $submitted)) {
 
 A successful check consumes the code: the same code never validates twice.
 
+A code read off a phone is typed as `123 456` or `123-456`, so whitespace and hyphens are removed
+before the check: a spaced right code is right, and a spaced wrong code still costs an attempt. A
+separator the configured `characters` alphabet uses is part of the code and is kept. An
+authenticator (TOTP) code is checked the same way.
+
 ## Validate the submitted shape
 
 ```php
@@ -50,6 +55,8 @@ $request->validate(['code' => $codes->validationRules()]);
 ```
 
 Rules are derived from the configured length, so they cannot drift from what `generate()` produces.
+They count the code's own characters, with room for a space or hyphen between each, so `123 456`
+passes and `12 345` does not.
 Use them where the code's length is known; an edge that has not yet resolved which method it is
 checking cannot know it, and should bound the input instead.
 
@@ -121,7 +128,10 @@ hash_hmac('sha256', "authkit.v1\0{purpose}\0{account key}\0{method}", config('ap
 Three properties follow, each with a guard:
 
 - **A code minted for one step fails at every other.** An enrolment code cannot complete a login,
-  and a login code cannot authorise disabling the factor it just satisfied.
+  a login code cannot authorise disabling the factor it just satisfied, and neither can stand in
+  for a [password confirmation](api-routes.md#password-confirmation). The steps are the cases of
+  `OneTimeCodePurpose`: two-factor enrolment, challenge and step-up, passwordless sign-in, and
+  password confirmation.
 - **A code for one account fails for another**, including the same id in a second table, because the
   account key covers the model class as well as the identifier.
 - **No address or phone number is an input**, so the code table holds no contact data even by

@@ -34,6 +34,44 @@ return [
         'identifiers' => ['email'],
     ],
 
+    'registration' => [
+        /*
+         * Whether a new account may be created with a password: the registration form and
+         * `POST /register`. On by default, as before. The browser form is also Fortify's
+         * `registration` feature, which decides whether the form is mounted at all; this decides
+         * whether a submission may create the account. See docs/account-access.md.
+         */
+        'enabled' => (bool) env(key: 'AUTHKIT_REGISTRATION_ENABLED', default: true),
+
+        /*
+         * Whether a first sign-in with an identity provider may create an account. Null follows
+         * `enabled`, so one switch closes every way in; `true` with `enabled` false is "sign up
+         * with a provider only", and `false` lets a provider sign existing accounts in but create
+         * none. Read by authkit-social-login through `RegistrationPolicyInterface`.
+         */
+        'providers' => env(key: 'AUTHKIT_REGISTRATION_PROVIDERS'),
+
+        /*
+         * Whether the registration form asks for a name, and whether it asks for the password
+         * twice. Both on by default, as before. Without a name the account is stored with an empty
+         * one, as a provider sign-up without a name is. Without a confirmation a mistyped password
+         * is recovered with a password reset.
+         */
+        'require_name'     => (bool) env(key: 'AUTHKIT_REGISTRATION_REQUIRE_NAME', default: true),
+        'confirm_password' => (bool) env(key: 'AUTHKIT_REGISTRATION_CONFIRM_PASSWORD', default: true),
+    ],
+
+    'accounts' => [
+        /*
+         * A user attribute that holds a value only while the account is disabled, such as a
+         * `disabled_at` timestamp or a boolean `is_disabled`. A disabled account cannot sign in by
+         * any first factor, and its existing tokens and sessions are refused, not revoked, so
+         * enabling it again restores them. Null, the default, disables nothing. The application
+         * owns the column; bind `AccountStatusInterface` for anything richer.
+         */
+        'disabled_attribute' => env(key: 'AUTHKIT_ACCOUNTS_DISABLED_ATTRIBUTE'),
+    ],
+
     // Browser clients may supply a verification page URL containing {token}.
     'email_change' => [
         'expires_after_minutes' => 60,
@@ -143,8 +181,11 @@ return [
         'idle_lock_minutes'         => is_numeric(env('AUTHKIT_SESSIONS_IDLE_LOCK_MINUTES')) ? (int) env('AUTHKIT_SESSIONS_IDLE_LOCK_MINUTES') : null,
         'absolute_lifetime_minutes' => is_numeric(env('AUTHKIT_SESSIONS_ABSOLUTE_LIFETIME_MINUTES')) ? (int) env('AUTHKIT_SESSIONS_ABSOLUTE_LIFETIME_MINUTES') : null,
         'max_per_account'           => is_numeric(env('AUTHKIT_SESSIONS_MAX_PER_ACCOUNT')) ? (int) env('AUTHKIT_SESSIONS_MAX_PER_ACCOUNT') : null,
-        'connection'                => null,
-        'table'                     => 'authkit_session_states',
+        // A user attribute holding the account's own idle lock, in minutes. Only ever shorter than
+        // `idle_lock_minutes`, and ignored while that is off. The application owns the column.
+        'idle_lock_attribute' => null,
+        'connection'          => null,
+        'table'               => 'authkit_session_states',
     ],
 
     // Where an administrator's policy values come from. `config` uses this file alone.
@@ -209,6 +250,14 @@ return [
     | that just signed in is found in Have I Been Pwned, while `check_breached` is on. The flag needs
     | the `laranail::authkit-password-change-migrations` column; docs/passwords.md has the why.
     |
+    | `history` refuses a password the account has used before, its current one included, and
+    | remembers each one it replaces. It needs laranail/password-history, which keeps the hashes and
+    | decides how many (its own `keep`). Off by default: NIST SP 800-63B-4 asks for no history, and
+    | a regime that does, such as PCI DSS 4.0 requirement 8.3.7, turns it on.
+    |
+    | `strength` adds laranail/password-tools' zxcvbn score to the rules, against the form's email,
+    | name and login fields, with that package's own `min_score` as the floor. Off by default.
+    |
     */
 
     'passwords' => [
@@ -220,6 +269,8 @@ return [
         'end_sessions_on_reset'         => (bool) env(key: 'AUTHKIT_PASSWORD_RESET_ENDS_SESSIONS', default: true),
         'normalize_unicode'             => (bool) env(key: 'AUTHKIT_PASSWORD_NORMALIZE_UNICODE', default: false),
         'require_change_when_breached'  => (bool) env(key: 'AUTHKIT_PASSWORD_REQUIRE_CHANGE_WHEN_BREACHED', default: false),
+        'history'                       => (bool) env(key: 'AUTHKIT_PASSWORD_HISTORY', default: false),
+        'strength'                      => (bool) env(key: 'AUTHKIT_PASSWORD_STRENGTH', default: false),
     ],
 
     'two_factor' => [

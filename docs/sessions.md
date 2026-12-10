@@ -55,7 +55,19 @@ The lock belongs to one credential. Locking a phone's token leaves a laptop's to
 | --- | --- | --- |
 | `GET /api/auth/user/lock` | none | `locked`, `idle_lock_minutes`, `locks_in` and `expires_in`, in seconds. Reading it is not activity. |
 | `POST /api/auth/user/lock` | none | Locks this token or session now. |
-| `POST /api/auth/user/unlock` | `password` | Unlocks it; `422` on a wrong password, `429` once the account locks. |
+| `POST /api/auth/user/unlock` | `password` or `code` | Unlocks it; `422` on a wrong password or code, `429` once the account locks or the code budget is spent. |
+| `POST /api/auth/user/unlock/code` | none | `202`: emails a code to unlock with, for an account with no password of its own. |
+
+An account a provider created has no password it knows, so it unlocks with an emailed code. The
+code is a password-confirmation code, bound to the account and to that step; a wrong one counts
+against the code budget, not the account lockout.
+
+### An account's own idle lock
+
+An account may lock sooner than the application does. Name a user attribute holding its own idle
+lock, in minutes, in `sessions.idle_lock_attribute`; the shorter of the two applies. It is never
+longer than `sessions.idle_lock_minutes`, and it adds no lock while that setting is off. The
+application owns the column and the page where an account sets it.
 
 ## Absolute lifetime
 

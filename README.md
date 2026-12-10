@@ -105,6 +105,7 @@ The documentation lives in this repository under [`docs/`](docs/).
 - [Standards](docs/standards.md) — how the defaults map to NIST SP 800-63B-4 and OWASP ASVS 5.0, and where they depart
 - [Password reset](docs/password-reset.md) · [Password updates](docs/password-updates.md)
 - [Account lockout](docs/account-lockout.md) · [Account deletion](docs/account-deletion.md)
+- [Disabled accounts](docs/disabled-accounts.md) — refuse an account at every way in, without revoking what it holds
 - [Pre-registered accounts](docs/pre-registered-accounts.md) — what happens to an unverified account when its address's owner arrives
 - [Suspicious login detection](docs/suspicious-login.md) · [Route authorization](docs/route-authorization.md)
 - [Profile management](docs/profile-management.md) · [Email verification](docs/email-verification.md)

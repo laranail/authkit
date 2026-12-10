@@ -30,6 +30,9 @@ class AuthKitServiceProvider extends PackageServiceProvider
     /** Refuses a locked or expired token or browser session; see `sessions.*`. */
     public const string UNLOCKED_MIDDLEWARE = 'laranail-authkit-unlocked';
 
+    /** Refuses a token or session whose account may no longer sign in; see `accounts.*`. */
+    public const string ACTIVE_ACCOUNT_MIDDLEWARE = 'laranail-authkit-active';
+
     /**
      * The vendor-scoped middleware alias that authorizes an ability against a named guard.
      *
@@ -119,6 +122,10 @@ class AuthKitServiceProvider extends PackageServiceProvider
         $this->app->bind(abstract: Contracts\IdentityLinkingInterface::class, concrete: Services\IdentityLinking::class);
         $this->app->bind(Contracts\DeleteUserInterface::class, Actions\DeleteUser::class);
         $this->app->bind(Contracts\ClaimAccountInterface::class, Actions\ClaimAccount::class);
+        $this->app->bind(Contracts\RegistrationPolicyInterface::class, Services\RegistrationPolicy::class);
+        $this->app->bind(Contracts\AccountStatusInterface::class, Services\AccountStatus::class);
+        $this->app->bind(Contracts\ChosenPasswordsInterface::class, Services\ChosenPasswords::class);
+        $this->app->bind(Contracts\PasswordHistoryInterface::class, Services\PasswordHistory::class);
         $this->app->bind(Contracts\StartPasswordlessLoginInterface::class, Actions\StartPasswordlessLogin::class);
         $this->app->bind(Contracts\CompletePasswordlessLoginInterface::class, Actions\CompletePasswordlessLogin::class);
         $this->app->bind(abstract: Contracts\LogoutUserInterface::class, concrete: Actions\LogoutUser::class);
@@ -286,6 +293,11 @@ class AuthKitServiceProvider extends PackageServiceProvider
         $router->aliasMiddleware(
             self::UNLOCKED_MIDDLEWARE,
             \Simtabi\Laranail\AuthKit\Http\Middleware\RequireUnlockedSession::class,
+        );
+
+        $router->aliasMiddleware(
+            self::ACTIVE_ACCOUNT_MIDDLEWARE,
+            \Simtabi\Laranail\AuthKit\Http\Middleware\RequireActiveAccount::class,
         );
 
         $router->aliasMiddleware(

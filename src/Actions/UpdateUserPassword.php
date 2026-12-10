@@ -26,6 +26,8 @@ class UpdateUserPassword implements UpdatesUserPasswords
         private AccountLockoutInterface $lockout,
         private \Simtabi\Laranail\AuthKit\Contracts\PasswordNormalizerInterface $passwords,
         private \Simtabi\Laranail\AuthKit\Contracts\PasswordChangeRequirementsInterface $passwordChanges,
+        private \Simtabi\Laranail\AuthKit\Contracts\ChosenPasswordsInterface $chosenPasswords,
+        private \Simtabi\Laranail\AuthKit\Contracts\PasswordHistoryInterface $history,
     ) {}
 
     /**
@@ -43,9 +45,15 @@ class UpdateUserPassword implements UpdatesUserPasswords
         // change a password.
         $guard = $this->auth->getDefaultDriver();
 
+        $rules = UpdatePasswordRequest::rulesFor(guard: $guard, passwords: $this->passwords, auth: $this->auth);
+
+        if (($notReused = $this->history->rule($user)) !== null) {
+            $rules['password'][] = $notReused;
+        }
+
         $this->validation->validate(
             input: $input,
-            rules: UpdatePasswordRequest::rulesFor(guard: $guard, passwords: $this->passwords, auth: $this->auth),
+            rules: $rules,
             messages: UpdatePasswordRequest::messagesFor(),
             errorBag: 'updatePassword',
         );
@@ -54,10 +62,20 @@ class UpdateUserPassword implements UpdatesUserPasswords
         // password against the hash it has just been given before it rotates anything.
         $password = $this->passwords->normalize($input['password']);
 
-        $user->forceFill(attributes: [
-            'password'       => $this->hasher->make(value: $password),
-            'remember_token' => null,
-        ])->save();
+        // Read before the write: once saved, the password being replaced is gone. Remembered in the
+        // same transaction, so a history that cannot be written leaves the old password in place.
+        $outgoing = $this->history->outgoing($user);
+
+        $user->getConnection()->transaction(function () use ($user, $password, $outgoing): void {
+            $user->forceFill(attributes: [
+                'password'       => $this->hasher->make(value: $password),
+                'remember_token' => null,
+            ])->save();
+
+            if ($outgoing !== null) {
+                $this->history->remember($user, $outgoing);
+            }
+        });
 
         $this->issuers->revokeAll($user);
 
@@ -82,6 +100,7 @@ class UpdateUserPassword implements UpdatesUserPasswords
         $this->lockout->clear($user, $guard, 'password_changed');
 
         $this->passwordChanges->clear($user);
+        $this->chosenPasswords->record($user);
 
         $this->events->dispatch(new \Simtabi\Laranail\AuthKit\Events\PasswordUpdated($user::class, (string) $user->getAuthIdentifier(), 'update'));
     }

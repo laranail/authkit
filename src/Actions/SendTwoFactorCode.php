@@ -44,10 +44,19 @@ final class SendTwoFactorCode
         Authenticatable $user,
         TwoFactorMethod $method,
         OneTimeCodePurpose $purpose,
+        ?string $destination = null,
     ): string {
-        $this->assertDeliverable($user, $method, $purpose);
-
-        $destination = $this->destinationFor($user, $method);
+        // A caller names the destination when the step is about one address in particular: an
+        // email verification code must reach the address being verified, whatever attribute the
+        // two-factor method is configured to read.
+        if ($destination === null) {
+            $this->assertDeliverable($user, $method, $purpose);
+            $destination = $this->destinationFor($user, $method);
+        } elseif (trim($destination) === '') {
+            $this->fail($user, $purpose, $method, OneTimeCodeDeliveryFailure::NoDestination);
+        } elseif ($this->channels->get($this->channelFor($method)) === null) {
+            $this->fail($user, $purpose, $method, OneTimeCodeDeliveryFailure::NoChannel);
+        }
         $channelName = $this->channelFor($method);
         $channel = $this->channels->get($channelName);
 

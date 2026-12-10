@@ -18,6 +18,8 @@ class CreateNewUser implements FortifyCreateNewUser
         private UserProvisioningService $provisioning,
         private UserValidationInterface $validation,
         private \Illuminate\Contracts\Events\Dispatcher $events,
+        private \Simtabi\Laranail\AuthKit\Contracts\RegistrationPolicyInterface $registration,
+        private \Simtabi\Laranail\AuthKit\Contracts\ChosenPasswordsInterface $chosenPasswords,
     ) {}
 
     /**
@@ -36,16 +38,25 @@ class CreateNewUser implements FortifyCreateNewUser
             $input['email'] = $this->provisioning->normaliseEmail($input['email']);
         }
 
+        // Asked before validation, so a closed registration says so rather than listing the
+        // fields of a form that cannot succeed. 403, not 422: nothing the caller types will help.
+        $email = isset($input['email']) && is_string($input['email']) ? $input['email'] : null;
+        if (! $this->registration->allows(\Simtabi\Laranail\AuthKit\Enums\RegistrationPath::Password, $email)) {
+            throw new \Illuminate\Auth\Access\AuthorizationException(__('laranail/authkit::messages.registration_closed'));
+        }
+
         $this->validation->validate(
             input: $input,
             rules: RegisterRequest::rulesFor(),
         );
 
         $user = $this->provisioning->create(attributes: [
-            'name'     => $input['name'],
+            'name'     => isset($input['name']) && is_string($input['name']) ? $input['name'] : '',
             'email'    => $input['email'],
             'password' => $input['password'],
         ]);
+
+        $this->chosenPasswords->record($user);
 
         $this->events->dispatch(new \Simtabi\Laranail\AuthKit\Events\UserRegistered($user::class, (string) $user->getAuthIdentifier()));
 

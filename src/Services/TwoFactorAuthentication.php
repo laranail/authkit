@@ -112,7 +112,8 @@ final class TwoFactorAuthentication implements TwoFactorAuthenticationInterface
     {
         return match (TwoFactorMethod::tryFrom((string) $this->value($user, 'two_factor_method'))) {
             TwoFactorMethod::EMAIL, TwoFactorMethod::SMS => $this->codes->validationRules(),
-            default                                      => ['required', 'string', 'size:6', 'regex:/^\d{6}$/'],
+            // Six digits, with the space or hyphen an authenticator app shows between the halves.
+            default => ['required', 'string', 'min:6', 'max:12', 'regex:/^[\s\-]*(?:\d[\s\-]*){6}$/'],
         };
     }
 
@@ -468,7 +469,8 @@ final class TwoFactorAuthentication implements TwoFactorAuthenticationInterface
     {
         $secret = $this->decrypt((string) $this->value($user, 'two_factor_secret'));
 
-        return $secret !== null && $this->provider->verify($secret, $code);
+        // Authenticator apps show "123 456"; the separator is not part of the code.
+        return $secret !== null && $this->provider->verify($secret, preg_replace('/[\s\-]+/', '', $code) ?? $code);
     }
 
     /**

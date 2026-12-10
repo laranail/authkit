@@ -23,6 +23,22 @@ The password policy every registration, reset and password change validates agai
 Periodic rotation is not imposed, and pasting is never blocked: NIST forbids the first and asks that
 the second be allowed.
 
+## Showing the rules
+
+A form that does not say how long the password must be sends most first submissions back: the
+minimum is 15 characters, which few people guess. `AuthKit::passwordRequirements()` describes the
+policy `passwordRules()` validates against, read from the same settings:
+
+```php
+AuthKit::passwordRequirements();
+// ['policy' => 'nist', 'min_length' => 15, 'max_length' => 64, 'checks_breached' => true,
+//  'mixed_case' => false, 'letters' => false, 'numbers' => false, 'symbols' => false]
+```
+
+With the `application` policy it describes Laravel's `Password::default()`, including any
+composition rules it sets. An unknown policy throws, as validation does. authkit-preset shows it
+under every new-password field.
+
 ## The bundled list
 
 `resources/passwords/common.txt` holds the 11,611 entries of 8 or more characters from the list of
@@ -87,6 +103,8 @@ Every rule above then comes from `Password::default()`, and none of the package'
 | `passwords.end_sessions_on_reset` | `AUTHKIT_PASSWORD_RESET_ENDS_SESSIONS` | `true` |
 | `passwords.normalize_unicode` | `AUTHKIT_PASSWORD_NORMALIZE_UNICODE` | `false` |
 | `passwords.require_change_when_breached` | `AUTHKIT_PASSWORD_REQUIRE_CHANGE_WHEN_BREACHED` | `false` |
+| `passwords.history` | `AUTHKIT_PASSWORD_HISTORY` | `false` |
+| `passwords.strength` | `AUTHKIT_PASSWORD_STRENGTH` | `false` |
 
 A minimum below 8, or a maximum below 64 or below the minimum, throws when the first password is
 validated and names the setting. An unknown `policy` throws too, rather than falling back to
@@ -141,6 +159,25 @@ checks throws, naming the extension, and `php artisan laranail::authkit.doctor` 
 `ext-intl` before turning it on.
 
 The global `hash` driver is left alone, so code outside authkit's flows hashes exactly as before.
+
+## Whether a password was chosen
+
+An account a provider created holds a random password nobody knows, and the password column cannot
+tell it from one its holder chose. `password_set_at` can: registration, a reset and a change record
+it, and [claiming an account](pre-registered-accounts.md) clears it, because the password is then
+one nobody chose. `ChosenPasswordsInterface::chosen()` answers `true` or `false` once the column
+exists and `null` until then, so a caller keeps its old behaviour rather than guess.
+
+authkit-social-login asks it before unlinking an account's last provider. A page can ask it to offer
+"Set a password" rather than "Change password". Accounts that existed before the column hold null
+until they next choose a password.
+
+The column ships with the password-change migrations:
+
+```bash
+php artisan vendor:publish --tag=laranail::authkit-password-change-migrations
+php artisan migrate
+```
 
 ## Forcing a password change
 
@@ -198,6 +235,99 @@ itself succeeds; the flag does the rest. An unreachable service flags no one. Of
 it adds a network call to every password sign-in. It covers authkit's own sign-in and Fortify's
 `POST /login`; a sign-in through an application's `Fortify::authenticateUsing()` callback is the
 application's to check.
+
+## Refusing a password used before
+
+`passwords.history` refuses a new password that matches the account's current one or any it has
+remembered, and remembers each password a change or a reset replaces. It needs
+[laranail/password-history](https://github.com/laranail/password-history), which keeps the hashes
+and decides how many (`LARANAIL_PASSWORD_HISTORY_KEEP`, 5 by default). Laranail packages install
+from their git repositories, not Packagist, so add it and `laranail/console`, which it requires, beside
+the entries in [installation](installation.md#point-composer-at-the-repositories):
+
+```json
+{"type": "vcs", "url": "https://github.com/laranail/password-history.git"},
+{"type": "vcs", "url": "https://github.com/laranail/console.git"},
+```
+
+```bash
+composer require laranail/password-history
+php artisan migrate
+```
+
+```dotenv
+AUTHKIT_PASSWORD_HISTORY=true
+```
+
+It is off by default because NIST SP 800-63B-4 asks for no history: a reused password is not weaker
+for having been used before by its own holder. Turn it on where a regime asks for it, such as
+PCI DSS 4.0 requirement 8.3.7 (the last four). Switched on without the package, the first password
+change throws and names it.
+
+What it does, and why:
+
+- **Only hashes, only chosen passwords.** The replaced hash is copied, never the password. A
+  password nobody chose, such as the random one a provider or a [claim](pre-registered-accounts.md)
+  writes, is not remembered once `password_set_at` exists ([above](#whether-a-password-was-chosen)).
+  Without that column a claim's random hash may be remembered, which nobody can type.
+- **Both Unicode forms.** A hash written before `normalize_unicode` was on is of the bytes as typed,
+  one written after is of the normal form, so a candidate is checked in both.
+- **Fails closed.** A history that cannot be read refuses the change, and one that cannot be written
+  leaves the old password in place: the hash is remembered in the transaction that writes the new
+  password. password-history's `on_store_error=degrade` lets a change through an unreadable history.
+- **Not on an unproven account.** A reset that claims an account whose address was never verified
+  is not checked against the history, which was its registrant's, and the claim forgets it.
+- **Forgotten with the account.** Deleting the account drops its history on both the soft and the
+  hard path, whenever the package is installed, so turning the switch off later leaves nothing behind.
+
+Leave password-history's own `record_on_save` off: authkit remembers the hash itself, in the change's
+transaction, and only for chosen passwords.
+
+### When the password changed
+
+`GET /api/auth/user/password` answers what an account page shows, and never a hash:
+
+```json
+{
+  "status": "success",
+  "data": {
+    "password": {
+      "chosen": true,
+      "change_required": false,
+      "changes": ["2026-12-10T09:30:00+00:00", "2026-09-02T17:05:12+00:00"]
+    }
+  }
+}
+```
+
+`changes` lists when the password changed, newest first, one entry per remembered password, and is
+`null` while history is off or when a custom store keeps no times (it implements password-history's
+`PasswordHistoryTimeline` to offer them). `chosen` is `null` until `password_set_at` exists.
+
+## Scoring strength
+
+`passwords.strength` adds [laranail/password-tools](https://github.com/laranail/password-tools)'
+zxcvbn score to the rules, so a password that meets the length and list checks but is guessable, such
+as a walk along the keyboard, is refused. The form's email, name and login fields count against it.
+The floor is password-tools' own `LARANAIL_PASSWORD_TOOLS_MIN_SCORE` (3 of 4). It installs from git
+the same way, with `laranail/console` beside it:
+
+```json
+{"type": "vcs", "url": "https://github.com/laranail/password-tools.git"},
+{"type": "vcs", "url": "https://github.com/laranail/console.git"},
+```
+
+```bash
+composer require laranail/password-tools
+```
+
+```dotenv
+AUTHKIT_PASSWORD_STRENGTH=true
+```
+
+`AuthKit::passwordRequirements()` reports it as `scores_strength`. A score cannot be described ahead
+of time the way a length can, so a form that wants a meter uses password-tools' own meter endpoint.
+Off by default: NIST SP 800-63B-4 asks for length and a blocklist, not a score.
 
 ## After a reset
 

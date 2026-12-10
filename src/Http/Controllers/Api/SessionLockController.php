@@ -33,9 +33,17 @@ final class SessionLockController
 
     public function unlock(Request $request): JsonResponse
     {
-        $validated = $request->validate(['password' => ['required', 'string']]);
+        $validated = $request->validate([
+            'password' => ['required_without:code', 'string'],
+            'code'     => ['required_without:password', 'string', 'max:64'],
+        ]);
+        $user = $this->authenticatedUser($request);
 
-        if ($this->sessions->unlock($request, $this->authenticatedUser($request), $validated['password']) === SessionVerdict::Expired) {
+        $verdict = isset($validated['password'])
+            ? $this->sessions->unlock($request, $user, $validated['password'])
+            : $this->sessions->unlockWithCode($request, $user, $validated['code']);
+
+        if ($verdict === SessionVerdict::Expired) {
             return response()->json([
                 'status' => 'failed',
                 'data'   => ['reason' => 'session_expired', 'message' => __('laranail/authkit::messages.session_expired')],

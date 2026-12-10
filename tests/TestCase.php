@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Simtabi\Laranail\AuthKit\Tests;
 
+use ReflectionClass;
 use Workbench\App\Models\User;
 use Illuminate\Support\Facades\Http;
 use Laravel\Fortify\FortifyServiceProvider;
@@ -78,6 +79,11 @@ abstract class TestCase extends BaseTestCase
             // an application, so the suite runs on exactly what `php artisan migrate` creates.
             dirname(__DIR__) . '/vendor/laravel/sanctum/database/migrations',
             dirname(__DIR__) . '/workbench/database/migrations',
+            // laranail/password-history is optional in an application, so only PasswordHistoryTest
+            // registers its provider. A database migrated once per process (MySQL, MariaDB,
+            // PostgreSQL, a SQLite file) is migrated by whichever test touches it first, so the
+            // table comes from here rather than from that file's provider.
+            dirname((string) new ReflectionClass(\Simtabi\Laranail\PasswordHistory\Providers\PasswordHistoryServiceProvider::class)->getFileName(), 3) . '/database/migrations',
         ]);
     }
 }

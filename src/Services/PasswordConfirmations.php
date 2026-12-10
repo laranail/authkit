@@ -12,6 +12,8 @@ use Illuminate\Contracts\Config\Repository;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Validation\ValidationException;
 use Illuminate\Contracts\Cache\Repository as Cache;
+use Simtabi\Laranail\AuthKit\Enums\TwoFactorMethod;
+use Simtabi\Laranail\AuthKit\Enums\OneTimeCodePurpose;
 use Simtabi\Laranail\AuthKit\Contracts\AccountLockoutInterface;
 use Simtabi\Laranail\AuthKit\Contracts\PasswordConfirmationsInterface;
 
@@ -26,22 +28,38 @@ final class PasswordConfirmations implements PasswordConfirmationsInterface
         private Hasher $hasher,
         private AccountLockoutInterface $lockout,
         private \Simtabi\Laranail\AuthKit\Contracts\PasswordNormalizerInterface $passwords,
+        private \Simtabi\Laranail\AuthKit\Contracts\OneTimeCodesInterface $codes,
+        private OneTimeCodeIdentity $identity,
+        private \Simtabi\Laranail\AuthKit\Contracts\OneTimeCodeLimitsInterface $limits,
     ) {}
 
     public function confirm(Request $request, Authenticatable $user, #[SensitiveParameter] string $password): int
     {
         $this->check($user, $password);
 
-        $now = now()->getTimestamp();
-        $key = $this->tokenKey($request);
+        return $this->record($request);
+    }
 
-        if ($key !== null) {
-            $this->cache->put($key, $now, $this->timeoutSeconds());
-        } elseif ($request->hasSession()) {
-            $request->session()->put(self::SESSION_KEY, $now);
+    public function confirmWithCode(Request $request, Authenticatable $user, #[SensitiveParameter] string $code): int
+    {
+        $this->checkCode($user, $code);
+
+        return $this->record($request);
+    }
+
+    public function checkCode(Authenticatable $user, #[SensitiveParameter] string $code): void
+    {
+        $this->limits->assertCanVerify($user);
+
+        $identifier = $this->identity->for($user, OneTimeCodePurpose::PasswordConfirmation, TwoFactorMethod::EMAIL);
+
+        if (! $this->codes->validate($identifier, $code)) {
+            $this->limits->recordVerifyFailure($user);
+
+            throw ValidationException::withMessages(['code' => __('laranail/authkit::messages.invalid_verification_code')]);
         }
 
-        return $now;
+        $this->limits->clearVerifyFailures($user);
     }
 
     public function check(Authenticatable $user, #[SensitiveParameter] string $password): void
@@ -101,6 +119,21 @@ final class PasswordConfirmations implements PasswordConfirmationsInterface
     public function timeoutSeconds(): int
     {
         return max(1, (int) $this->config->get('laranail.authkit.password_confirmation.timeout_seconds', 10800));
+    }
+
+    /** Record a fresh confirmation for this credential: against a token, or in the session. */
+    private function record(Request $request): int
+    {
+        $now = now()->getTimestamp();
+        $key = $this->tokenKey($request);
+
+        if ($key !== null) {
+            $this->cache->put($key, $now, $this->timeoutSeconds());
+        } elseif ($request->hasSession()) {
+            $request->session()->put(self::SESSION_KEY, $now);
+        }
+
+        return $now;
     }
 
     /**

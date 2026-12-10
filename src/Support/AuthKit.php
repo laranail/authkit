@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Simtabi\Laranail\AuthKit\Support;
 
 use Closure;
+use RuntimeException;
 use InvalidArgumentException;
 use Illuminate\Validation\Rules\Password;
 use Simtabi\Laranail\AuthKit\Enums\PolicySetting;
@@ -199,8 +200,28 @@ class AuthKit
         // Always present, and decided per request, so a session setting changed at runtime takes
         // effect without rebuilding the routes.
         return self::twoFactorRequired()
-            ? [self::apiTokenMiddleware(), \Simtabi\Laranail\AuthKit\Providers\AuthKitServiceProvider::TWO_FACTOR_MIDDLEWARE, self::unlockedMiddleware()]
-            : [self::apiTokenMiddleware(), self::unlockedMiddleware()];
+            ? [self::apiTokenMiddleware(), self::activeMiddleware(), \Simtabi\Laranail\AuthKit\Providers\AuthKitServiceProvider::TWO_FACTOR_MIDDLEWARE, self::unlockedMiddleware()]
+            : [self::apiTokenMiddleware(), self::activeMiddleware(), self::unlockedMiddleware()];
+    }
+
+    /** Whether registration asks for a name (`registration.require_name`). */
+    public static function registrationRequiresName(): bool
+    {
+        // @facade-call-exempt: Public static compatibility API resolves current configuration/request at call time, never retaining request state.
+        return (bool) config(key: 'laranail.authkit.registration.require_name', default: true);
+    }
+
+    /** Whether registration asks for the password twice (`registration.confirm_password`). */
+    public static function registrationConfirmsPassword(): bool
+    {
+        // @facade-call-exempt: Public static compatibility API resolves current configuration/request at call time, never retaining request state.
+        return (bool) config(key: 'laranail.authkit.registration.confirm_password', default: true);
+    }
+
+    /** The middleware that refuses a token or session whose account may no longer sign in. */
+    public static function activeMiddleware(): string
+    {
+        return \Simtabi\Laranail\AuthKit\Providers\AuthKitServiceProvider::ACTIVE_ACCOUNT_MIDDLEWARE;
     }
 
     /** The middleware that refuses a locked or expired token or browser session. */
@@ -219,39 +240,69 @@ class AuthKit
      */
     public static function passwordRules(): array
     {
-        // @facade-call-exempt: Public static compatibility API resolves current configuration/request at call time, never retaining request state.
-        $policy = config(key: 'laranail.authkit.passwords.policy', default: 'nist');
+        $contextFields = array_values(array_unique(['email', 'name', ...self::loginIdentifiers()]));
 
-        if ($policy === 'application') {
-            return [Password::default()];
+        $rules = self::passwordPolicyName() === 'application'
+            ? [Password::default()]
+            : self::nistPolicy()->rules(
+                // @facade-call-exempt: Public static compatibility API resolves current configuration/request at call time, never retaining request state.
+                serviceName: (string) config(key: 'app.name', default: ''),
+                contextFields: $contextFields,
+                // @facade-call-exempt: Public static compatibility API resolves current configuration/request at call time, never retaining request state.
+                hashDriver: (string) config(key: 'hashing.driver', default: 'bcrypt'),
+            );
+
+        if (self::scoresPasswordStrength()) {
+            $rules[] = self::strengthRule($contextFields);
         }
 
-        if ($policy !== 'nist') {
-            // An unknown value must not fall back to anything weaker than what was asked for.
-            throw new InvalidArgumentException(sprintf(
-                "laranail.authkit.passwords.policy must be 'nist' or 'application', got %s.",
-                var_export($policy, true),
-            ));
+        return $rules;
+    }
+
+    /**
+     * What the active password policy asks for, for a form to show beside the field.
+     *
+     * Read from the same settings `passwordRules()` validates against, so the hint follows an
+     * administrator's policy settings rather than a copy of them. With the `application` policy it
+     * describes Laravel's `Password::default()`. A form that shows no hint sends most first
+     * submissions back: the NIST minimum is 15 characters, which few people guess.
+     *
+     * `scores_strength` says whether `passwords.strength` adds a zxcvbn score, which a form can only
+     * describe, not predict: a meter beside the field is password-tools' own endpoint.
+     *
+     * @return array{policy: string, min_length: int, max_length: ?int, checks_breached: bool, mixed_case: bool, letters: bool, numbers: bool, symbols: bool, scores_strength: bool}
+     */
+    public static function passwordRequirements(): array
+    {
+        if (self::passwordPolicyName() === 'application') {
+            $applied = Password::default()->appliedRules();
+
+            return [
+                'policy'          => 'application',
+                'min_length'      => (int) $applied['min'],
+                'max_length'      => is_int($applied['max']) ? $applied['max'] : null,
+                'checks_breached' => (bool) $applied['uncompromised'],
+                'mixed_case'      => (bool) $applied['mixedCase'],
+                'letters'         => (bool) $applied['letters'],
+                'numbers'         => (bool) $applied['numbers'],
+                'symbols'         => (bool) $applied['symbols'],
+                'scores_strength' => self::scoresPasswordStrength(),
+            ];
         }
 
-        // The lengths and the breach check may come from the settings store; the policy itself may not.
-        // @facade-call-exempt: Public static compatibility API resolves current configuration/request at call time, never retaining request state.
-        $settings = app(\Simtabi\Laranail\AuthKit\Contracts\AuthKitSettingsInterface::class);
-        $minimum = self::twoFactorRequired()
-            ? ($settings->integer(PolicySetting::PasswordsMinLengthWithSecondFactor) ?? PasswordPolicy::MULTI_FACTOR_MINIMUM)
-            : ($settings->integer(PolicySetting::PasswordsMinLength) ?? PasswordPolicy::SINGLE_FACTOR_MINIMUM);
+        $policy = self::nistPolicy();
 
-        return new PasswordPolicy(
-            minLength: $minimum,
-            maxLength: $settings->integer(PolicySetting::PasswordsMaxLength) ?? PasswordPolicy::ACCEPTED_LENGTH,
-            checkBreached: $settings->boolean(PolicySetting::PasswordsCheckBreached, default: true),
-        )->rules(
-            // @facade-call-exempt: Public static compatibility API resolves current configuration/request at call time, never retaining request state.
-            serviceName: (string) config(key: 'app.name', default: ''),
-            contextFields: array_values(array_unique(['email', 'name', ...self::loginIdentifiers()])),
-            // @facade-call-exempt: Public static compatibility API resolves current configuration/request at call time, never retaining request state.
-            hashDriver: (string) config(key: 'hashing.driver', default: 'bcrypt'),
-        );
+        return [
+            'policy'          => 'nist',
+            'min_length'      => $policy->minLength,
+            'max_length'      => $policy->maxLength,
+            'checks_breached' => $policy->checkBreached,
+            'mixed_case'      => false,
+            'letters'         => false,
+            'numbers'         => false,
+            'symbols'         => false,
+            'scores_strength' => self::scoresPasswordStrength(),
+        ];
     }
 
     /**
@@ -400,5 +451,62 @@ class AuthKit
             // @facade-call-exempt: Public static compatibility API resolves current configuration/request at call time, never retaining request state.
             app(TurnstileRule::class),
         ];
+    }
+
+    /** Whether `passwords.strength` adds laranail/password-tools' zxcvbn score to the rules. */
+    private static function scoresPasswordStrength(): bool
+    {
+        // @facade-call-exempt: Public static compatibility API resolves current configuration/request at call time, never retaining request state.
+        return (bool) config(key: 'laranail.authkit.passwords.strength', default: false);
+    }
+
+    /**
+     * laranail/password-tools' rule, scored against the form's own details. That package is
+     * suggested, not required, so a missing one is reported here, where the switch is first used.
+     *
+     * @param list<string> $contextFields
+     */
+    private static function strengthRule(array $contextFields): \Simtabi\Laranail\PasswordTools\Rules\StrongPassword
+    {
+        // @facade-call-exempt: Public static compatibility API resolves current configuration/request at call time, never retaining request state.
+        if (! class_exists(\Simtabi\Laranail\PasswordTools\Rules\StrongPassword::class) || ! app()->bound(\Simtabi\Laranail\PasswordTools\Contracts\PasswordScorer::class)) {
+            throw new RuntimeException('laranail.authkit.passwords.strength is on, but laranail/password-tools is not installed or its service provider is not registered.');
+        }
+
+        return new \Simtabi\Laranail\PasswordTools\Rules\StrongPassword(userInputsField: $contextFields);
+    }
+
+    /** @return 'nist'|'application' */
+    private static function passwordPolicyName(): string
+    {
+        // @facade-call-exempt: Public static compatibility API resolves current configuration/request at call time, never retaining request state.
+        $policy = config(key: 'laranail.authkit.passwords.policy', default: 'nist');
+
+        if ($policy !== 'nist' && $policy !== 'application') {
+            // An unknown value must not fall back to anything weaker than what was asked for.
+            throw new InvalidArgumentException(sprintf(
+                "laranail.authkit.passwords.policy must be 'nist' or 'application', got %s.",
+                var_export($policy, true),
+            ));
+        }
+
+        return $policy;
+    }
+
+    /** The NIST policy as the settings store currently configures it. */
+    private static function nistPolicy(): PasswordPolicy
+    {
+        // The lengths and the breach check may come from the settings store; the policy itself may not.
+        // @facade-call-exempt: Public static compatibility API resolves current configuration/request at call time, never retaining request state.
+        $settings = app(\Simtabi\Laranail\AuthKit\Contracts\AuthKitSettingsInterface::class);
+        $minimum = self::twoFactorRequired()
+            ? ($settings->integer(PolicySetting::PasswordsMinLengthWithSecondFactor) ?? PasswordPolicy::MULTI_FACTOR_MINIMUM)
+            : ($settings->integer(PolicySetting::PasswordsMinLength) ?? PasswordPolicy::SINGLE_FACTOR_MINIMUM);
+
+        return new PasswordPolicy(
+            minLength: $minimum,
+            maxLength: $settings->integer(PolicySetting::PasswordsMaxLength) ?? PasswordPolicy::ACCEPTED_LENGTH,
+            checkBreached: $settings->boolean(PolicySetting::PasswordsCheckBreached, default: true),
+        );
     }
 }

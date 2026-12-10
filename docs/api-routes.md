@@ -14,14 +14,17 @@ The routes are registered when `laranail.authkit.api.enabled` is true; their def
 
 | Method and path                                  | Feature            | Protection                             | Result                                                                                 |
 |--------------------------------------------------|--------------------|----------------------------------------|----------------------------------------------------------------------------------------|
-| `POST /api/auth/register`                        | Registration       | Guest; [throttled](#throttles)         | `201` with `status`, `data.token`, and `data.user`.                                    |
+| `POST /api/auth/register`                        | Registration       | Guest; [throttled](#throttles)         | `201` with `status`, `data.token`, and `data.user`; `403` with `registration_closed` when the [registration policy](registration.md#who-may-register) refuses. `name` and `password_confirmation` are required unless [the settings](registration.md#what-the-form-asks-for) say otherwise. |
 | `POST /api/auth/login`                           | Login              | Guest; [throttled](#throttles)         | `200` with token and user; enrolled TOTP accounts receive `202` with a challenge, invalid credentials return `422`, throttling and enabled account lockout return `429`. |
 | `POST /api/auth/logout`                          | Logout             | configured token guards               | Revokes the current token.                                                             |
 | `POST /api/auth/email/verification-notification` | Email verification | configured token guards, [throttled](#throttles) | Sends a verification notification.                                                   |
+| `POST /api/auth/email/verification-code` | Email verification | configured token guards, [throttled](#throttles) | `202` with `destination_hint`, `code_expires_in` and `resend_available_in`: emails a code to the address being verified. |
+| `POST /api/auth/email/verify/code` | Email verification | configured token guards, [throttled](#throttles) | Verifies the address with `code`, as the signed link does. Dispatches `Verified`. |
 | `GET /api/auth/email/verify/{id}/{hash}`         | Email verification | configured token guards, signed, [throttled](#throttles)` | Completes verification.                                                       |
 | `POST /api/auth/forgot-password`                 | Password reset     | Guest; [throttled](#throttles)         | Sends a reset link through Laravel's password broker.                                  |
 | `POST /api/auth/reset-password`                  | Password reset     | Guest; [throttled](#throttles)         | Validates the token and resets the password.                                           |
 | `PUT /api/auth/user/password`                    | Password updates   | configured token guards               | Uses AuthKit's password-update action.                                                |
+| `GET /api/auth/user/password` | Password updates | configured token guards | Whether the holder chose the password, whether a change is required, and with `passwords.history` on, when it changed. See [passwords](passwords.md#when-the-password-changed). |
 | `DELETE /api/auth/user` | Account deletion | configured token guards, current password, [throttled](#throttles) | `204`; deletes the authenticated account and cleans up authentication data. See [account deletion](account-deletion.md). |
 | `PUT /api/auth/user/profile-information`         | Profile management | configured token guards               | Uses AuthKit's profile-update action.                                                 |
 
@@ -31,11 +34,13 @@ The routes are registered when `laranail.authkit.api.enabled` is true; their def
 | --- | --- | --- |
 | `GET /api/auth/user` | configured token guards | `200` with `data.user`, presented as every other endpoint presents it ([below](#the-user-in-a-response)). Not behind the two-factor gate, so a client that still has to enrol can read it. |
 | `GET /api/auth/user/confirm-password` | configured token guards, [throttled](#throttles) | `data.confirmed` and `data.expires_in` for the credential making the request. |
-| `POST /api/auth/user/confirm-password` | configured token guards, [throttled](#throttles) | Checks `password` and records a confirmation; see [password confirmation](#password-confirmation). |
+| `POST /api/auth/user/confirm-password` | configured token guards, [throttled](#throttles) | Checks `password`, or a `code` from the route below, and records a confirmation; see [password confirmation](#password-confirmation). |
+| `POST /api/auth/user/confirm-password/code` | configured token guards, [throttled](#throttles) | `202` with `destination_hint`, `code_expires_in` and `resend_available_in`: emails a code that confirms in place of the password. |
 | `GET /api/auth/user/tokens` | account routes, [throttled](#throttles) | `data.tokens`: each token's `id`, `name`, `abilities`, `last_used_at`, `expires_at`, `created_at` and whether it is the `current` one. Sanctum only. |
 | `DELETE /api/auth/user/tokens/{token}` | account routes, [throttled](#throttles) | `204`; revokes one of the account's own tokens. Another account's token id answers `404`, as a missing one does. Sanctum only. |
 | `DELETE /api/auth/user/tokens/others` | account routes, fresh password confirmation, [throttled](#throttles) | `data.revoked`; revokes every token but the one making the request. Sanctum only. |
-| `GET /api/auth/user/sessions` | account routes, [throttled](#throttles) | `data.sessions`: each browser session's `ip_address`, `user_agent`, `last_active_at` and `is_current_device`, never its session id. `data.supported` is `false` unless the session driver is `database`. |
+| `GET /api/auth/user/sessions` | account routes, [throttled](#throttles) | `data.sessions`: each browser session's `handle`, `ip_address`, `user_agent`, `last_active_at` and `is_current_device`, never its session id. `data.supported` is `false` unless the session driver is `database`. |
+| `DELETE /api/auth/user/sessions` | account routes, fresh password confirmation, [throttled](#throttles) | `data.signed_out`; signs out the sessions named in `handles` (1 to 50 of the listed handles), never the current one, and cycles the remember token so a signed-out browser cannot come back through its cookie. Another account's handle signs out nothing. |
 | `DELETE /api/auth/user/sessions/others` | account routes, current `password`, [throttled](#throttles) | `data.signed_out`; deletes the other sessions and re-hashes the same password, which stops every remember-me cookie. |
 
 "Account routes" are the configured token guards plus the two-factor gate when
@@ -53,7 +58,8 @@ lifetime, `401 session_expired`. See [session lock, lifetime and limits](session
 | --- | --- |
 | `GET /api/auth/user/lock` | `locked`, `idle_lock_minutes`, `locks_in`, `expires_in`. |
 | `POST /api/auth/user/lock` | Locks this token now. |
-| `POST /api/auth/user/unlock` | Unlocks it with `password`; a wrong one counts toward account lockout. |
+| `POST /api/auth/user/unlock` | Unlocks it with `password`, or `code` for an account with no password; a wrong password counts toward account lockout, a wrong code against the code budget. |
+| `POST /api/auth/user/unlock/code` | `202`: emails a password-confirmation code to unlock with, from where a locked client can still reach. |
 
 ### Passwordless sign-in
 
@@ -79,6 +85,13 @@ A browser confirms its password into its session, as Laravel's `password.confirm
 client has no session, so `POST /api/auth/user/confirm-password` records the confirmation against
 the token that sent it: confirming with a phone's token does nothing for a laptop's. It stays fresh
 for `password_confirmation.timeout_seconds` (three hours by default).
+
+An account with no password of its own -- one a provider sign-in created -- confirms with a code
+instead: `POST /api/auth/user/confirm-password/code` emails one to the account's address, and
+`POST /api/auth/user/confirm-password` with `code` records the same confirmation a password would.
+The code is bound to this account and this step, so a sign-in or enrolment code is refused here. A
+wrong code counts against the account's code-verification budget, never its lockout, so someone who
+cannot read the mailbox cannot lock its owner out of password sign-in.
 
 Routes behind the `laranail-authkit-password-confirmed` middleware answer `423` with
 `data.reason: password_confirmation_required` once it has lapsed, the status Laravel gives a JSON
@@ -157,8 +170,8 @@ api group's own `throttle:60,1`. Budgets live in `laranail.authkit.throttles`:
 | `laranail-authkit-login` | `POST /login` | `throttles.login` | 10 a minute |
 | `laranail-authkit-password-email` | `POST /forgot-password` | `throttles.password_email` | 10 a minute |
 | `laranail-authkit-password-reset` | `POST /reset-password` | `throttles.password_reset` | 10 a minute |
-| `laranail-authkit-verification-send` | `POST /email/verification-notification` | `throttles.verification_send` | 6 a minute |
-| `laranail-authkit-verification-verify` | `GET /email/verify/{id}/{hash}` | `throttles.verification_verify` | 6 a minute |
+| `laranail-authkit-verification-send` | `POST /email/verification-notification`, `POST /email/verification-code` | `throttles.verification_send` | 6 a minute |
+| `laranail-authkit-verification-verify` | `GET /email/verify/{id}/{hash}`, `POST /email/verify/code` | `throttles.verification_verify` | 6 a minute |
 | `laranail-authkit-two-factor-management` | `/user/two-factor*` | `throttles.two_factor_management` | 10 a minute |
 | `laranail-authkit-account-deletion` | `DELETE /user` | `throttles.account_deletion` | 6 a minute |
 | `laranail-authkit-email-change` | `/user/email-change*`, `PUT /user/profile-information` | `throttles.email_change` | 6 a minute |
@@ -170,7 +183,7 @@ api group's own `throttle:60,1`. Budgets live in `laranail.authkit.throttles`:
 | `laranail-authkit-session-lock` | `/user/lock`, `/user/unlock` | `throttles.session_lock` | 6 a minute |
 | `laranail-authkit-two-factor-challenge` | `POST /two-factor/challenge` | `two_factor.challenge_attempts_per_minute` | 10 a minute, per address |
 | `laranail-authkit-passwordless` | `POST /passwordless/start`, `/verify` | `passwordless.attempts_per_minute` | 5 a minute, per address |
-| `laranail-authkit-one-time-code-send` | `POST /user/two-factor/code` | `one_time_code.sends_per_minute` | 5 a minute |
+| `laranail-authkit-one-time-code-send` | `POST /user/two-factor/code`, `POST /user/confirm-password/code`, `POST /user/unlock/code` | `one_time_code.sends_per_minute` | 5 a minute |
 
 Each `throttles` entry takes `max_attempts` and `decay_minutes`. To change how a limiter keys or
 answers, register the same name from the application's own provider, which boots after this one:
