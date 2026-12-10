@@ -37,6 +37,7 @@
         "pestphp/pest-plugin-laravel": "^4.0"
     },
     "suggest": {
+        "ext-intl": "Required by AUTHKIT_PASSWORD_NORMALIZE_UNICODE=true, which hashes and checks passwords in Unicode NFKC form.",
         "laranail/settings": "Change the lockout threshold, throttles, session times and password lengths at runtime: set AUTHKIT_SETTINGS_STORE=laranail-settings."
     },
     "autoload": {

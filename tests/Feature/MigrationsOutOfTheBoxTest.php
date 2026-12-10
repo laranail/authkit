@@ -50,14 +50,37 @@ function withoutSanctumMigration(Closure $test): void
     }
 }
 
-it('hands every migration directory to the migrator', function (): void {
+/**
+ * Directories the provider must NOT hand to the migrator, each with its reason. Every other
+ * directory is loaded; a new one is loaded too unless it is listed here.
+ *
+ * @return array<string, string>
+ */
+function publishOnlyMigrationDirectories(): array
+{
+    return [
+        // It alters the application's users table for an opt-in feature, so it runs only once the
+        // application publishes it (`laranail::authkit-password-change-migrations`).
+        // @credential-literal-exempt: a migration directory's name, not a credential
+        'password-change' => 'adds password_change_required_at to the users table, opt-in',
+    ];
+}
+
+it('hands every migration directory to the migrator, except the publish-only ones', function (): void {
     $directories = glob(dirname(__DIR__, 2) . '/database/migrations/*', GLOB_ONLYDIR);
     $files = glob(dirname(__DIR__, 2) . '/database/migrations/*/*.php');
+    $loaded = array_values(array_filter($directories, static fn (string $dir): bool => ! array_key_exists(basename($dir), publishOnlyMigrationDirectories())));
 
     // Non-vacuity, and a ceiling: a directory added later must be loaded too, or this fails.
-    expect($directories)->toHaveCount(7)
-        ->and($files)->toHaveCount(8)
-        ->and(authKitMigrationPaths())->toEqualCanonicalizing(array_map('realpath', $directories));
+    expect($directories)->toHaveCount(8)
+        ->and($files)->toHaveCount(9)
+        ->and($loaded)->toHaveCount(7)
+        ->and(authKitMigrationPaths())->toEqualCanonicalizing(array_map('realpath', $loaded));
+
+    // A stale exemption fails rather than quietly covering a directory that no longer exists.
+    foreach (array_keys(publishOnlyMigrationDirectories()) as $exempt) {
+        expect(is_dir(dirname(__DIR__, 2) . "/database/migrations/{$exempt}"))->toBeTrue("{$exempt} is exempted but does not exist");
+    }
 });
 
 it('creates every table and column with a plain migrate, the package paths unlisted', function (): void {
@@ -71,8 +94,17 @@ it('creates every table and column with a plain migrate, the package paths unlis
 
     $ran = DB::table('migrations')->pluck('migration')->all();
     foreach (glob(dirname(__DIR__, 2) . '/database/migrations/*/*.php') as $file) {
+        if (array_key_exists(basename(dirname($file)), publishOnlyMigrationDirectories())) {
+            // Publish-only: a plain migrate must leave it unrun and the column absent.
+            expect($ran)->not->toContain(basename($file, '.php'));
+
+            continue;
+        }
+
         expect($ran)->toContain(basename($file, '.php'));
     }
+
+    expect(Schema::hasColumn('users', 'password_change_required_at'))->toBeFalse();
 });
 
 it('creates Sanctum\'s token table where the application has none, and drops it on rollback', function (): void {

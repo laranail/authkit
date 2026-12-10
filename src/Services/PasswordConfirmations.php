@@ -25,6 +25,7 @@ final class PasswordConfirmations implements PasswordConfirmationsInterface
         private Repository $config,
         private Hasher $hasher,
         private AccountLockoutInterface $lockout,
+        private \Simtabi\Laranail\AuthKit\Contracts\PasswordNormalizerInterface $passwords,
     ) {}
 
     public function confirm(Request $request, Authenticatable $user, #[SensitiveParameter] string $password): int
@@ -51,7 +52,12 @@ final class PasswordConfirmations implements PasswordConfirmationsInterface
         // right password must not be learnable from an account that is locked.
         $this->lockout->assertUnlocked($user, $guard);
 
-        if (! $this->hasher->check($password, $user->getAuthPassword())) {
+        // With Unicode normalisation off, the check is the hasher's, exactly as before it existed.
+        $matches = $this->passwords->enabled()
+            ? $this->passwords->matchingForm($password, $user->getAuthPassword()) !== null
+            : $this->hasher->check($password, $user->getAuthPassword());
+
+        if (! $matches) {
             // Counted like a failed sign-in. A stolen token must not become an unlimited way to
             // guess the password behind it, which is the proof this endpoint exists to ask for.
             $retryAfter = $this->lockout->recordFailure($user, $guard);

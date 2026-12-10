@@ -42,6 +42,7 @@ final class DeleteUser implements DeleteUserInterface
         private \Simtabi\Laranail\AuthKit\Contracts\OneTimeCodesInterface $codes,
         private \Simtabi\Laranail\AuthKit\Services\OneTimeCodeIdentity $identity,
         private \Simtabi\Laranail\AuthKit\Contracts\SessionStatesInterface $sessionStates,
+        private \Simtabi\Laranail\AuthKit\Contracts\PasswordNormalizerInterface $passwordForms,
     ) {}
 
     public function execute(Model&Authenticatable $user, string $password): void
@@ -51,7 +52,7 @@ final class DeleteUser implements DeleteUserInterface
             // must not allow an old proof to authorize this irreversible operation.
             $current = $user->newQuery()->whereKey($user->getKey())->lockForUpdate()->firstOrFail();
             $hash = $current->getAuthPassword();
-            if (! is_string($hash) || $hash === '' || ! $this->hasher->check($password, $hash)) {
+            if (! is_string($hash) || $hash === '' || $this->passwordForms->matchingForm($password, $hash) === null) {
                 throw ValidationException::withMessages([
                     'password' => $this->translator->get('laranail/authkit::messages.current_password_mismatch'),
                 ]);

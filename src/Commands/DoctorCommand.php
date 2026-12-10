@@ -43,7 +43,10 @@ final class DoctorCommand extends Command
             $this->checkApi($config, $db, $model);
             $this->checkPasskeys($config, $db, $model);
             $this->checkTwoFactor($config, $db);
+            $this->checkPasswordChangeColumn($config, $db, $model);
         }
+
+        $this->checkUnicodeNormalization($config);
 
         if ((bool) $config->get('laranail.authkit.lockout.enabled', true)) {
             $this->checkConfiguredTable($config, $db, 'lockout', 'Account lockout table');
@@ -141,6 +144,38 @@ final class DoctorCommand extends Command
         ));
 
         $this->check('Two-factor columns', $missing === [], sprintf('[%s] lacks %s. Run php artisan migrate.', $table, implode(', ', $missing)));
+    }
+
+    /** Asked of the normaliser itself, so the doctor and a sign-in can never disagree on intl. */
+    private function checkUnicodeNormalization(Repository $config): void
+    {
+        if (! (bool) $config->get('laranail.authkit.passwords.normalize_unicode', false)) {
+            return;
+        }
+
+        try {
+            $this->laravel->make(\Simtabi\Laranail\AuthKit\Contracts\PasswordNormalizerInterface::class)->normalize('doctor');
+            $this->check('Unicode normalisation', true, '');
+        } catch (Throwable $exception) {
+            $this->check('Unicode normalisation', false, $exception->getMessage());
+        }
+    }
+
+    private function checkPasswordChangeColumn(Repository $config, ConnectionResolverInterface $db, Model $model): void
+    {
+        if (! (bool) $config->get('laranail.authkit.passwords.require_change_when_breached', false)) {
+            return;
+        }
+
+        $schema = $this->schema($db, $model->getConnectionName());
+        $column = \Simtabi\Laranail\AuthKit\Services\PasswordChangeRequirements::COLUMN;
+
+        $this->check('Password-change column', $schema !== null && $schema->hasColumn($model->getTable(), $column), sprintf(
+            '[%s] lacks %s, so a breached password flags no one. Run php artisan vendor:publish --tag=%s, then php artisan migrate.',
+            $model->getTable(),
+            $column,
+            \Simtabi\Laranail\AuthKit\Services\PasswordChangeRequirements::MIGRATION_TAG,
+        ));
     }
 
     private function checkConfiguredTable(Repository $config, ConnectionResolverInterface $db, string $key, string $label): void

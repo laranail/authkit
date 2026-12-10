@@ -62,6 +62,8 @@ Every new password is checked against these. See [Passwords](passwords.md).
 | `passwords.max_length` | `64` | Longest password accepted. Below 64 is refused. |
 | `passwords.check_breached` | `true` | Refuse a password found in Have I Been Pwned's range API; an outage lets it through. |
 | `passwords.end_sessions_on_reset` | `true` | Sign every browser out after a password reset. |
+| `passwords.normalize_unicode` | `false` | Hash and check every password authkit handles in Unicode NFKC form, moving older hashes over at sign-in. Needs the intl extension. See [Unicode normalisation](passwords.md#unicode-normalisation). |
+| `passwords.require_change_when_breached` | `false` | Flag an account for a forced password change when a password that signs in is found in Have I Been Pwned. Needs `check_breached` and the published migration. See [Forcing a password change](passwords.md#forcing-a-password-change). |
 
 ## Fortify and factors
 

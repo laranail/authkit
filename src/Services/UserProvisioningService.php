@@ -26,6 +26,7 @@ class UserProvisioningService
 {
     public function __construct(
         private \Illuminate\Contracts\Hashing\Hasher $hasher,
+        private \Simtabi\Laranail\AuthKit\Contracts\PasswordNormalizerInterface $passwords,
     ) {}
 
     /**
@@ -39,7 +40,7 @@ class UserProvisioningService
         $user = $model::query()->create([
             'name'     => $attributes['name'],
             'email'    => $this->normaliseEmail($attributes['email']),
-            'password' => $this->hasher->make(value: $attributes['password']),
+            'password' => $this->hasher->make(value: $this->passwords->normalize($attributes['password'])),
         ]);
 
         return $user;

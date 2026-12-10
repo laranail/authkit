@@ -24,6 +24,8 @@ class UpdateUserPassword implements UpdatesUserPasswords
         private BrowserSessionsInterface $sessions,
         private \Illuminate\Contracts\Events\Dispatcher $events,
         private AccountLockoutInterface $lockout,
+        private \Simtabi\Laranail\AuthKit\Contracts\PasswordNormalizerInterface $passwords,
+        private \Simtabi\Laranail\AuthKit\Contracts\PasswordChangeRequirementsInterface $passwordChanges,
     ) {}
 
     /**
@@ -43,13 +45,17 @@ class UpdateUserPassword implements UpdatesUserPasswords
 
         $this->validation->validate(
             input: $input,
-            rules: UpdatePasswordRequest::rulesFor(guard: $guard),
+            rules: UpdatePasswordRequest::rulesFor(guard: $guard, passwords: $this->passwords, auth: $this->auth),
             messages: UpdatePasswordRequest::messagesFor(),
             errorBag: 'updatePassword',
         );
 
+        // Hashed, and handed to logoutOtherDevices() below, in the one form: the guard checks the
+        // password against the hash it has just been given before it rotates anything.
+        $password = $this->passwords->normalize($input['password']);
+
         $user->forceFill(attributes: [
-            'password'       => $this->hasher->make(value: $input['password']),
+            'password'       => $this->hasher->make(value: $password),
             'remember_token' => null,
         ])->save();
 
@@ -58,7 +64,7 @@ class UpdateUserPassword implements UpdatesUserPasswords
         $guardInstance = $this->auth->guard($guard);
 
         if ($guardInstance->id() === $user->getAuthIdentifier() && method_exists($guardInstance, 'logoutOtherDevices')) {
-            $guardInstance->logoutOtherDevices($input['password']);
+            $guardInstance->logoutOtherDevices($password);
         }
 
         // logoutOtherDevices() only rotates the remembered password hash, which stops the other
@@ -74,6 +80,8 @@ class UpdateUserPassword implements UpdatesUserPasswords
         // A signed-in holder who proves the current password binds a new one, which lifts a lock
         // that disabled the old one (NIST SP 800-63B-4 3.2.2), as a reset does.
         $this->lockout->clear($user, $guard, 'password_changed');
+
+        $this->passwordChanges->clear($user);
 
         $this->events->dispatch(new \Simtabi\Laranail\AuthKit\Events\PasswordUpdated($user::class, (string) $user->getAuthIdentifier(), 'update'));
     }

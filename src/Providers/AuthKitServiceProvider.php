@@ -39,11 +39,15 @@ class AuthKitServiceProvider extends PackageServiceProvider
      */
     public const string AUTHORIZE_MIDDLEWARE = 'laranail-authkit-can';
 
+    /** Holds an account flagged for a password change to the routes that change it. */
+    public const string PASSWORD_CHANGE_MIDDLEWARE = 'laranail-authkit-password-change';
+
     public function configurePackage(Package $package): void
     {
         $package
             ->name('laranail/authkit')
             ->hasCommand(\Simtabi\Laranail\AuthKit\Commands\DoctorCommand::class)
+            ->hasCommand(\Simtabi\Laranail\AuthKit\Commands\RequirePasswordChangeCommand::class)
             ->publish(
                 paths: ['lang' => lang_path('vendor/laranail/authkit')],
                 tag: 'laranail::authkit-translations',
@@ -75,6 +79,13 @@ class AuthKitServiceProvider extends PackageServiceProvider
             ->publish(
                 paths: ['database/migrations/sessions' => database_path(path: 'migrations')],
                 tag: 'laranail::authkit-session-migrations',
+            )
+            // Publish-only, unlike the six migration tags above: it alters the application's users table, so it
+            // runs only once the application has chosen to publish it. loadPackageMigrations()
+            // deliberately leaves this directory out.
+            ->publish(
+                paths: ['database/migrations/password-change' => database_path(path: 'migrations')],
+                tag: 'laranail::authkit-password-change-migrations',
             );
     }
 
@@ -149,6 +160,13 @@ class AuthKitServiceProvider extends PackageServiceProvider
         $this->app->bind(Contracts\PasskeyCeremoniesInterface::class, Services\PasskeyCeremonies::class);
         $this->app->bind(Contracts\SessionStatesInterface::class, Services\SessionStates::class);
         $this->app->bind(Contracts\AuthKitSettingsInterface::class, Services\AuthKitSettings::class);
+        $this->app->bind(Contracts\PasswordNormalizerInterface::class, Services\PasswordNormalizer::class);
+        $this->app->bind(Contracts\PasswordChangeRequirementsInterface::class, Services\PasswordChangeRequirements::class);
+        // Fortify resolves both from the container, so the browser sign-in and confirmation
+        // check passwords as authkit's own paths do. Each defers to Fortify's own class while
+        // authkit's password options are off, or while the application set Fortify's callback.
+        $this->app->bind(\Laravel\Fortify\Actions\AttemptToAuthenticate::class, Actions\Fortify\AttemptToAuthenticate::class);
+        $this->app->bind(\Laravel\Fortify\Actions\ConfirmPassword::class, Actions\Fortify\ConfirmPassword::class);
         // Chosen per resolve from `settings.store`, so the value an application's config sets is the
         // one used. An unknown name throws rather than falling back to the config file unnoticed.
         $this->app->bind(Contracts\SettingsStoreInterface::class, static function (\Illuminate\Contracts\Foundation\Application $app): Contracts\SettingsStoreInterface {
@@ -277,6 +295,11 @@ class AuthKitServiceProvider extends PackageServiceProvider
         $router->aliasMiddleware(
             self::AUTHORIZE_MIDDLEWARE,
             \Simtabi\Laranail\AuthKit\Http\Middleware\AuthorizeForGuard::class,
+        );
+
+        $router->aliasMiddleware(
+            self::PASSWORD_CHANGE_MIDDLEWARE,
+            \Simtabi\Laranail\AuthKit\Http\Middleware\RequirePasswordChange::class,
         );
 
         // Deprecated bare alias, kept so routes written against it keep enforcing two-factor.

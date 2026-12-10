@@ -29,6 +29,8 @@ dataset('service seams', [
     'session states'        => [Contracts\SessionStatesInterface::class, Services\SessionStates::class],
     'policy settings'       => [Contracts\AuthKitSettingsInterface::class, Services\AuthKitSettings::class],
     'settings store'        => [Contracts\SettingsStoreInterface::class, Services\NullSettingsStore::class],
+    'password normaliser'   => [Contracts\PasswordNormalizerInterface::class, Services\PasswordNormalizer::class],
+    'password changes'      => [Contracts\PasswordChangeRequirementsInterface::class, Services\PasswordChangeRequirements::class],
 ]);
 
 it('binds each seam to the shipped class', function (string $seam, string $class): void {

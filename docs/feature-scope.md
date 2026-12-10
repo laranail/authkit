@@ -6,7 +6,7 @@ providers and OAuth server integration are separate packages.
 | Capability | Current scope |
 | --- | --- |
 | Password login and registration | Web actions and REST controllers; configurable identifiers and throttling. |
-| Password reset and change | Fortify-backed validation; password-tools/history are not integrated. |
+| Password reset and change | Fortify-backed validation; password-tools/history are not integrated. Opt-in Unicode (NFKC) normalisation of every password authkit hashes and checks, and an opt-in forced change on evidence of compromise (a command, or a breached password at sign-in) behind a publish-only migration and a middleware. See [passwords](passwords.md). |
 | Email verification | Verification notifications and signed-link completion. |
 | Profile email change | Keeps the current address active until an expiring, single-use proof sent to the new address succeeds; authenticated API and shared service are available. Preset form integration is separate. |
 | Two-factor authentication | Three methods, one active per account: `totp` (an authenticator app), `email` and `sms` (a code the server issues and a channel delivers). Opt-in enrolment and challenge flows; a recovery code completes any method's challenge, and the 21-character alphanumeric codes are single-use. Email and SMS enrolment are off by default, and no SMS channel ships. See [two-factor authentication](two-factor-authentication.md). |

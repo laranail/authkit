@@ -14,6 +14,7 @@ class LogoutOtherBrowserSessions implements LogoutOtherBrowserSessionsInterface
         private readonly BrowserSessionsInterface $sessions,
         private \Illuminate\Contracts\Auth\Factory $auth,
         private \Illuminate\Http\Request $request,
+        private \Simtabi\Laranail\AuthKit\Contracts\PasswordNormalizerInterface $passwords,
     ) {}
 
     public function execute(Authenticatable $user, ?string $currentSessionId = null): int
@@ -27,6 +28,12 @@ class LogoutOtherBrowserSessions implements LogoutOtherBrowserSessionsInterface
             $password = $this->request->input('password');
 
             if (is_string($password) && $password !== '') {
+                // The guard re-checks the password against the stored hash before rotating it, so
+                // with Unicode normalisation on it is handed the form that hash was made from.
+                if ($this->passwords->enabled()) {
+                    $password = $this->passwords->matchingForm($password, $user->getAuthPassword()) ?? $password;
+                }
+
                 $guard->logoutOtherDevices($password);
             }
         }

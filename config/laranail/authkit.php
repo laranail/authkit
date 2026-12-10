@@ -200,6 +200,15 @@ return [
     | `end_sessions_on_reset` signs every other browser out when a password is reset. A reset is
     | how someone takes an account back, so a session that survives it is the intruder's.
     |
+    | `normalize_unicode` hashes and checks every password authkit handles in Unicode NFKC form, so
+    | the same password typed on two keyboards is one password (NIST SP 800-63B-4 3.1.1.2). Off by
+    | default: a hash written before it was on still verifies, and is rewritten from the normalised
+    | form at that account's next sign-in. It needs the intl extension and fails loudly without it.
+    |
+    | `require_change_when_breached` flags an account for a forced password change when a password
+    | that just signed in is found in Have I Been Pwned, while `check_breached` is on. The flag needs
+    | the `laranail::authkit-password-change-migrations` column; docs/passwords.md has the why.
+    |
     */
 
     'passwords' => [
@@ -209,6 +218,8 @@ return [
         'max_length'                    => (int) env(key: 'AUTHKIT_PASSWORD_MAX_LENGTH', default: 64),
         'check_breached'                => (bool) env(key: 'AUTHKIT_PASSWORD_CHECK_BREACHED', default: true),
         'end_sessions_on_reset'         => (bool) env(key: 'AUTHKIT_PASSWORD_RESET_ENDS_SESSIONS', default: true),
+        'normalize_unicode'             => (bool) env(key: 'AUTHKIT_PASSWORD_NORMALIZE_UNICODE', default: false),
+        'require_change_when_breached'  => (bool) env(key: 'AUTHKIT_PASSWORD_REQUIRE_CHANGE_WHEN_BREACHED', default: false),
     ],
 
     'two_factor' => [

@@ -24,6 +24,8 @@ class AttemptEmailPasswordLogin implements AttemptEmailPasswordLoginInterface
         private \Illuminate\Contracts\Config\Repository $config,
         private \Illuminate\Contracts\Events\Dispatcher $events,
         private \Simtabi\Laranail\AuthKit\Contracts\LoginRiskAssessorInterface $risk,
+        private \Simtabi\Laranail\AuthKit\Contracts\PasswordNormalizerInterface $passwords,
+        private \Simtabi\Laranail\AuthKit\Contracts\PasswordChangeRequirementsInterface $passwordChanges,
     ) {}
 
     #[NoDiscard('a verification result that is not acted on lets the request through')]
@@ -100,9 +102,13 @@ class AttemptEmailPasswordLogin implements AttemptEmailPasswordLoginInterface
 
                 continue;
             }
-            if ($provider->validateCredentials($user, $credentials)) {
+            // With `passwords.normalize_unicode` off this is `validateCredentials()` and nothing
+            // more; with it on, a hash of the password as typed is moved onto the normalised form.
+            if ($this->passwords->signInForm($provider, $user, $credentials) !== null) {
                 $remaining = $this->lockout->recordSuccess($user, $guard);
                 if ($remaining === 0) {
+                    $this->passwordChanges->flagIfBreached($user, $password);
+
                     return AuthResult::passed($user);
                 }
                 $retryAfter = max($retryAfter, $remaining);

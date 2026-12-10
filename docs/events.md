@@ -15,7 +15,8 @@ passwords, bearer/provider tokens, authorization codes, recovery values or clien
 | `AccountDeleting` | `userType: string`, `userId: string` | After current-password proof, before credential cleanup and deletion, inside the account transaction. Synchronous listeners can clean up dependent data or veto deletion. |
 | `AccountDeleted` | `userType: string`, `userId: string` | After the deletion action transaction succeeds. Does not fire when validation, cleanup or model deletion fails. |
 | `AuthenticationFailed` | `guard: string`, `reason: string` | A credential attempt is rejected or throttled. `reason` is `invalid_credentials`, `throttled` or `locked`; no submitted identifier is included. |
-| `PasswordUpdated` | `userType: string`, `userId: string`, `operation: string` | After password persistence and token revocation complete. `operation` is `reset` or `update`. |
+| `PasswordUpdated` | `userType: string`, `userId: string`, `operation: string` | After password persistence and token revocation complete. `operation` is `reset` or `update`. A hash rewritten at sign-in by Unicode normalisation is not a password change and does not emit it. |
+| `PasswordChangeRequired` | `userType: string`, `userId: string`, `reason: string` | An account was newly flagged to change its password: `reason` is `breached` from the sign-in breach check, or the text given to `laranail::authkit.require-password-change`. An account already flagged does not emit it again. See [forcing a password change](passwords.md#forcing-a-password-change). |
 | `EmailChangeRequested` | `userType: string`, `userId: string` | After a pending change is stored and verification mail is sent to the new address. |
 | `EmailChanged` | `userType: string`, `userId: string` | After the new address is proved and saved. Invalid or replayed proofs do not emit this. |
 | `EmailChangeCancelled` | `userType: string`, `userId: string` | After explicit cancellation removes a pending record. |

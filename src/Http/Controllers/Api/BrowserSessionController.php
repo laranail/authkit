@@ -9,6 +9,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Contracts\Hashing\Hasher;
 use Simtabi\Laranail\AuthKit\Contracts\BrowserSessionsInterface;
+use Simtabi\Laranail\AuthKit\Contracts\PasswordNormalizerInterface;
 use Simtabi\Laranail\AuthKit\Contracts\ListBrowserSessionsInterface;
 use Simtabi\Laranail\AuthKit\Contracts\PasswordConfirmationsInterface;
 use Simtabi\Laranail\AuthKit\Contracts\LogoutOtherBrowserSessionsInterface;
@@ -51,6 +52,7 @@ final class BrowserSessionController
         LogoutOtherBrowserSessionsInterface $logout,
         PasswordConfirmationsInterface $confirmations,
         Hasher $hasher,
+        PasswordNormalizerInterface $passwords,
     ): JsonResponse {
         $validated = $request->validate(['password' => ['required', 'string']]);
         $user = $this->authenticatedUserModel($request);
@@ -62,7 +64,9 @@ final class BrowserSessionController
             // carries the password hash, so a fresh hash of the same password stops every other
             // browser at its next request. A token request has no session guard to ask, so it is
             // done here; with a session, the action asks the guard itself.
-            $user->forceFill([$user->getAuthPasswordName() => $hasher->make($validated['password'])])->save();
+            // Hashed in the form authkit hashes every password it sets; the check above accepted
+            // either form, so the password keeps working.
+            $user->forceFill([$user->getAuthPasswordName() => $hasher->make($passwords->normalize($validated['password']))])->save();
         }
 
         $signedOut = $logout->execute($user, $request->hasSession() ? $request->session()->getId() : null);
