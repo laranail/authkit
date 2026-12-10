@@ -91,6 +91,16 @@ const DECLARED_KEY_SHARES = [
         'laranail-auth-api.user-email-change',
         'laranail-auth-api.user-profile-information',
     ],
+    // 2026-12-10: a code verifies the same address the signed link does. Separate counters would
+    // let a caller send and guess twice as often for one capability.
+    'laranail-authkit-verification-send' => [
+        'laranail-auth-api.verification',
+        'laranail-auth-api.verification.code',
+    ],
+    'laranail-authkit-verification-verify' => [
+        'laranail-auth-api.verification',
+        'laranail-auth-api.verification.code',
+    ],
 ];
 
 it('never reuses a throttle key between routes', function (): void {

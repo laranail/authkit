@@ -18,6 +18,8 @@ The routes are registered when `laranail.authkit.api.enabled` is true; their def
 | `POST /api/auth/login`                           | Login              | Guest; [throttled](#throttles)         | `200` with token and user; enrolled TOTP accounts receive `202` with a challenge, invalid credentials return `422`, throttling and enabled account lockout return `429`. |
 | `POST /api/auth/logout`                          | Logout             | configured token guards               | Revokes the current token.                                                             |
 | `POST /api/auth/email/verification-notification` | Email verification | configured token guards, [throttled](#throttles) | Sends a verification notification.                                                   |
+| `POST /api/auth/email/verification-code` | Email verification | configured token guards, [throttled](#throttles) | `202` with `destination_hint`, `code_expires_in` and `resend_available_in`: emails a code to the address being verified. |
+| `POST /api/auth/email/verify/code` | Email verification | configured token guards, [throttled](#throttles) | Verifies the address with `code`, as the signed link does. Dispatches `Verified`. |
 | `GET /api/auth/email/verify/{id}/{hash}`         | Email verification | configured token guards, signed, [throttled](#throttles)` | Completes verification.                                                       |
 | `POST /api/auth/forgot-password`                 | Password reset     | Guest; [throttled](#throttles)         | Sends a reset link through Laravel's password broker.                                  |
 | `POST /api/auth/reset-password`                  | Password reset     | Guest; [throttled](#throttles)         | Validates the token and resets the password.                                           |
@@ -165,8 +167,8 @@ api group's own `throttle:60,1`. Budgets live in `laranail.authkit.throttles`:
 | `laranail-authkit-login` | `POST /login` | `throttles.login` | 10 a minute |
 | `laranail-authkit-password-email` | `POST /forgot-password` | `throttles.password_email` | 10 a minute |
 | `laranail-authkit-password-reset` | `POST /reset-password` | `throttles.password_reset` | 10 a minute |
-| `laranail-authkit-verification-send` | `POST /email/verification-notification` | `throttles.verification_send` | 6 a minute |
-| `laranail-authkit-verification-verify` | `GET /email/verify/{id}/{hash}` | `throttles.verification_verify` | 6 a minute |
+| `laranail-authkit-verification-send` | `POST /email/verification-notification`, `POST /email/verification-code` | `throttles.verification_send` | 6 a minute |
+| `laranail-authkit-verification-verify` | `GET /email/verify/{id}/{hash}`, `POST /email/verify/code` | `throttles.verification_verify` | 6 a minute |
 | `laranail-authkit-two-factor-management` | `/user/two-factor*` | `throttles.two_factor_management` | 10 a minute |
 | `laranail-authkit-account-deletion` | `DELETE /user` | `throttles.account_deletion` | 6 a minute |
 | `laranail-authkit-email-change` | `/user/email-change*`, `PUT /user/profile-information` | `throttles.email_change` | 6 a minute |

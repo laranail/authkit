@@ -32,6 +32,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   and `PasswordConfirmationsInterface::confirmWithCode()`. A wrong code counts against the code
   budget, never the account lockout.
 
+### Added -- verify an address with a code
+
+- `POST /email/verification-code` emails a code to the address being verified, and
+  `POST /email/verify/code` verifies with it, beside the signed link. New
+  `OneTimeCodePurpose::EmailVerification`. It verifies and does not claim: the person entering it is
+  signed in to the account. `SendTwoFactorCode::execute()` takes an optional destination, so the
+  code reaches the address being verified whatever the two-factor email attribute is. See
+  [email verification](docs/email-verification.md#verify-with-a-code).
+
 ### Changed
 
 - `IssueTokenForUser`, `LoginUser`, `CreateNewUser` and `Actions\Fortify\AttemptToAuthenticate`

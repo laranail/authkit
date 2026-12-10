@@ -164,6 +164,14 @@ Route::prefix(AuthKit::apiPrefix())
                 ->middleware([AuthKit::apiTokenMiddleware(), AuthKit::activeMiddleware(), AuthKit::unlockedMiddleware(), 'throttle:laranail-authkit-verification-send'])
                 ->name('verification.send');
 
+            Route::post('/email/verification-code', [Api\EmailVerificationCodeController::class, 'store'])
+                ->middleware([AuthKit::apiTokenMiddleware(), AuthKit::activeMiddleware(), AuthKit::unlockedMiddleware(), 'throttle:laranail-authkit-verification-send'])
+                ->name('verification.code.send');
+
+            Route::post('/email/verify/code', [Api\EmailVerificationCodeController::class, 'verify'])
+                ->middleware([AuthKit::apiTokenMiddleware(), AuthKit::activeMiddleware(), AuthKit::unlockedMiddleware(), 'throttle:laranail-authkit-verification-verify'])
+                ->name('verification.code.verify');
+
             Route::get('/email/verify/{id}/{hash}', Api\VerifyEmailController::class)
                 ->middleware([AuthKit::apiTokenMiddleware(), AuthKit::activeMiddleware(), AuthKit::unlockedMiddleware(), 'signed', 'throttle:laranail-authkit-verification-verify'])
                 ->name('verification.verify');
