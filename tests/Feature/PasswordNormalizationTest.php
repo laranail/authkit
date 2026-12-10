@@ -6,8 +6,10 @@ use Workbench\App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Contracts\Console\Kernel;
 use Simtabi\Laranail\AuthKit\Actions\CreateNewUser;
 use Simtabi\Laranail\AuthKit\Events\PasswordUpdated;
+use Symfony\Component\Console\Output\BufferedOutput;
 use Simtabi\Laranail\AuthKit\Actions\ResetUserPassword;
 use Simtabi\Laranail\AuthKit\Actions\UpdateUserPassword;
 use Simtabi\Laranail\AuthKit\Services\PasswordNormalizer;
@@ -210,8 +212,11 @@ it('has the doctor report a missing intl extension only when the option is on', 
 
     normalizeUnicode(true);
 
-    $this->artisan('laranail::authkit.doctor')
-        ->expectsOutputToContain('Unicode normalisation')
-        ->expectsOutputToContain('intl extension is not loaded')
-        ->assertExitCode(1);
+    // Read the whole output: the label and the problem share one table row, and before Laravel
+    // 13.46 each expectsOutputToContain() claimed a written line for itself, so the second
+    // substring of a row was never found and the prefer-lowest leg failed.
+    $output = new BufferedOutput;
+
+    expect($this->app->make(Kernel::class)->call('laranail::authkit.doctor', [], $output))->toBe(1)
+        ->and($output->fetch())->toContain('Unicode normalisation')->toContain('intl extension is not loaded');
 });
