@@ -13,6 +13,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   from 0.2.1, `password_set_at` from 0.3.0) are one, `add_password_columns_to_users_table`. It adds
   each column only when absent, so an application that already published and ran the two earlier
   files runs this one as a no-op. The publish tag is unchanged.
+- The two files in `database/migrations/two-factor` (the 0.1.0 create migration and 0.2.0's relax
+  migration) are one, `2026_12_10_000000_add_two_factor_authentication_to_users_table`. It adds each
+  missing column and relaxes a legacy `two_factor_method` enum, and is a no-op on an application that
+  has done both. The publish tag is unchanged. Two consequences: `php artisan migrate` on an
+  application that auto-loads these migrations runs the new name once, as a no-op; and
+  `migrate:rollback` of a batch that recorded either old name now fails with "Migration not found",
+  because the file is gone. Its `down()` removes the columns as the create migration's did; the
+  relax migration's `down()`, which restored the two-value enum, is not carried over.
 
 ## [0.3.0] - 2026-12-10
 

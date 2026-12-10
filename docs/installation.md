@@ -105,14 +105,12 @@ A published copy keeps the shipped file name, and the migrator records migration
 publishing with `AUTHKIT_RUN_MIGRATIONS` left on never runs a migration twice: the application's
 copy is the one that runs.
 
-> **Upgrading an existing install:** the two-factor migration set gained a second file that
-> relaxes `two_factor_method` from a two-value enum to a plain string, so a method added later can
+> **Upgrading an existing install:** the two-factor migration relaxes `two_factor_method` from a two-value enum to a plain string, so a method added later can
 > be stored without altering the column again. On MySQL and MariaDB that crosses type families and
 > runs as `ALGORITHM=COPY` — a full table copy of the application's users table under a metadata
 > lock. Run it in a maintenance window, or through `gh-ost` or `pt-online-schema-change`.
 > PostgreSQL only drops a check constraint, which is instant; SQLite rebuilds the table. A fresh
-> install is unaffected: the create migration already ships a string, so the second file is a
-> no-op. See [Upgrading](upgrading.md).
+> install is unaffected: it creates a string, so there is no enum to relax. See [Upgrading](upgrading.md).
 
 Configure the model and browser client in [Passkeys](passkeys.md), or enable and configure
 [Two-factor authentication](two-factor-authentication.md) or

@@ -329,8 +329,8 @@ SMS additionally needs a channel, which this package does not ship — see
 ## `two_factor_method` is a string, not an enum
 
 The column the two-factor migration creates changes from `enum('none', 'totp')` to
-`string(20)` with a default of `none`, and a second migration relaxes an existing enum column in
-place. Publish the tag again and migrate:
+`string(20)` with a default of `none`, and the same migration relaxes an existing enum column in
+place (releases up to 0.3.0 shipped these as two files). Publish the tag again and migrate:
 
 ```bash
 php artisan vendor:publish --tag=laranail::authkit-two-factor-migrations
