@@ -74,6 +74,7 @@ authkit does not alter the users table for it.
 | Table or columns | Used by | Tag |
 | --- | --- | --- |
 | `password_change_required_at` on the user model's table | [Forcing a password change](passwords.md#forcing-a-password-change) | `laranail::authkit-password-change-migrations` |
+| `password_set_at` on the user model's table | [Whether a password was chosen](passwords.md#whether-a-password-was-chosen) | `laranail::authkit-password-change-migrations` |
 
 ```bash
 php artisan vendor:publish --tag=laranail::authkit-password-change-migrations

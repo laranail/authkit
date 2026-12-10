@@ -124,6 +124,7 @@ class AuthKitServiceProvider extends PackageServiceProvider
         $this->app->bind(Contracts\ClaimAccountInterface::class, Actions\ClaimAccount::class);
         $this->app->bind(Contracts\RegistrationPolicyInterface::class, Services\RegistrationPolicy::class);
         $this->app->bind(Contracts\AccountStatusInterface::class, Services\AccountStatus::class);
+        $this->app->bind(Contracts\ChosenPasswordsInterface::class, Services\ChosenPasswords::class);
         $this->app->bind(Contracts\StartPasswordlessLoginInterface::class, Actions\StartPasswordlessLogin::class);
         $this->app->bind(Contracts\CompletePasswordlessLoginInterface::class, Actions\CompletePasswordlessLogin::class);
         $this->app->bind(abstract: Contracts\LogoutUserInterface::class, concrete: Actions\LogoutUser::class);

@@ -26,6 +26,7 @@ class UpdateUserPassword implements UpdatesUserPasswords
         private AccountLockoutInterface $lockout,
         private \Simtabi\Laranail\AuthKit\Contracts\PasswordNormalizerInterface $passwords,
         private \Simtabi\Laranail\AuthKit\Contracts\PasswordChangeRequirementsInterface $passwordChanges,
+        private \Simtabi\Laranail\AuthKit\Contracts\ChosenPasswordsInterface $chosenPasswords,
     ) {}
 
     /**
@@ -82,6 +83,7 @@ class UpdateUserPassword implements UpdatesUserPasswords
         $this->lockout->clear($user, $guard, 'password_changed');
 
         $this->passwordChanges->clear($user);
+        $this->chosenPasswords->record($user);
 
         $this->events->dispatch(new \Simtabi\Laranail\AuthKit\Events\PasswordUpdated($user::class, (string) $user->getAuthIdentifier(), 'update'));
     }

@@ -142,6 +142,25 @@ checks throws, naming the extension, and `php artisan laranail::authkit.doctor` 
 
 The global `hash` driver is left alone, so code outside authkit's flows hashes exactly as before.
 
+## Whether a password was chosen
+
+An account a provider created holds a random password nobody knows, and the password column cannot
+tell it from one its holder chose. `password_set_at` can: registration, a reset and a change record
+it, and [claiming an account](pre-registered-accounts.md) clears it, because the password is then
+one nobody chose. `ChosenPasswordsInterface::chosen()` answers `true` or `false` once the column
+exists and `null` until then, so a caller keeps its old behaviour rather than guess.
+
+authkit-social-login asks it before unlinking an account's last provider. A page can ask it to offer
+"Set a password" rather than "Change password". Accounts that existed before the column hold null
+until they next choose a password.
+
+The column ships with the password-change migrations:
+
+```bash
+php artisan vendor:publish --tag=laranail::authkit-password-change-migrations
+php artisan migrate
+```
+
 ## Forcing a password change
 
 NIST SP 800-63B-4 asks for a forced change on evidence that a password is compromised. authkit flags

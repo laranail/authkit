@@ -81,7 +81,9 @@ final class ClaimAccount implements ClaimAccountInterface
                 'email_verified_at'             => $current->freshTimestamp(),
             ];
 
-            foreach (['remember_token', 'two_factor_secret', 'two_factor_recovery_codes', 'two_factor_confirmed_at'] as $column) {
+            // `password_set_at` too: the password is now one nobody chose, so a provider-only claim
+            // leaves an account that cannot unlink its last provider until a password is chosen.
+            foreach (['remember_token', 'two_factor_secret', 'two_factor_recovery_codes', 'two_factor_confirmed_at', \Simtabi\Laranail\AuthKit\Services\ChosenPasswords::COLUMN] as $column) {
                 if (array_key_exists($column, $current->getAttributes())) {
                     $attributes[$column] = null;
                 }

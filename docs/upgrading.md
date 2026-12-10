@@ -22,14 +22,16 @@ are off by default.
 
 Nothing changes until you set something: registration stays open and no account is disabled.
 
-- Four classes take one more constructor collaborator, appended last. A subclass that overrides
+- Six classes take more constructor collaborators, appended last. A subclass that overrides
   the constructor passes it on:
 
   | Class | New last parameter |
   | --- | --- |
   | `Actions\IssueTokenForUser` | `AccountStatusInterface $accounts` |
   | `Actions\LoginUser` | `AccountStatusInterface $accounts` |
-  | `Actions\CreateNewUser` | `RegistrationPolicyInterface $registration` |
+  | `Actions\CreateNewUser` | `RegistrationPolicyInterface $registration`, then `ChosenPasswordsInterface $chosenPasswords` |
+  | `Actions\ResetUserPassword` | `ChosenPasswordsInterface $chosenPasswords` |
+  | `Actions\UpdateUserPassword` | `ChosenPasswordsInterface $chosenPasswords` |
   | `Actions\Fortify\AttemptToAuthenticate` | `AccountStatusInterface $accounts` |
 
 - `PasswordConfirmationsInterface` gains

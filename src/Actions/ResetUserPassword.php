@@ -26,6 +26,7 @@ class ResetUserPassword implements FortifyResetUserPassword
         private \Simtabi\Laranail\AuthKit\Contracts\PasswordNormalizerInterface $passwords,
         private \Simtabi\Laranail\AuthKit\Contracts\PasswordChangeRequirementsInterface $passwordChanges,
         private \Simtabi\Laranail\AuthKit\Contracts\ClaimAccountInterface $claims,
+        private \Simtabi\Laranail\AuthKit\Contracts\ChosenPasswordsInterface $chosenPasswords,
     ) {}
 
     /**
@@ -69,6 +70,7 @@ class ResetUserPassword implements FortifyResetUserPassword
 
         // A forced change is satisfied by any new password, reset or update alike.
         $this->passwordChanges->clear($user);
+        $this->chosenPasswords->record($user);
 
         $this->events->dispatch(new \Simtabi\Laranail\AuthKit\Events\PasswordUpdated($user::class, (string) $user->getAuthIdentifier(), 'reset'));
     }

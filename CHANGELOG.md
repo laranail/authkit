@@ -41,6 +41,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   code reaches the address being verified whatever the two-factor email attribute is. See
   [email verification](docs/email-verification.md#verify-with-a-code).
 
+### Added -- whether a password was chosen
+
+- `password_set_at`, in the password-change migrations (publish-only, the same tag), records when
+  the holder chose a password: registration, a reset and a change record it, and a claim clears it.
+  `Contracts\ChosenPasswordsInterface::chosen()` answers `true`, `false`, or `null` while the column
+  is absent. authkit-social-login reads it before unlinking a last provider. See
+  [passwords](docs/passwords.md#whether-a-password-was-chosen).
+
 ### Changed
 
 - `IssueTokenForUser`, `LoginUser`, `CreateNewUser` and `Actions\Fortify\AttemptToAuthenticate`

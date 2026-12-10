@@ -19,6 +19,7 @@ class CreateNewUser implements FortifyCreateNewUser
         private UserValidationInterface $validation,
         private \Illuminate\Contracts\Events\Dispatcher $events,
         private \Simtabi\Laranail\AuthKit\Contracts\RegistrationPolicyInterface $registration,
+        private \Simtabi\Laranail\AuthKit\Contracts\ChosenPasswordsInterface $chosenPasswords,
     ) {}
 
     /**
@@ -54,6 +55,8 @@ class CreateNewUser implements FortifyCreateNewUser
             'email'    => $input['email'],
             'password' => $input['password'],
         ]);
+
+        $this->chosenPasswords->record($user);
 
         $this->events->dispatch(new \Simtabi\Laranail\AuthKit\Events\UserRegistered($user::class, (string) $user->getAuthIdentifier()));
 

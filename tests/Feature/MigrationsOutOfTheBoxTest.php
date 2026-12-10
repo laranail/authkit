@@ -62,7 +62,7 @@ function publishOnlyMigrationDirectories(): array
         // It alters the application's users table for an opt-in feature, so it runs only once the
         // application publishes it (`laranail::authkit-password-change-migrations`).
         // @credential-literal-exempt: a migration directory's name, not a credential
-        'password-change' => 'adds password_change_required_at to the users table, opt-in',
+        'password-change' => 'adds password_change_required_at and password_set_at to the users table, opt-in',
     ];
 }
 
@@ -73,7 +73,7 @@ it('hands every migration directory to the migrator, except the publish-only one
 
     // Non-vacuity, and a ceiling: a directory added later must be loaded too, or this fails.
     expect($directories)->toHaveCount(8)
-        ->and($files)->toHaveCount(9)
+        ->and($files)->toHaveCount(10)
         ->and($loaded)->toHaveCount(7)
         ->and(authKitMigrationPaths())->toEqualCanonicalizing(array_map('realpath', $loaded));
 
@@ -104,7 +104,8 @@ it('creates every table and column with a plain migrate, the package paths unlis
         expect($ran)->toContain(basename($file, '.php'));
     }
 
-    expect(Schema::hasColumn('users', 'password_change_required_at'))->toBeFalse();
+    expect(Schema::hasColumn('users', 'password_change_required_at'))->toBeFalse()
+        ->and(Schema::hasColumn('users', 'password_set_at'))->toBeFalse();
 });
 
 it('creates Sanctum\'s token table where the application has none, and drops it on rollback', function (): void {
