@@ -21,7 +21,7 @@ return new class extends Migration
                 }
                 config(['laranail.authkit.lockout.table' => $name, 'laranail.authkit.lockout.connection' => 'testing']);
                 if (! Schema::connection('testing')->hasTable($name)) {
-                    $migration = require dirname(__DIR__, 3) . '/database/migrations/lockout/2026_11_27_000000_create_authkit_account_lockouts_table.php';
+                    $migration = require dirname(__DIR__, 3) . '/database/migrations/tables/2026_12_11_000000_create_authkit_tables.php';
                     $migration->up();
                 }
             }

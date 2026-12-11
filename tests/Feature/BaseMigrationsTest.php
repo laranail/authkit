@@ -98,3 +98,33 @@ it('publishes the base migrations under the skeleton\'s own file names', functio
         '0001_01_01_000002_create_jobs_table.php',
     ]);
 });
+
+it('creates every authkit table in one migration, leaves existing ones alone, and drops them all on rollback', function (): void {
+    onScratchDatabase(function (): void {
+        $migration = require dirname(__DIR__, 2) . '/database/migrations/tables/2026_12_11_000000_create_authkit_tables.php';
+        $tables = ['authkit_account_lockouts', 'authkit_one_time_codes', 'passkeys', 'authkit_session_states', 'authkit_login_attempts'];
+
+        // One table already holds a row, as on an install that ran the five earlier files.
+        Schema::create('authkit_account_lockouts', function ($table): void {
+            $table->string('account_key', 64)->primary();
+            $table->unsignedInteger('failed_attempts')->default(0);
+            $table->unsignedBigInteger('locked_until')->nullable();
+        });
+        DB::table('authkit_account_lockouts')->insert(['account_key' => 'kept', 'failed_attempts' => 3]);
+
+        $migration->up();
+        $migration->up();
+
+        foreach ($tables as $table) {
+            expect(Schema::hasTable($table))->toBeTrue("[{$table}] was not created");
+        }
+
+        expect(DB::table('authkit_account_lockouts')->value('failed_attempts'))->toBe(3);
+
+        $migration->down();
+
+        foreach ($tables as $table) {
+            expect(Schema::hasTable($table))->toBeFalse("[{$table}] was not dropped");
+        }
+    });
+});

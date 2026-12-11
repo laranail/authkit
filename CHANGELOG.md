@@ -7,6 +7,18 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed -- the five table migrations are one
+
+- The lockout, one-time-code, passkey, session-state and login-attempt migrations are one file,
+  `database/migrations/tables/2026_12_11_000000_create_authkit_tables.php`, loaded by
+  `php artisan migrate` as before. Table names, columns, configurable names and connections are
+  unchanged, and each table is created only when missing, so an application that ran the five earlier
+  files runs this one as a no-op. New tag `laranail::authkit-table-migrations`. The five old tags
+  (`authkit-lockout-migrations`, `-passkey-`, `-suspicious-login-`, `-one-time-code-`, `-session-`) are
+  **deprecated** and each still publishes the same file; the earliest release that could remove them is
+  the next minor. `migrate:rollback` of a batch that recorded one of the five old file names reports it
+  missing, and `down()` of the new file drops all five tables.
+
 ### Changed -- every migration is safe to run twice
 
 - The lockout, one-time-code, passkey, session-state and login-attempt migrations create their table

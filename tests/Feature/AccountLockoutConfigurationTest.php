@@ -23,7 +23,7 @@ uses(CustomLockoutConfigurationEnvironment::class);
 
 it('publishes and migrates the configured lockout table and uses its policy', function (): void {
     $paths = ServiceProvider::pathsToPublish(AuthKitServiceProvider::class, 'laranail::authkit-lockout-migrations');
-    expect($paths)->toBe([dirname(__DIR__, 2) . '/database/migrations/lockout' => database_path('migrations')]);
+    expect($paths)->toBe([dirname(__DIR__, 2) . '/database/migrations/tables' => database_path('migrations')]);
     $user = User::factory()->create();
     $lockout = app(AccountLockout::class);
     expect($lockout->recordFailure($user, 'web'))->toBe(180)

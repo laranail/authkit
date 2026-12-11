@@ -103,14 +103,18 @@ Set `AUTHKIT_RUN_MIGRATIONS=false` and the package hands the migrator nothing. P
 migrations you want, edit them if needed, and migrate:
 
 ```bash
-php artisan vendor:publish --tag=laranail::authkit-lockout-migrations
-php artisan vendor:publish --tag=laranail::authkit-passkey-migrations
+php artisan vendor:publish --tag=laranail::authkit-table-migrations
 php artisan vendor:publish --tag=laranail::authkit-two-factor-migrations
-php artisan vendor:publish --tag=laranail::authkit-suspicious-login-migrations
-php artisan vendor:publish --tag=laranail::authkit-one-time-code-migrations
-php artisan vendor:publish --tag=laranail::authkit-session-migrations
 php artisan migrate
 ```
+
+`laranail::authkit-table-migrations` publishes one file that creates the five tables authkit keeps for
+itself: account lockouts, one-time codes, passkeys, session states and login attempts. Releases up to
+0.3.0 had a file and a tag for each. The five tags (`laranail::authkit-lockout-migrations`,
+`laranail::authkit-passkey-migrations`, `laranail::authkit-suspicious-login-migrations`,
+`laranail::authkit-one-time-code-migrations` and `laranail::authkit-session-migrations`) are deprecated
+and each still publishes that same file, so a script written against one keeps working. Because every table is created
+only when missing, an application that already ran the earlier files runs the new one as a no-op.
 
 Account lockout is on by default and fails sign-in closed until its table exists; the account routes fail closed the same way until the session-state table exists. Sanctum's table
 then comes from `php artisan install:api` or `vendor:publish --tag=sanctum-migrations`.

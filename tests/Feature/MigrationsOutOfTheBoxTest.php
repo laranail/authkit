@@ -74,9 +74,9 @@ it('hands every migration directory to the migrator, except the publish-only one
     $loaded = array_values(array_filter($directories, static fn (string $dir): bool => ! array_key_exists(basename($dir), publishOnlyMigrationDirectories())));
 
     // Non-vacuity, and a ceiling: a directory added later must be loaded too, or this fails.
-    expect($directories)->toHaveCount(9)
-        ->and($files)->toHaveCount(11)
-        ->and($loaded)->toHaveCount(7)
+    expect($directories)->toHaveCount(5)
+        ->and($files)->toHaveCount(7)
+        ->and($loaded)->toHaveCount(3)
         ->and(authKitMigrationPaths())->toEqualCanonicalizing(array_map('realpath', $loaded));
 
     // A stale exemption fails rather than quietly covering a directory that no longer exists.

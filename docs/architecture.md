@@ -115,9 +115,11 @@ the provider contract and registry that package uses; it does not implement Soci
 Every migration the package ships follows these rules, and `tests/Architecture/MigrationStandardTest.php`
 fails on a breach.
 
-1. **One file per table or feature.** Each directory under `database/migrations` holds one migration
-   and its name is the publish tag (`passkeys` is `laranail::authkit-passkey-migrations`). The one
-   exception is `base`, which holds the three files that replace the skeleton's.
+1. **One file per directory, and the directory is the publish tag.** Each directory under
+   `database/migrations` holds one migration, and its name is the tag (`tables` is
+   `laranail::authkit-table-migrations`). The one exception is `base`, which holds the three files that
+   replace the skeleton's. A file may create several tables when they belong together: `tables` creates the
+   five tables authkit keeps for itself.
 2. **The directory decides how it loads.** A directory is handed to the migrator by
    `loadPackageMigrations()`, or it is publish-only and listed as such in
    `MigrationsOutOfTheBoxTest`. A migration that alters the application's own table, or replaces one
@@ -128,7 +130,10 @@ fails on a breach.
 4. **A released migration is not renamed or merged.** The migrator records migrations by name, so a
    renamed file runs again on every existing install, and `migrate:rollback` of a batch that recorded
    the old name reports it missing. A change ships as a new guarded file. Files are merged only
-   before the release that carries them.
+   before the release that carries them, with one deliberate exception: the five per-feature table
+   migrations of 0.1.0 to 0.3.0 were merged into `tables` on 2026-12-11 at the owner's request. They
+   were safe to merge because each now checks first, and their old publish tags are kept as deprecated
+   aliases of the new one.
 5. **A migration that replaces a framework file keeps the framework's file name**, so it takes that
    file's place and is recorded as already run. `base` does this, and
    `laranail::authkit.install-base` lists what it replaces first.
