@@ -7,6 +7,26 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed -- the token table no longer depends on the driver configured the day you migrated
+
+- `database/migrations/tokens/2026_12_09_000100_create_sanctum_personal_access_tokens_table.php`
+  creates `personal_access_tokens` whenever the table is absent, **whatever
+  `laranail.authkit.tokens.driver` is set to**. It used to return early for any driver but `sanctum`.
+- Why: a migration runs once, and it read that setting at the moment it happened to run, so the
+  driver configured that day decided whether the table would ever exist. An application that migrated
+  under `passport` and later moved to `sanctum` had no table and no migration left to create one, and
+  every token it issued failed. A schema that depends on when a setting was last changed, rather than
+  on what the application needs, is the defect.
+- The cost of the other direction is one empty table in an application that never issues a Sanctum
+  token, and `down()` removes it. The existence check is unchanged, so an application that owns the
+  table keeps it untouched.
+- `tokens.driver` still chooses the issuer for new tokens and still decides whether the token routes
+  are registered. `docs/configuration.md` now says what it does not decide.
+- The test asserting the old behaviour ("creates no Sanctum table for another token driver") is
+  replaced by one asserting the new, naming the removal and its date, plus a second case holding the
+  existence check in place. Both breaks proven red: the gate restored, and the existence check
+  dropped so the migration would create unconditionally.
+
 ### Added -- a rollback that destroys authentication data asks first
 
 - `Support\RollbackGuard` refuses `php artisan migrate:rollback` of authkit's own migrations outside

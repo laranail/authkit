@@ -47,7 +47,14 @@ With the default Sanctum issuer, add `Laravel\Sanctum\HasApiTokens` to the authe
 Sanctum's guard refuses a token whose owner lacks it. `php artisan migrate` creates Sanctum's
 `personal_access_tokens` table when the application has none; an application that already ran
 `php artisan install:api` or published `sanctum-migrations` keeps its own table, and the package's
-copy does nothing. See [API tokens](api-tokens.md).
+copy does nothing.
+
+The table is created whatever `tokens.driver` is set to. Until 0.4 the migration returned early for
+any driver but `sanctum`, which meant the driver configured on the day you happened to migrate
+decided whether the table would ever exist: an application that migrated under `passport` and later
+moved to `sanctum` had no table and no migration left to create one. The cost of creating it anyway
+is one empty table in an application that never issues a Sanctum token. See
+[API tokens](api-tokens.md).
 
 ## The tables `php artisan migrate` creates
 
@@ -59,7 +66,7 @@ copy does nothing. See [API tokens](api-tokens.md).
 | `authkit_login_attempts` | [Suspicious login detection](suspicious-login.md) |
 | `authkit_session_states` | [Session lock, lifetime and limits](sessions.md), off until configured |
 | `two_factor_*` columns on `users` | [Two-factor authentication](two-factor-authentication.md) |
-| `personal_access_tokens` | Sanctum tokens, only when the application has none |
+| `personal_access_tokens` | Sanctum tokens, only when the application has none, whatever `tokens.driver` says |
 
 Each table is created whether or not its feature is on, so turning a feature on later needs no
 migration. The table and connection names are configurable under each feature's key; set them

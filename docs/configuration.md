@@ -142,7 +142,7 @@ guesses without limit. A cooldown of `0` still leaves a one-second floor.
 
 | Key | Default | Purpose |
 | --- | --- | --- |
-| `tokens.driver` | `sanctum` | Registered issuer used for new tokens. |
+| `tokens.driver` | `sanctum` | Registered issuer used for new tokens, and whether the token routes are registered. It does **not** decide whether Sanctum's `personal_access_tokens` table is created: that migration creates the table whenever it is absent, whatever the driver, so an application that moves to `sanctum` later is not left with no table and no migration to make one. |
 | `tokens.abilities` | `user:read`, `user:update-profile`, `user:update-password` | Default token abilities. |
 | `tokens.expires_after_minutes` | `43200` | Token lifetime; `null` in PHP config delegates to the backend setting. |
 | `api.enabled` | `true` | Register the core REST API. |

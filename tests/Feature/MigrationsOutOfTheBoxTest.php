@@ -157,12 +157,36 @@ it('leaves Sanctum\'s own table, and the tokens in it, alone in both directions'
     'as published' => ['2026_05_01_120000_create_personal_access_tokens_table'],
 ]);
 
-it('creates no Sanctum table for another token driver', function (): void {
+it('creates the token table whatever the configured driver is', function (): void {
+    // Replaces 'creates no Sanctum table for another token driver', which asserted the opposite and
+    // was removed on the owner's word (2026-12-11).
+    //
+    // A migration runs once, and it read the driver at the moment it happened to run, so the setting
+    // of that day decided whether the table would ever exist. An application that migrated under
+    // `passport` and later moved to `sanctum` had no table and no migration left to create one, and
+    // every token it issued failed. The cost of creating it anyway is one empty table in an
+    // application that issues no Sanctum token.
     withoutSanctumMigration(function (): void {
         config(['laranail.authkit.tokens.driver' => 'passport']);
 
         sanctumFallbackMigration()->up();
 
-        expect(Schema::hasTable('personal_access_tokens'))->toBeFalse();
+        expect(Schema::hasTable('personal_access_tokens'))->toBeTrue()
+            // Sanctum's own columns, so a later switch to sanctum finds the table it expects.
+            ->and(Schema::hasColumns('personal_access_tokens', ['tokenable_type', 'tokenable_id', 'token', 'abilities', 'expires_at']))->toBeTrue();
     });
+});
+
+it('still creates nothing when the table is already there, whatever the driver', function (): void {
+    // The existence check is the only thing standing between this migration and an application that
+    // owns the table itself, so removing the driver gate must not have made it unconditional.
+    expect(Schema::hasTable('personal_access_tokens'))->toBeTrue();
+
+    config(['laranail.authkit.tokens.driver' => 'passport']);
+
+    $before = Schema::getColumnListing('personal_access_tokens');
+
+    sanctumFallbackMigration()->up();
+
+    expect(Schema::getColumnListing('personal_access_tokens'))->toBe($before);
 });

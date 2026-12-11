@@ -15,12 +15,21 @@ use Simtabi\Laranail\AuthKit\Support\RollbackGuard;
  * `personal_access_tokens` table and every token this package issues fails. This creates it with
  * Sanctum's own columns when it is missing, and does nothing when it exists: Sanctum's migration is
  * published under a new timestamp, so it cannot share this file's name, and both will be recorded.
+ *
+ * It creates the table **whatever `tokens.driver` says**, which is a change: until 0.4 it returned
+ * early for any driver but `sanctum`. A migration runs once, and configuration is read at the moment
+ * it happens to run, so the driver that was configured that day decided whether the table would ever
+ * exist. An application that migrated under `passport` and later moved to `sanctum` had no table and
+ * no migration left to create one, and every token it issued failed -- a schema that depends on when
+ * a setting was last changed rather than on what the application needs. The cost of the other
+ * direction is one empty table in an application that never issues a Sanctum token, which `down()`
+ * removes.
  */
 return new class extends Migration
 {
     public function up(): void
     {
-        if (config('laranail.authkit.tokens.driver', 'sanctum') !== 'sanctum' || Schema::hasTable('personal_access_tokens')) {
+        if (Schema::hasTable('personal_access_tokens')) {
             return;
         }
 
