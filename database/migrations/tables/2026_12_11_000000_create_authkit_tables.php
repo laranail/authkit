@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Database\Migrations\Migration;
+use Simtabi\Laranail\AuthKit\Support\RollbackGuard;
 
 /**
  * The tables authkit keeps for itself: account lockouts, one-time codes, passkeys, session states
@@ -31,6 +32,8 @@ return new class extends Migration
 
     public function down(): void
     {
+        RollbackGuard::assertPermitted('drop the tables authkit owns');
+
         $this->dropConfigured('suspicious_login', 'authkit_login_attempts');
         $this->dropConfigured('sessions', 'authkit_session_states');
         Schema::dropIfExists('passkeys');

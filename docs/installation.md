@@ -47,7 +47,14 @@ With the default Sanctum issuer, add `Laravel\Sanctum\HasApiTokens` to the authe
 Sanctum's guard refuses a token whose owner lacks it. `php artisan migrate` creates Sanctum's
 `personal_access_tokens` table when the application has none; an application that already ran
 `php artisan install:api` or published `sanctum-migrations` keeps its own table, and the package's
-copy does nothing. See [API tokens](api-tokens.md).
+copy does nothing.
+
+The table is created whatever `tokens.driver` is set to. Until 0.4 the migration returned early for
+any driver but `sanctum`, which meant the driver configured on the day you happened to migrate
+decided whether the table would ever exist: an application that migrated under `passport` and later
+moved to `sanctum` had no table and no migration left to create one. The cost of creating it anyway
+is one empty table in an application that never issues a Sanctum token. See
+[API tokens](api-tokens.md).
 
 ## The tables `php artisan migrate` creates
 
@@ -59,7 +66,7 @@ copy does nothing. See [API tokens](api-tokens.md).
 | `authkit_login_attempts` | [Suspicious login detection](suspicious-login.md) |
 | `authkit_session_states` | [Session lock, lifetime and limits](sessions.md), off until configured |
 | `two_factor_*` columns on `users` | [Two-factor authentication](two-factor-authentication.md) |
-| `personal_access_tokens` | Sanctum tokens, only when the application has none |
+| `personal_access_tokens` | Sanctum tokens, only when the application has none, whatever `tokens.driver` says |
 
 Each table is created whether or not its feature is on, so turning a feature on later needs no
 migration. The table and connection names are configurable under each feature's key; set them
@@ -97,6 +104,11 @@ php artisan laranail::authkit.install-base
 
 The tag is `laranail::authkit-base-migrations`. It is publish-only, like the password-change one.
 
+The base `users` table carries Fortify's three two-factor columns, so **do not also run Fortify's
+published `add_two_factor_columns_to_users_table`**: it adds them with no existence check and fails
+the whole `migrate` run on a duplicate column. The install command names that file if you have it.
+[Base user and base migrations](base-user.md) has the table and the reasoning.
+
 ## Run your own copies instead
 
 Set `AUTHKIT_RUN_MIGRATIONS=false` and the package hands the migrator nothing. Publish the
@@ -105,8 +117,18 @@ migrations you want, edit them if needed, and migrate:
 ```bash
 php artisan vendor:publish --tag=laranail::authkit-table-migrations
 php artisan vendor:publish --tag=laranail::authkit-two-factor-migrations
+php artisan vendor:publish --tag=laranail::authkit-two-factor-upgrade-migrations
 php artisan migrate
 ```
+
+`laranail::authkit-two-factor-upgrade-migrations` is needed only by an application upgrading from
+before 0.2.0, where `two_factor_method` was created as `enum('none','totp')` and refuses any method
+added since. It finds nothing to change on a fresh install.
+
+> **On MySQL and MariaDB that repair copies the whole `users` table.** Relaxing an enum crosses type
+> families, so it runs as `ALGORITHM=COPY`, under a metadata lock. Run it in a maintenance window, or
+> through `gh-ost` or `pt-online-schema-change`. PostgreSQL only drops a constraint, which is
+> catalog-only and instant; SQLite rebuilds the table, which Laravel does for any `change()` there.
 
 `laranail::authkit-table-migrations` publishes one file that creates the five tables authkit keeps for
 itself: account lockouts, one-time codes, passkeys, session states and login attempts. Releases up to

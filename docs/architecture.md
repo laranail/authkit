@@ -141,6 +141,26 @@ fails on a breach.
    (`laranail.authkit.base_migrations.existing`), always listed before anything happens.
 7. **Every migration has a `down()`.** It drops only what that migration may drop: the two-factor
    migration leaves Fortify's columns alone where Fortify's own migration ran.
+8. **A `down()` that destroys something asks whether that is intended.** It opens with
+   `Support\RollbackGuard::assertPermitted()`, which refuses outside `local`, `development`, `dev`
+   and `testing` unless `laranail.authkit.rollback.allowed` is set. `migrate:rollback` is one
+   keystroke from `migrate`, and these `down()` methods drop the columns holding every enrolled
+   two-factor secret and recovery code, the tables holding issued tokens and passkeys, and -- in
+   `base` -- the `users` table: the schema comes back on the next migrate, the rows do not. The
+   guard is the first line, so nothing is dropped before the refusal. Seven of the eight migrations
+   carry it; the eighth is the two-factor upgrade, whose `down()` does nothing.
+9. **Whether a migration has run is read through the framework's ledger**, `app('migration.repository')`,
+   never a query against a table named in the migration. The table name and the connection belong to
+   the application (`database.migrations`), so a literal `migrations` answers "nothing has run" for
+   anyone who moved either -- and both migrations that ask use the answer to decide what to drop. The
+   name is matched with `str_ends_with` in PHP, because `_` is a single-character wildcard in SQL
+   `LIKE`.
+10. **A migration imports no enum, service, action or model of authkit's own.** It is frozen history:
+   a value renamed or removed in an enum, or a service whose signature changes, must not change what
+   an already-run migration does, nor stop it loading. Column defaults are written out as literals.
+   The two seams a migration may use are `Support\UserModelResolver` and `Support\RollbackGuard`,
+   both small and deliberately stable; the table and connection a user-column migration alters come
+   from the first of those, never from the `Schema` facade's default connection.
 
 ---
 

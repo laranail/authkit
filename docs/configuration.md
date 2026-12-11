@@ -16,6 +16,7 @@ Laravel's `mergeConfigFrom` merge is shallow.
 | `guard` | `web` | Session guard used by credential and Fortify flows. |
 | `user_model` | `null` | Optional explicit authenticatable model; otherwise resolved from the configured auth provider. |
 | `run_migrations` | `true` | Hand the package's migrations to the migrator, so `php artisan migrate` creates every table. `false` to publish and run your own copies. |
+| `rollback.allowed` | `false` | Let `php artisan migrate:rollback` run authkit's own `down()` methods outside `local`, `development`, `dev` and `testing`. They drop the columns holding every enrolled two-factor secret and recovery code, the tables holding issued tokens and passkeys, and -- for the base migrations -- the `users` table. The schema comes back on the next migrate; the rows do not. Take a backup first. |
 | `base_migrations.existing` | `move` | What `laranail::authkit.install-base` does with the application's own users, cache and jobs migrations: `move` them aside, `delete` them, or `keep` them. See [base user](base-user.md#what-happens-to-your-existing-files). |
 | `login.field` | `email` | Input field containing the login identifier. |
 | `login.identifiers` | `['email']` | User columns checked in order; add application-owned `username` when needed. |
@@ -141,7 +142,7 @@ guesses without limit. A cooldown of `0` still leaves a one-second floor.
 
 | Key | Default | Purpose |
 | --- | --- | --- |
-| `tokens.driver` | `sanctum` | Registered issuer used for new tokens. |
+| `tokens.driver` | `sanctum` | Registered issuer used for new tokens, and whether the token routes are registered. It does **not** decide whether Sanctum's `personal_access_tokens` table is created: that migration creates the table whenever it is absent, whatever the driver, so an application that moves to `sanctum` later is not left with no table and no migration to make one. |
 | `tokens.abilities` | `user:read`, `user:update-profile`, `user:update-password` | Default token abilities. |
 | `tokens.expires_after_minutes` | `43200` | Token lifetime; `null` in PHP config delegates to the backend setting. |
 | `api.enabled` | `true` | Register the core REST API. |

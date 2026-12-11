@@ -18,6 +18,12 @@ use Simtabi\Laranail\Package\Tools\Commands\Command;
  * `delete` removes them; `keep` leaves them. No table or row is touched either way, because
  * authkit's copies create a table only when it is missing. A file qualifies only if every table it creates is one of the
  * base tables, so a migration that also creates `posts` stays where it is.
+ *
+ * It also names Fortify's published two-factor migration where the application has it, because
+ * authkit's base `users` table already carries Fortify's three columns and that file adds them with
+ * no existence check. On a database where both run, Fortify's fails and takes the whole `migrate`
+ * run with it. This command only says so: removing another package's published file is the
+ * application's decision, not this command's.
  */
 final class InstallBaseCommand extends Command
 {
@@ -31,6 +37,13 @@ final class InstallBaseCommand extends Command
     public const string PUBLISH_TAG = 'laranail::authkit-base-migrations';
 
     public const string BACKUP_DIRECTORY = '_replaced-by-authkit';
+
+    /**
+     * Fortify's published two-factor migration, by the name it keeps once published.
+     *
+     * Its timestamp prefix travels with the published file, so the suffix is the only stable part.
+     */
+    public const string FORTIFY_TWO_FACTOR_SUFFIX = 'add_two_factor_columns_to_users_table.php';
 
     /** What happens to the application's own files: moved aside, removed, or left alone. */
     public const array EXISTING = ['move', 'delete', 'keep'];
@@ -100,6 +113,15 @@ final class InstallBaseCommand extends Command
             $this->warn(sprintf('%s exists and also creates tables of its own, so it is kept and authkit\'s copy of that name is not published. Merge them by hand.', $name));
         }
 
+        foreach ($this->fortifyTwoFactorMigrations($files, $directory) as $name) {
+            $this->newLine();
+            $this->warn(sprintf('%s adds two_factor_secret, two_factor_recovery_codes and two_factor_confirmed_at with no existence check.', $name));
+            $this->line('authkit\'s base users table already creates all three, exactly as Fortify declares them, so on a');
+            $this->line('database where both run that file fails with "duplicate column name: two_factor_secret" and the');
+            $this->line('whole migrate run stops. Delete it, or do not publish it: the columns are identical either way.');
+            $this->line('An application whose users table already exists is unaffected -- authkit\'s copy creates nothing there.');
+        }
+
         if ((bool) $this->option('dry-run')) {
             return self::SUCCESS;
         }
@@ -137,6 +159,27 @@ final class InstallBaseCommand extends Command
         $this->call('vendor:publish', ['--tag' => self::PUBLISH_TAG]);
 
         return self::SUCCESS;
+    }
+
+    /**
+     * Fortify's published two-factor migration in the application's own directory, by file name.
+     *
+     * Matched on the file name, because that file adds columns with `Schema::table` and so is
+     * invisible to {@see replaceable()}, which reads `Schema::create` calls. There is normally one;
+     * a list is returned because an application that published it twice under two prefixes has two,
+     * and naming only the first would leave the second to fail.
+     *
+     * @return list<string>
+     */
+    private function fortifyTwoFactorMigrations(Filesystem $files, string $directory): array
+    {
+        return array_values(array_map(
+            'basename',
+            array_filter(
+                $files->glob($directory . '/*.php'),
+                static fn (string $path): bool => str_ends_with(basename($path), self::FORTIFY_TWO_FACTOR_SUFFIX),
+            ),
+        ));
     }
 
     /**

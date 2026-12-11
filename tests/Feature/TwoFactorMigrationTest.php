@@ -51,6 +51,16 @@ function twoFactorMigration(): object
     return require dirname(__DIR__, 2) . '/database/migrations/two-factor/2026_12_10_000000_add_two_factor_authentication_to_users_table.php';
 }
 
+/**
+ * The upgrade migration that relaxes a `two_factor_method` column an older release created as an
+ * enum. Split out of the migration above, and loaded beside it, so a test covering the repair runs
+ * both in the order `php artisan migrate` does.
+ */
+function twoFactorUpgradeMigration(): object
+{
+    return require dirname(__DIR__, 2) . '/database/migrations/two-factor-upgrade/2026_12_11_000200_relax_two_factor_method_column_on_users_table.php';
+}
+
 /** Record Fortify's own migration as having run, the way the migrator would. */
 function recordFortifyMigration(): void
 {
@@ -176,6 +186,7 @@ it('relaxes a legacy enum column so a method added later can be stored', functio
     expect(statementFails(fn () => DB::table($table)->insert(['two_factor_method' => 'email'])))->toBeTrue();
 
     twoFactorMigration()->up();
+    twoFactorUpgradeMigration()->up();
 
     DB::table($table)->insert(['two_factor_method' => 'email']);
 
@@ -196,8 +207,11 @@ it('is a no-op against a column that is already a string', function (): void {
     config()->set('laranail.authkit.two_factor.table', $table);
 
     $migration = twoFactorMigration();
+    $upgrade = twoFactorUpgradeMigration();
     $migration->up();
+    $upgrade->up();
     $migration->up();
+    $upgrade->up();
 
     DB::table($table)->insert(['two_factor_method' => 'email']);
 
@@ -213,10 +227,12 @@ it('relaxes a legacy enum and still removes the columns on rollback', function (
 
     $migration = twoFactorMigration();
     $migration->up();
+    twoFactorUpgradeMigration()->up();
     DB::table($table)->insert(['two_factor_method' => 'email']);
 
-    // The merged migration owns the column, so a rollback removes it. The two-value enum is not
-    // restored: that was the second file's job and it is no longer a separate step.
+    // The column belongs to the migration that adds it, so a rollback removes it. The two-value
+    // enum is not restored: putting it back would refuse the rows that now exist, which is why the
+    // upgrade migration's own down() does nothing.
     $migration->down();
 
     expect(Schema::hasColumn($table, 'two_factor_method'))->toBeFalse()
@@ -230,8 +246,11 @@ it('runs against a table a release before 0.2.0 created, and a second run change
     legacyTwoFactorTable($table);
 
     $migration = twoFactorMigration();
+    $upgrade = twoFactorUpgradeMigration();
     $migration->up();
+    $upgrade->up();
     $migration->up();
+    $upgrade->up();
 
     expect(Schema::hasColumns($table, [
         'two_factor_method', 'two_factor_secret', 'two_factor_recovery_codes', 'two_factor_confirmed_at',
@@ -376,4 +395,67 @@ it('drops all four on rollback where Fortify\'s migration did not run', function
         ->and(Schema::hasColumn($table, 'two_factor_confirmed_at'))->toBeFalse();
 
     Schema::dropIfExists($table);
+});
+
+it('leaves a legacy enum alone until the upgrade migration runs', function (): void {
+    // The split is only honest if the repair really moved: the migration that adds the columns must
+    // no longer relax the constraint, and the upgrade migration must be what does.
+    $table = 'authkit_split_users';
+    legacyTwoFactorTable($table);
+
+    twoFactorMigration()->up();
+
+    expect(statementFails(fn () => DB::table($table)->insert(['two_factor_method' => 'email'])))
+        ->toBeTrue('the columns migration must not relax the constraint');
+
+    twoFactorUpgradeMigration()->up();
+
+    DB::table($table)->insert(['two_factor_method' => 'email']);
+
+    expect(DB::table($table)->where('two_factor_method', 'email')->count())->toBe(1);
+
+    Schema::dropIfExists($table);
+});
+
+it('needs no table, and no column, to run the upgrade', function (): void {
+    // An application that has the upgrade published but not the columns migration, or that runs the
+    // upgrade before it: neither is an error, and neither may create anything.
+    //
+    // What this leg proves is narrower than it looks, and the difference is worth writing down:
+    // removing the early return keeps this test green on sqlite, because reading `sqlite_master` for
+    // a table that does not exist simply finds no DDL. On MySQL and MariaDB the same path calls
+    // `getColumns()` on a missing table and throws, so the guarantee is only disproved on those
+    // legs. The structural case below is what holds on every leg.
+    config()->set('laranail.authkit.two_factor.table', 'authkit_absent_users');
+
+    twoFactorUpgradeMigration()->up();
+
+    expect(Schema::hasTable('authkit_absent_users'))->toBeFalse();
+
+    Schema::create('authkit_absent_users', function (Blueprint $blueprint): void {
+        $blueprint->id();
+    });
+
+    twoFactorUpgradeMigration()->up();
+
+    expect(Schema::hasColumn('authkit_absent_users', 'two_factor_method'))->toBeFalse();
+
+    Schema::dropIfExists('authkit_absent_users');
+});
+
+it('dispatches every supported driver to its own repair, and refuses one it does not know', function (): void {
+    // A driver arm can only be exercised by a leg running that driver, and one machine runs one.
+    // So the dispatch itself is asserted from the file: a leg that cannot execute the MySQL path can
+    // still prove the MySQL path is wired, which is the part a refactor breaks.
+    $code = (string) file_get_contents(dirname(__DIR__, 2) . '/database/migrations/two-factor-upgrade/2026_12_11_000200_relax_two_factor_method_column_on_users_table.php');
+
+    preg_match('/match \(\$driver\) \{(.+?)\n        \};/s', $code, $match);
+
+    // Non-vacuity: a regex that stops matching must fail here, not pass over an empty string.
+    expect($match)->toHaveCount(2)
+        ->and($match[1])->toContain("'mysql', 'mariadb' => \$this->relaxNativeEnum(")
+        ->and($match[1])->toContain("'pgsql'            => \$this->dropCheckConstraints(")
+        ->and($match[1])->toContain("'sqlite'           => \$this->rebuildWithoutCheck(")
+        // An unsupported driver must throw rather than silently leave the enum in place.
+        ->and($match[1])->toContain('default            => throw new RuntimeException(');
 });

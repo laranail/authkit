@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Database\Migrations\Migration;
+use Simtabi\Laranail\AuthKit\Support\RollbackGuard;
 
 /**
  * The database cache store's tables, as Laravel's application skeleton creates them.
@@ -36,6 +37,8 @@ return new class extends Migration
 
     public function down(): void
     {
+        RollbackGuard::assertPermitted('drop the cache tables');
+
         Schema::dropIfExists('cache_locks');
         Schema::dropIfExists('cache');
     }

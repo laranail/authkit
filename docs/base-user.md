@@ -18,6 +18,36 @@ class User extends AuthKitUser
 `two_factor_secret` and `two_factor_recovery_codes` from `toArray()` and JSON. `App\Models\User::factory()`
 builds an `App\Models\User`, so the factory follows the subclass.
 
+## What the base users table holds
+
+`users` is Laravel's own table plus the three two-factor columns Fortify defines, declared exactly
+as Fortify declares them and in its order:
+
+| Column | Type | Who defines it |
+|---|---|---|
+| `name`, `email`, `email_verified_at`, `password`, `remember_token`, timestamps | Laravel's own | the skeleton |
+| `two_factor_secret` | nullable `text` | Fortify |
+| `two_factor_recovery_codes` | nullable `text` | Fortify |
+| `two_factor_confirmed_at` | nullable `timestamp` | Fortify |
+
+They are here because an authkit application needs them anyway: `two_factor_secret` is what the
+two-factor service reads on every sign-in, and without these three the base table cannot hold a
+second factor at all.
+
+`two_factor_method` is authkit's own column and is **not** here. It belongs to the two-factor
+migration, which adds it, finds Fortify's three already present and changes nothing else, so enrolling
+a factor still means publishing `laranail::authkit-two-factor-migrations`.
+
+> **Do not also run Fortify's published two-factor migration.** Fortify publishes
+> `2014_10_12_200000_add_two_factor_columns_to_users_table` rather than loading it, and that file adds
+> the three columns with no existence check. On a database where both run, it fails with
+> `duplicate column name: two_factor_secret` and the whole `migrate` run stops. Delete the published
+> file, or never publish it — the columns are identical either way.
+> `php artisan laranail::authkit.install-base` names the file if your application has it, and leaves
+> it alone: removing another package's published migration is your decision, not the command's.
+> An application whose `users` table already exists is unaffected, because authkit's copy creates
+> nothing there.
+
 ## Install the base migrations
 
 ```bash

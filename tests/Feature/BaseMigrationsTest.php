@@ -128,3 +128,66 @@ it('creates every authkit table in one migration, leaves existing ones alone, an
         }
     });
 });
+
+it('creates the two-factor columns Fortify declares, with the types Fortify declares', function (): void {
+    // Read from Fortify's own published migration rather than from a list written here, so a
+    // Fortify release that adds a fourth column or changes a type fails this test instead of
+    // silently leaving authkit's base table one column short.
+    $fortify = glob(dirname(__DIR__, 2) . '/vendor/laravel/fortify/database/migrations/*add_two_factor_columns_to_users_table.php');
+
+    expect($fortify)->toHaveCount(1, "Fortify's two-factor migration was not found; this test cannot compare against it");
+
+    preg_match_all(
+        '/\$table->(\w+)\(\s*\x27(two_factor_\w+)\x27/',
+        (string) file_get_contents($fortify[0]),
+        $matches,
+        PREG_SET_ORDER,
+    );
+
+    $expected = [];
+
+    foreach ($matches as $match) {
+        $expected[$match[2]] = $match[1];
+    }
+
+    // Non-vacuity: a regex that stopped matching would make every assertion below pass over nothing.
+    expect($expected)->toHaveCount(3);
+
+    $users = (string) file_get_contents(dirname(__DIR__, 2) . '/database/migrations/base/0001_01_01_000000_create_users_table.php');
+
+    foreach ($expected as $column => $type) {
+        expect($users)->toContain("\$table->{$type}('{$column}')->nullable()");
+    }
+
+    onScratchDatabase(function () use ($expected): void {
+        foreach (baseMigrations() as $migration) {
+            $migration->up();
+        }
+
+        expect(Schema::hasColumns('users', array_keys($expected)))->toBeTrue();
+
+        // Fortify's three are here; authkit's own column is the two-factor migration's to add.
+        expect(Schema::hasColumn('users', 'two_factor_method'))->toBeFalse();
+    });
+});
+
+it('composes with the two-factor migration, which then adds only authkit\'s own column', function (): void {
+    onScratchDatabase(function (): void {
+        foreach (baseMigrations() as $migration) {
+            $migration->up();
+        }
+
+        $before = Schema::getColumnListing('users');
+
+        config()->set('laranail.authkit.two_factor.table', 'users');
+
+        // The real failure this guards against: Fortify's columns already present, so a two-factor
+        // migration that added them unconditionally would fail here on a duplicate column.
+        $twoFactor = require dirname(__DIR__, 2) . '/database/migrations/two-factor/2026_12_10_000000_add_two_factor_authentication_to_users_table.php';
+        $twoFactor->up();
+
+        $added = array_values(array_diff(Schema::getColumnListing('users'), $before));
+
+        expect($added)->toBe(['two_factor_method']);
+    });
+});

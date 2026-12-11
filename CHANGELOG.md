@@ -7,6 +7,112 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed -- the token table no longer depends on the driver configured the day you migrated
+
+- `database/migrations/tokens/2026_12_09_000100_create_sanctum_personal_access_tokens_table.php`
+  creates `personal_access_tokens` whenever the table is absent, **whatever
+  `laranail.authkit.tokens.driver` is set to**. It used to return early for any driver but `sanctum`.
+- Why: a migration runs once, and it read that setting at the moment it happened to run, so the
+  driver configured that day decided whether the table would ever exist. An application that migrated
+  under `passport` and later moved to `sanctum` had no table and no migration left to create one, and
+  every token it issued failed. A schema that depends on when a setting was last changed, rather than
+  on what the application needs, is the defect.
+- The cost of the other direction is one empty table in an application that never issues a Sanctum
+  token, and `down()` removes it. The existence check is unchanged, so an application that owns the
+  table keeps it untouched.
+- `tokens.driver` still chooses the issuer for new tokens and still decides whether the token routes
+  are registered. `docs/configuration.md` now says what it does not decide.
+- The test asserting the old behaviour ("creates no Sanctum table for another token driver") is
+  replaced by one asserting the new, naming the removal and its date, plus a second case holding the
+  existence check in place. Both breaks proven red: the gate restored, and the existence check
+  dropped so the migration would create unconditionally.
+
+### Added -- a rollback that destroys authentication data asks first
+
+- `Support\RollbackGuard` refuses `php artisan migrate:rollback` of authkit's own migrations outside
+  the `local`, `development`, `dev` and `testing` environments. **This is a behaviour change**: a
+  rollback that used to run in production now throws, and
+  `laranail.authkit.rollback.allowed` (`AUTHKIT_ROLLBACK_ALLOWED`) is the way through.
+- Why it exists: `migrate:rollback` is one keystroke from `migrate`, and these `down()` methods drop
+  the columns holding every enrolled two-factor secret and recovery code, the tables holding issued
+  tokens and passkeys, and -- in the base migrations -- the `users` table itself. Nothing in the
+  framework asks whether that is intended, and the schema comes back on the next migrate while the
+  rows do not.
+- The call is the first line of each `down()`, so nothing is dropped before the refusal, and the
+  message names what it refused, the environment it refused in, and the setting that allows it. Seven
+  of the eight migrations carry it; the eighth is the two-factor upgrade, whose `down()` does nothing.
+- `testing` is on the list because this suite rebuilds its schema on every run, and `local` is where
+  a developer rebuilds all day. The switch is read with `config()`, not `env()`: `config:cache` is
+  routine on exactly the servers where the guard matters, and `env()` reads null once the
+  configuration is cached, which would shut the escape hatch at the worst moment. Both are guarded,
+  and four breaks were proven red.
+- `tests/Architecture/MigrationStandardTest.php` gained three rules, each proven able to fail: every
+  `down()` that destroys something calls the guard (7 of 8, counted); the migration ledger is read
+  through the framework rather than a table named in the migration; and no migration imports an enum,
+  service, action or model of authkit's own, since a migration is frozen history.
+
+### Changed -- the legacy enum repair is its own migration
+
+- `database/migrations/two-factor-upgrade/2026_12_11_000200_relax_two_factor_method_column_on_users_table.php`
+  now holds the repair for a `two_factor_method` column that a release before 0.2.0 created as
+  `enum('none','totp')`. The migration that adds the two-factor columns is three lines per column and
+  runs on every install; the repair is three driver-specific table rebuilds that only an application
+  upgrading from before 0.2.0 needs. Separated, each can be read, published and -- once no supported
+  release created that enum -- retired on its own.
+- It is loaded by `php artisan migrate` beside the two-factor directory, so an upgrading application
+  gets the repair exactly as it did when this was part of that migration, and it finds nothing to
+  change on a fresh install. Its publish tag is
+  `laranail::authkit-two-factor-upgrade-migrations`.
+- Its `down()` does nothing, on purpose: putting the enum back would refuse every row holding a
+  method it never allowed. The column belongs to the two-factor migration, whose own `down()` drops
+  it.
+- **On MySQL and MariaDB that repair copies the whole `users` table** (`ALGORITHM=COPY`, under a
+  metadata lock), so run it in a window or through `gh-ost` or `pt-online-schema-change`.
+  `docs/installation.md` says so where the tag is named.
+- A driver arm can only be exercised by a leg running that driver, and one machine runs one, so the
+  dispatch is also asserted from the file: a sqlite leg proves the MySQL and PostgreSQL paths are
+  still wired, and that an unsupported driver throws. All three proven red. The behavioural guard
+  holds too -- the columns migration must leave a legacy enum in place, and the upgrade must relax it.
+
+### Fixed -- the two-factor migration wrote to the wrong database
+
+- `database/migrations/two-factor/2026_12_10_000000_add_two_factor_authentication_to_users_table.php`
+  put every statement through the `Schema` facade, which answers for the **default** connection. On
+  an application whose user model lives on a second database, the columns were added to whatever
+  table of that name the default connection happened to hold, and the two-factor service then read a
+  table without them. Both the table and its connection now come from authkit's user model, as the
+  password-change migration already resolved them.
+- Its default was the literal `'users'`, which was wrong the same way for a user model on another
+  table. It is now that model's own table. **`laranail.authkit.two_factor.table` still wins where it
+  is set**, so an application pointing this at a table of its own is unaffected.
+- The migration no longer reads `Enums\TwoFactorMethod` for the column default, which is written out
+  as `'none'`. A migration is frozen history: a case renamed or removed in that enum must not change
+  what an already-run migration does, nor stop it loading. The enum is still the allow-list every
+  write goes through.
+- Guarded by a test that holds a table of the same name on both connections, so a migration ignoring
+  the connection still finds one to alter rather than erroring. Three breaks proven red: ignoring the
+  model's connection, defaulting the table to `'users'`, and letting the model override the
+  configured table.
+
+### Changed -- the base users table carries Fortify's two-factor columns
+
+- `database/migrations/base/0001_01_01_000000_create_users_table.php` creates `two_factor_secret`,
+  `two_factor_recovery_codes` and `two_factor_confirmed_at`, declared exactly as Fortify's own
+  migration declares them. An authkit application needs them anyway: `two_factor_secret` is what the
+  two-factor service reads on every sign-in, and without them the base table cannot hold a second
+  factor. `two_factor_method` stays with the two-factor migration, which now adds that column alone.
+- **Do not also run Fortify's published `add_two_factor_columns_to_users_table`.** Fortify publishes
+  that file rather than loading it, and it adds the three columns with no existence check, so on a
+  database where both run it fails with `duplicate column name: two_factor_secret` and stops the
+  whole `migrate` run. Delete it or do not publish it; the columns are identical either way.
+  `laranail::authkit.install-base` now names the file when the application has it, and leaves it in
+  place -- removing another package's published migration is the application's decision. An
+  application whose `users` table already exists is unaffected, since authkit's copy creates nothing
+  there.
+- The guard reads Fortify's own migration out of `vendor` and compares names and types against the
+  base table, so a Fortify release that adds a column or changes a type fails the suite instead of
+  leaving the base table short.
+
 ### Changed -- the five table migrations are one
 
 - The lockout, one-time-code, passkey, session-state and login-attempt migrations are one file,

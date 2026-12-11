@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Database\Migrations\Migration;
+use Simtabi\Laranail\AuthKit\Support\RollbackGuard;
 
 /**
  * The users, password-reset and sessions tables, as Laravel's application skeleton creates them.
@@ -15,8 +16,28 @@ use Illuminate\Database\Migrations\Migration;
  * only when absent, so a database that already holds any of them is left exactly as it is.
  * `php artisan laranail::authkit.install-base` does the publishing, and lists what it replaces first.
  *
- * This is the base table `Simtabi\Laranail\AuthKit\Models\User` reads. The columns authkit's own
- * features add (two-factor, a forced password change) come from their own migrations, on top of it.
+ * This is the base table `Simtabi\Laranail\AuthKit\Models\User` reads. It carries the three
+ * two-factor columns Fortify defines, because an authkit application needs them anyway: without them
+ * the base table cannot hold a second factor at all, and `two_factor_secret` is what
+ * `TwoFactorAuthentication` reads on every sign-in. They are declared exactly as Fortify declares
+ * them -- two nullable `text` columns and a nullable `timestamp`, in its order, after `password` --
+ * so the table Fortify's own features expect is the table this creates.
+ *
+ * `two_factor_method` is authkit's own column and is **not** here: it belongs to the two-factor
+ * migration, which adds it, finds these three already present and changes nothing else. So a base
+ * installation still publishes
+ * `--tag=laranail::authkit-two-factor-migrations` to enrol a factor.
+ *
+ * > **Do not also run Fortify's published two-factor migration.** Fortify publishes
+ * > `2014_10_12_200000_add_two_factor_columns_to_users_table` rather than loading it, and that file
+ * > adds the three columns with no existence check. Published into an application whose `users`
+ * > table already has them, it fails with `duplicate column name: two_factor_secret` and the whole
+ * > `migrate` run stops. An application using this base table deletes that published file, or never
+ * > publishes it: `php artisan laranail::authkit.install-base` says so before it writes anything.
+ * > The columns are identical either way, so nothing is lost by dropping Fortify's copy.
+ *
+ * The other columns authkit's features add (a forced password change) come from their own migrations,
+ * on top of this one.
  */
 return new class extends Migration
 {
@@ -29,6 +50,14 @@ return new class extends Migration
                 $table->string('email')->unique();
                 $table->timestamp('email_verified_at')->nullable();
                 $table->string('password');
+
+                // Fortify's three, declared as its own migration declares them and in its order.
+                // Column types are literal here on purpose: a migration is frozen history, so it
+                // must not read a type from code that can change under it.
+                $table->text('two_factor_secret')->nullable();
+                $table->text('two_factor_recovery_codes')->nullable();
+                $table->timestamp('two_factor_confirmed_at')->nullable();
+
                 $table->rememberToken();
                 $table->timestamps();
             });
@@ -56,6 +85,8 @@ return new class extends Migration
 
     public function down(): void
     {
+        RollbackGuard::assertPermitted('drop the users, password-reset and sessions tables');
+
         Schema::dropIfExists('sessions');
         Schema::dropIfExists('password_reset_tokens');
         Schema::dropIfExists('users');
