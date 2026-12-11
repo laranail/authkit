@@ -136,6 +136,25 @@ it('sends the confirmation mail with the url it was given', function (): void {
     });
 });
 
+it('renders the framework verification mail through the configured notification', function (): void {
+    // The config key's one reader. Default: Auth Kit's own wording, applied with toMailUsing(), so
+    // the URL in the mail is still the framework's signed one.
+    expect(config('laranail.authkit.verification.notification'))->toBe(ConfirmEmail::class);
+
+    Notification::fake();
+    $this->user->sendEmailVerificationNotification();
+
+    Notification::assertSentTo($this->user, VerifyEmail::class, function (VerifyEmail $notification): bool {
+        $mail = $notification->toMail($this->user);
+
+        // The intro line, not the subject: Laravel's own subject is the same sentence, so a
+        // subject comparison would pass with the framework's wording too.
+        return $mail->introLines[0] === __('laranail/authkit::messages.email_confirmation_intro')
+            && str_contains((string) $mail->actionUrl, 'verify')
+            && str_contains((string) $mail->actionUrl, 'signature=');
+    });
+});
+
 it('refuses a host sign-in while the address is unproven, and sends a link', function (): void {
     Notification::fake();
     $controller = new HostLoginController(auth()->guard('web'), ['email' => $this->user->email, 'password' => $this->password]);

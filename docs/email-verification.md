@@ -56,9 +56,33 @@ random column compared with `where('confirmation_code', ...)` has none of those 
 
 ## Notifying the reader yourself
 
-`Notifications\ConfirmEmail` is the mail Auth Kit sends when it asks for a proof. It takes the
-signed URL in its constructor and builds no path of its own, as `VerifyEmailChange` does, so it
-cannot send a link the application's own verification route will not accept.
+`Notifications\ConfirmEmail` is the wording Auth Kit gives the framework's verification mail. It
+takes the signed URL in its constructor and builds no path of its own, as `VerifyEmailChange` does,
+so it cannot send a link the application's own verification route will not accept.
+
+It is applied through `verification.notification`:
+
+```php
+'verification' => [
+    'notification' => Simtabi\Laranail\AuthKit\Notifications\ConfirmEmail::class,
+],
+```
+
+Auth Kit reads that key once, at boot, and installs it with
+`Illuminate\Auth\Notifications\VerifyEmail::toMailUsing()`. So every route that asks for a proof --
+Fortify's resend endpoint, a refused sign-in under
+[`login.require_verified_email`](login.md#requiring-a-proven-email-address), the traits below --
+sends the same wording, and the URL inside it is still the framework's signed one.
+
+- `null` leaves Laravel's own wording in place. It is cleared rather than skipped: that callback is
+  a process-wide static that nothing resets, so a queue worker or an Octane process that booted
+  once with a notification configured would otherwise keep rendering through it.
+- A class of your own is constructed with the signed URL and asked for `toMail($notifiable)`. One
+  that does not extend `Illuminate\Notifications\Notification` is refused at boot, rather than at
+  the moment somebody is waiting for the mail.
+
+This key replaces one named `notification` that pointed at a notification from
+`beyondcode/laravel-email-confirmation` and was read by nothing.
 
 ## Controllers an application wrote itself
 

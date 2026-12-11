@@ -84,6 +84,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   account and the address and expiring, which a random column compared with
   `where('confirmation_code', ...)` is not. A refused reset answers exactly as a sent one does, so
   it cannot tell a caller which addresses are registered but unverified.
+- `verification.notification` names the notification the framework's verification mail is rendered
+  through, defaulting to `Notifications\ConfirmEmail` and applied with
+  `VerifyEmail::toMailUsing()`, so the signed URL still comes from the framework. `null` leaves
+  Laravel's own wording and **clears** the callback, which is a process-wide static that nothing
+  else resets. A class that is not a notification is refused at boot. This key replaces one named
+  `notification` that pointed at `beyondcode/laravel-email-confirmation` and was read by nothing.
 
 ### Changed -- the token table no longer depends on the driver configured the day you migrated
 

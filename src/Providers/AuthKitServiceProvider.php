@@ -248,6 +248,7 @@ class AuthKitServiceProvider extends PackageServiceProvider
     {
         $this->registerRateLimiters();
         $this->loadPackageMigrations();
+        $this->registerVerificationNotification();
 
         // Passkeys, social providers and pending browser MFA may call a session guard directly.
         // Reject those sign-ins too, undoing the guard's staged session/remember-cookie changes.
@@ -372,6 +373,45 @@ class AuthKitServiceProvider extends PackageServiceProvider
      * A published copy keeps the shipped file name, and the migrator keys migrations by name, so an
      * application that already published and ran these sees each as done and nothing runs twice.
      */
+    /**
+     * Render the framework's verification mail through `verification.notification`.
+     *
+     * `toMailUsing()` hands the callback the signed URL the framework built, so the notification
+     * never assembles a path and the proof keeps its signature, its expiry and its binding to the
+     * account and the address. `null` leaves Laravel's own wording in place.
+     *
+     * A class that is not a notification is refused here, at boot, rather than at the moment
+     * somebody is waiting for the mail: a typo in a config key must not turn into a 500 on the one
+     * request that was asking for a proof.
+     */
+    private function registerVerificationNotification(): void
+    {
+        $notification = $this->app->make(ConfigRepository::class)->get('laranail.authkit.verification.notification');
+
+        if ($notification === null || $notification === '') {
+            // Cleared, not skipped. `VerifyEmail::$toMailCallback` is a process-wide static that
+            // nothing resets, so returning early would leave whatever an earlier boot installed in
+            // place -- which in a queue worker, under Octane, or in a test suite means the setting
+            // reads as ignored. Measured 2026-12-11: the case asserting Laravel's own wording
+            // failed for exactly that reason until this branch cleared the callback.
+            \Illuminate\Auth\Notifications\VerifyEmail::toMailUsing(null);
+
+            return;
+        }
+
+        if (! is_string($notification) || ! is_a($notification, \Illuminate\Notifications\Notification::class, allow_string: true)) {
+            throw new InvalidArgumentException(sprintf(
+                'laranail.authkit.verification.notification must name a class extending %s, or be null. Given: %s.',
+                \Illuminate\Notifications\Notification::class,
+                is_string($notification) ? $notification : get_debug_type($notification),
+            ));
+        }
+
+        \Illuminate\Auth\Notifications\VerifyEmail::toMailUsing(
+            static fn (object $notifiable, string $url): \Illuminate\Notifications\Messages\MailMessage => new $notification($url)->toMail($notifiable),
+        );
+    }
+
     private function loadPackageMigrations(): void
     {
         if (! (bool) $this->app->make(ConfigRepository::class)->get('laranail.authkit.run_migrations', true)) {

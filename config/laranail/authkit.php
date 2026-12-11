@@ -117,6 +117,36 @@ return [
         'disabled_attribute' => env(key: 'AUTHKIT_ACCOUNTS_DISABLED_ATTRIBUTE'),
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Email verification
+    |--------------------------------------------------------------------------
+    |
+    | **Whether** an address must be proven is not configured here: an application declares that by
+    | implementing `MustVerifyEmail` on its user model, which is what the framework's own `verified`
+    | middleware and `Support\EmailVerification` read. What this block sets is the wording of the
+    | mail that asks for the proof.
+    |
+    */
+    'verification' => [
+        /*
+         * The notification the framework's verification mail is rendered through.
+         *
+         * Auth Kit's own `Notifications\ConfirmEmail` by default, applied with
+         * `VerifyEmail::toMailUsing()`, so the **signed URL still comes from the framework** and
+         * nothing here assembles a path or needs a confirmation column of its own.
+         *
+         * `null` leaves Laravel's own wording in place. A class of your own is constructed with
+         * that signed URL and asked for `toMail($notifiable)`; it must extend
+         * `Illuminate\Notifications\Notification`, and a class that does not is refused at boot
+         * rather than at the moment somebody is waiting for mail.
+         *
+         * This key replaces one named `notification` that pointed at a notification from
+         * beyondcode/laravel-email-confirmation, read by nothing in this package.
+         */
+        'notification' => Simtabi\Laranail\AuthKit\Notifications\ConfirmEmail::class,
+    ],
+
     // Browser clients may supply a verification page URL containing {token}.
     'email_change' => [
         'expires_after_minutes' => 60,
