@@ -7,6 +7,35 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added -- refuse a sign-in until the address is proven, opt-in
+
+- `login.require_verified_email` (env `AUTHKIT_LOGIN_REQUIRE_VERIFIED_EMAIL`), **off by default**,
+  refuses a sign-in whose account has not verified its address, and
+  `login.verification_resend_cooldown_seconds` (default 120) bounds how often that refusal sends
+  another verification mail. Off, nothing changes for anybody.
+- The refusal is its own state: `AuthStatus::Unconfirmed` and `AuthResult::unconfirmed()`, answered
+  `403 email_unconfirmed` with `verification_sent` and `resend_available_in`. Never 401, which a
+  client reads as "those credentials were wrong", and never a pass.
+- **The refused attempt is the resend.** `POST /email/verification-notification` sits behind an API
+  token, which a client refused a sign-in does not have, so naming it in the refusal would be a
+  dead end. Rather than mint a token for an account that has not proved its address, the attempt
+  sends the mail, keyed and cooled down per account so a correct password cannot be used to make a
+  mailbox ring.
+- A refused attempt does not spend the login rate limit -- the password was right, and counting it
+  would lock the account out of reading its email -- and a wrong password is still answered as a
+  failure, so the refusal cannot tell an attacker that an address is registered.
+- `Events\AuthenticationFailed` carries the reason `email_unconfirmed`, distinct from
+  `invalid_credentials` and `locked`.
+- It needs the user model to implement `MustVerifyEmail`, which is what `Support\EmailVerification`
+  and the framework's own `verified` middleware read. A model without the contract has no unproven
+  addresses, so the setting cannot refuse anybody. `docs/login.md` has the whole of it.
+- **Breaking for a subclass that matches `AuthStatus` exhaustively.** A controller that overrides
+  `store()` and answers the four statuses itself gets an `UnhandledMatchError` until it handles
+  `Unconfirmed` -- at the one place that must decide, which is why the shipped controllers match
+  exhaustively rather than defaulting. The shipped
+  `AbstractAttemptEmailPasswordLoginController::unconfirmed()` and `unconfirmedResponse()` are the
+  hooks to call or override.
+
 ### Changed -- the token table no longer depends on the driver configured the day you migrated
 
 - `database/migrations/tokens/2026_12_09_000100_create_sanctum_personal_access_tokens_table.php`

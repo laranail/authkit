@@ -14,6 +14,8 @@ class AuthResult
         public AuthStatus $status,
         public ?Authenticatable $user = null,
         public ?int $retryAfterSeconds = null,
+        public bool $verificationSent = false,
+        public ?int $resendAvailableInSeconds = null,
     ) {}
 
     public static function passed(Authenticatable $user): self
@@ -34,6 +36,26 @@ class AuthResult
     public static function locked(int $retryAfterSeconds): self
     {
         return new self(status: AuthStatus::Locked, retryAfterSeconds: $retryAfterSeconds);
+    }
+
+    /**
+     * The password was right and the address is unproven.
+     *
+     * `$resendAvailableInSeconds` is about the verification mail, never about retrying the sign-in,
+     * which is not throttled by this refusal -- which is why it is its own field rather than
+     * `retryAfterSeconds`, whose meaning on a locked or throttled result is the opposite.
+     */
+    public static function unconfirmed(
+        Authenticatable $user,
+        bool $verificationSent = false,
+        ?int $resendAvailableInSeconds = null,
+    ): self {
+        return new self(
+            status: AuthStatus::Unconfirmed,
+            user: $user,
+            verificationSent: $verificationSent,
+            resendAvailableInSeconds: $resendAvailableInSeconds,
+        );
     }
 
     /**

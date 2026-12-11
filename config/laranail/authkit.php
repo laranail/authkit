@@ -50,6 +50,33 @@ return [
          * table, so it ships no migration for it. See docs/login.md.
          */
         'identifiers' => ['email'],
+
+        /*
+         * Refuse to sign in until the account's address is proven.
+         *
+         * Off by default: every application that has installed this package until now could sign in
+         * with an unproven address, and a setting that changes who can get in must be asked for.
+         *
+         * On, a correct password whose account has not verified its address is answered `403
+         * email_unconfirmed` rather than a token or a session -- not `401`, which a client reads as
+         * "those credentials were wrong", and not a pass. The refused attempt sends the verification
+         * mail itself, because the resend endpoint sits behind an API token a refused client does
+         * not have; `verification_resend_cooldown_seconds` bounds how often that happens.
+         *
+         * It needs the user model to implement `MustVerifyEmail`, which is what the framework's own
+         * `verified` middleware reads. A model without the contract has no unproven addresses, so
+         * this setting cannot refuse anybody -- see docs/login.md.
+         */
+        'require_verified_email' => (bool) env(key: 'AUTHKIT_LOGIN_REQUIRE_VERIFIED_EMAIL', default: false),
+
+        /*
+         * How long before a refused sign-in sends another verification mail, in seconds.
+         *
+         * Keyed on the account, so somebody holding a correct password cannot make a mailbox ring by
+         * signing in repeatedly. Zero sends one on every refused attempt, which is the value to
+         * choose only where the mailbox is yours to flood.
+         */
+        'verification_resend_cooldown_seconds' => (int) env(key: 'AUTHKIT_LOGIN_VERIFICATION_RESEND_COOLDOWN_SECONDS', default: 120),
     ],
 
     'registration' => [

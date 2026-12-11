@@ -17,6 +17,7 @@ return [
     'logged_out'                             => 'Logged out successfully.',
     'email_verified'                         => 'Email verified.',
     'email_not_verified'                     => 'Email not verified.',
+    'email_unconfirmed'                      => 'Confirm your email address to sign in. Check your inbox for the verification link.',
     'verification_link_sent'                 => 'Verification link sent.',
     'email_already_verified'                 => 'Email already verified.',
     'challenge_expired'                      => 'The challenge is invalid or expired.',

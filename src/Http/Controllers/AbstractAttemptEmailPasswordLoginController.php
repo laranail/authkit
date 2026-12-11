@@ -32,10 +32,11 @@ abstract class AbstractAttemptEmailPasswordLoginController extends AbstractAuthC
         // the whole login pipeline and only then returns `app(LoginResponse::class)`, whose
         // `toResponse()` is the single place that asks `wantsJson()`.
         return match ($result->status) {
-            AuthStatus::Passed    => $this->handlePassed(request: $request, result: $result, loginAction: $loginAction),
-            AuthStatus::Failed    => $this->failed(request: $request, result: $result),
-            AuthStatus::Throttled => $this->throttled(request: $request, result: $result),
-            AuthStatus::Locked    => $this->locked(request: $request, result: $result),
+            AuthStatus::Passed      => $this->handlePassed(request: $request, result: $result, loginAction: $loginAction),
+            AuthStatus::Failed      => $this->failed(request: $request, result: $result),
+            AuthStatus::Throttled   => $this->throttled(request: $request, result: $result),
+            AuthStatus::Locked      => $this->locked(request: $request, result: $result),
+            AuthStatus::Unconfirmed => $this->unconfirmed(request: $request, result: $result),
         };
     }
 
@@ -75,6 +76,43 @@ abstract class AbstractAttemptEmailPasswordLoginController extends AbstractAuthC
         return redirect()->back()
             ->withInput(input: $request->only(keys: [$field, 'remember']))
             ->withErrors(provider: [$field => __('laranail/authkit::messages.invalid_credentials')]);
+    }
+
+    /**
+     * The password was right and the address is unproven, with `login.require_verified_email` on.
+     *
+     * Reported against the field the identifier was posted in, as `failed()` does, so a form
+     * configured for usernames keeps its input and shows the message where the reader is looking.
+     * The message says what to do -- read the email -- rather than that the credentials were wrong,
+     * which they were not.
+     */
+    protected function unconfirmed(Request $request, AuthResult $result): mixed
+    {
+        if ($request->expectsJson()) {
+            return $this->unconfirmedResponse($result);
+        }
+
+        $field = AuthKit::loginField();
+
+        return redirect()->back()
+            ->withInput(input: $request->only(keys: [$field, 'remember']))
+            ->withErrors(provider: [$field => __('laranail/authkit::messages.email_unconfirmed')]);
+    }
+
+    protected function unconfirmedResponse(AuthResult $result): \Illuminate\Http\JsonResponse
+    {
+        // 403, as the framework's `verified` middleware answers for an unproven address, and for
+        // the same reason: the credentials were accepted and the one thing missing is the proof.
+        // Never 401, which a client reads as "those credentials were wrong".
+        return $this->jsonResponse(status: 'email_unconfirmed', data: [
+            'message' => __('laranail/authkit::messages.email_unconfirmed'),
+
+            // Whether this attempt sent one, so a client can say "check your email" rather than
+            // "we have sent another"; and when the next one may be sent, which is about the mail
+            // and never about retrying the sign-in -- that is not throttled by this refusal.
+            'verification_sent'   => $result->verificationSent,
+            'resend_available_in' => $result->resendAvailableInSeconds,
+        ], code: 403)->header('Cache-Control', 'no-store');
     }
 
     protected function locked(Request $request, AuthResult $result): mixed
