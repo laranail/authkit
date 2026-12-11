@@ -29,9 +29,9 @@ function guardedMigrations(): array
         }
     }
 
-    // Non-vacuity, and a ceiling: 7 of the 8 migrations destroy something on rollback. The eighth
+    // Non-vacuity, and a ceiling: 8 of the 9 migrations destroy something on rollback. The ninth
     // is the two-factor upgrade, whose down() does nothing at all.
-    expect($found)->toHaveCount(7);
+    expect($found)->toHaveCount(8);
 
     return $found;
 }

@@ -227,5 +227,12 @@ Route::prefix(AuthKit::apiPrefix())
             Route::put('/user/profile-information', [Api\UpdateProfileInformationController::class, 'update'])
                 ->middleware([...AuthKit::accountMiddleware(), 'throttle:laranail-authkit-email-change'])
                 ->name('user-profile-information.update');
+
+            // The handle, when it may next change and when it changed before, for an account page.
+            // Under the same feature as the endpoint that changes it: a page that cannot change the
+            // username has nothing to do with this.
+            Route::get('/user/username', [Api\UsernameStatusController::class, 'show'])
+                ->middleware(AuthKit::accountMiddleware())
+                ->name('user-username.show');
         }
     });

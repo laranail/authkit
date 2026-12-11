@@ -3,10 +3,17 @@
 declare(strict_types=1);
 
 return [
-    'account_locked'                         => 'This account is temporarily locked. Try again in :seconds seconds.',
-    'account_locked_until_reset'             => 'This account is locked after too many failed sign-in attempts. Reset your password to unlock it.',
-    'email_change_same_address'              => 'Choose a different email address.',
-    'email_change_invalid'                   => 'This email change link is invalid or expired. Request a new link.',
+    'account_locked'             => 'This account is temporarily locked. Try again in :seconds seconds.',
+    'account_locked_until_reset' => 'This account is locked after too many failed sign-in attempts. Reset your password to unlock it.',
+    'email_change_same_address'  => 'Choose a different email address.',
+    'email_change_invalid'       => 'This email change link is invalid or expired. Request a new link.',
+    // The confirmation notification's lines. Wording taken from the strings this package was
+    // given in `resources/en/confirmation.php`, which nothing reads.
+    'email_confirmation_subject'             => 'Verify your email address',
+    'email_confirmation_intro'               => 'Verify your email address to finish setting up your account.',
+    'email_confirmation_body'                => 'Click the button below to confirm that this address is yours.',
+    'email_confirmation_action'              => 'Verify now',
+    'email_confirmation_ignore'              => 'If you did not create an account, ignore this email.',
     'email_change_subject'                   => 'Verify your new email address',
     'email_change_intro'                     => 'Confirm this address to change the email on your account.',
     'email_change_action'                    => 'Verify new email address',

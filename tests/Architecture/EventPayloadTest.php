@@ -7,7 +7,7 @@ it('keeps every public lifecycle event immutable and free of credential-bearing 
 
     // A floor, not just "not empty": if the glob ever stops matching, this guard would
     // report a clean result having inspected nothing.
-    expect($files)->toHaveCount(29);
+    expect($files)->toHaveCount(31);
 
     foreach ($files as $file) {
         $class = new ReflectionClass('Simtabi\\Laranail\\AuthKit\\Events\\' . basename($file, '.php'));

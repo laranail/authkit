@@ -453,6 +453,50 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Usernames
+    |--------------------------------------------------------------------------
+    |
+    | Tracking for the handle `login.identifiers` can authenticate against, built the way password
+    | history is: a reserve window on handles somebody has given up, a cooldown on how often one
+    | account may change its own, and a timeline an account page can show.
+    |
+    */
+    'usernames' => [
+        /*
+         * Keep a row per released handle, in authkit's own table.
+         *
+         * Off by default: it is a new record about people, kept in clear, and that is a choice an
+         * application makes rather than inherits. On, `php artisan migrate` must have created
+         * `authkit_username_history` -- a missing table is reported with the command to run, never
+         * swallowed.
+         */
+        'history' => (bool) env(key: 'AUTHKIT_USERNAMES_HISTORY', default: false),
+
+        /*
+         * How long a released handle is refused to any other account, in days. 0 reserves nothing.
+         *
+         * A handle somebody gave up last week still points at them in other people's links and
+         * screenshots, so handing it straight to a stranger is an impersonation surface that a
+         * uniqueness constraint cannot see. The account's own earlier handles are never refused.
+         */
+        'reserve_days' => (int) env(key: 'AUTHKIT_USERNAMES_RESERVE_DAYS', default: 30),
+
+        /*
+         * How long an account must wait between its own username changes, in days. 0 is no wait.
+         *
+         * Read from `username_set_at`, which the publish-only
+         * `laranail::authkit-username-migrations` adds. Without that column every change is
+         * permitted: the column cannot tell an account that has never changed its handle from one
+         * whose change nobody recorded, and the permissive answer is the honest one.
+         */
+        'change_every_days' => (int) env(key: 'AUTHKIT_USERNAMES_CHANGE_EVERY_DAYS', default: 0),
+
+        'connection' => null,
+        'table'      => 'authkit_username_history',
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | API tokens
     |--------------------------------------------------------------------------
     |

@@ -105,6 +105,13 @@ class AuthKitServiceProvider extends PackageServiceProvider
                 paths: ['database/migrations/password-change' => database_path(path: 'migrations')],
                 tag: 'laranail::authkit-password-change-migrations',
             )
+            // Publish-only, for the same reason as the password-change directory above: it alters
+            // the application's users table. The username history table is not here -- that one is
+            // authkit's own, created by the tables migration `php artisan migrate` loads.
+            ->publish(
+                paths: ['database/migrations/username-change' => database_path(path: 'migrations')],
+                tag: 'laranail::authkit-username-migrations',
+            )
             // Publish-only too, and the only directory published under the application skeleton's own
             // file names, so that it replaces those files. `laranail::authkit.install-base` lists
             // what it replaces before publishing; loadPackageMigrations() leaves it out.
@@ -148,6 +155,7 @@ class AuthKitServiceProvider extends PackageServiceProvider
         $this->app->bind(Contracts\AccountStatusInterface::class, Services\AccountStatus::class);
         $this->app->bind(Contracts\ChosenPasswordsInterface::class, Services\ChosenPasswords::class);
         $this->app->bind(Contracts\PasswordHistoryInterface::class, Services\PasswordHistory::class);
+        $this->app->bind(Contracts\UsernameHistoryInterface::class, Services\UsernameHistory::class);
         $this->app->bind(Contracts\StartPasswordlessLoginInterface::class, Actions\StartPasswordlessLogin::class);
         $this->app->bind(Contracts\CompletePasswordlessLoginInterface::class, Actions\CompletePasswordlessLogin::class);
         $this->app->bind(abstract: Contracts\LogoutUserInterface::class, concrete: Actions\LogoutUser::class);
@@ -274,6 +282,18 @@ class AuthKitServiceProvider extends PackageServiceProvider
             // A browser's lock and lifetime start afresh at every sign-in.
             $sessions->signedIn($this->app->make(\Illuminate\Http\Request::class));
             $sessions->enforceBrowserSessionCap($event->user);
+        });
+
+        // Fortify's endpoint and EmailVerificationRequest::fulfill() both raise Verified, so
+        // relaying it once gives a listener one event to watch whichever of them ran. Writing the
+        // column does not raise it (markEmailAsVerified() only saves), so an application proving
+        // an address that way dispatches Verified itself -- which this relay then carries.
+        $this->app->make(EventDispatcher::class)->listen(\Illuminate\Auth\Events\Verified::class, function (\Illuminate\Auth\Events\Verified $event): void {
+            $this->app->make(EventDispatcher::class)->dispatch(new \Simtabi\Laranail\AuthKit\Events\EmailConfirmed(
+                $event->user::class,
+                (string) $event->user->getAuthIdentifier(),
+                \Carbon\CarbonImmutable::now()->toIso8601String(),
+            ));
         });
 
         // A write to a policy value in laranail/settings is announced as a PolicySettingChanged, for

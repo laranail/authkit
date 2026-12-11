@@ -27,6 +27,7 @@ The routes are registered when `laranail.authkit.api.enabled` is true; their def
 | `GET /api/auth/user/password` | Password updates | configured token guards | Whether the holder chose the password, whether a change is required, and with `passwords.history` on, when it changed. See [passwords](passwords.md#when-the-password-changed). |
 | `DELETE /api/auth/user` | Account deletion | configured token guards, current password, [throttled](#throttles) | `204`; deletes the authenticated account and cleans up authentication data. See [account deletion](account-deletion.md). |
 | `PUT /api/auth/user/profile-information`         | Profile management | configured token guards               | Uses AuthKit's profile-update action.                                                 |
+| `GET /api/auth/user/username` | Profile management | configured token guards | The current handle, when it may next change, and with `usernames.history` on, when it changed. Never the earlier handles. See [usernames](usernames.md#reading-the-status). |
 
 ### Account, tokens and sessions
 

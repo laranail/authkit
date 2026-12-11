@@ -103,6 +103,7 @@ The documentation lives in this repository under [`docs/`](docs/).
 
 - [Login](docs/login.md) · [Registration](docs/registration.md) · [Logout](docs/logout.md)
 - [Passwords](docs/passwords.md) — the NIST SP 800-63B-4 policy every new password is checked against
+- [Usernames](docs/usernames.md) — a reserve window on released handles, a change cooldown, and the timeline
 - [Standards](docs/standards.md) — how the defaults map to NIST SP 800-63B-4 and OWASP ASVS 5.0, and where they depart
 - [Password reset](docs/password-reset.md) · [Password updates](docs/password-updates.md)
 - [Account lockout](docs/account-lockout.md) · [Account deletion](docs/account-deletion.md)

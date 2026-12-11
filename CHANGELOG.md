@@ -36,6 +36,55 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `AbstractAttemptEmailPasswordLoginController::unconfirmed()` and `unconfirmedResponse()` are the
   hooks to call or override.
 
+### Added -- username change tracking, opt-in
+
+- `usernames.history` (env `AUTHKIT_USERNAMES_HISTORY`), **off by default**, keeps one row per
+  released handle in `authkit_username_history`, created by the migration `php artisan migrate`
+  already runs. A missing table is reported with the command that creates it, never swallowed.
+- `usernames.reserve_days` (default 30) refuses a handle another account released inside that
+  window, through `Rules\UsernameNotRecentlyHeld`. The account's own earlier handles are never
+  refused. `0` reserves nothing rather than reserving for ever.
+- `usernames.change_every_days` (default 0, no wait) is a per-account cooldown, read from
+  `username_set_at`. That column is **publish-only** --
+  `php artisan vendor:publish --tag=laranail::authkit-username-migrations` -- because it alters the
+  application's users table. Without it every change is permitted.
+- `Contracts\UsernameHistoryInterface` with `Services\UsernameHistory` behind it,
+  `Events\UsernameChanged` (the account and the moment, never a handle), and
+  `GET /api/auth/user/username` reporting the current handle, the cooldown and the change
+  timestamps -- never the earlier handles.
+- `Actions\UpdateUserProfileInformation` accepts `username` beside `name` and `email`, lowercases
+  it, writes the history row and the new handle in one transaction, and `Actions\DeleteUser` drops
+  the account's rows with everything else it clears.
+- The handles are kept **in clear**, unlike password history's hashes, and `docs/usernames.md`
+  carries the argument: the question asked of the value is about the handle, not about an account,
+  and a digest would answer equality against a guess and nothing more while making the row
+  unreadable to whoever must explain a refusal.
+
+### Added -- the base users table carries the name and username columns
+
+- `firstname`, `lastname` (both nullable) and `username` (nullable, unique) join `name` in
+  `database/migrations/base/0001_01_01_000000_create_users_table.php`. `name` stays required:
+  `Actions\CreateNewUser`, the workbench factory and the suite all write it.
+
+### Added -- the email-confirmation classes, in Auth Kit's own namespace
+
+- `Events\EmailConfirmed` is relayed from the framework's `Illuminate\Auth\Events\Verified`, so one
+  event covers Fortify's endpoint and `EmailVerificationRequest::fulfill()` alike. It carries the
+  account and the moment, never the address.
+- `Notifications\ConfirmEmail` takes the signed verification URL in its constructor, as
+  `VerifyEmailChange` does, so it cannot send a link the application's verification route will not
+  accept.
+- `Traits\AuthenticatesUsers`, `Traits\RegistersUsers` and `Traits\SendsPasswordResetEmails` are
+  for a login, registration or forgot-password controller an application wrote itself: refuse a
+  sign-in and refuse a reset link while the address is unproven, sending a fresh verification link
+  instead. They compose no framework trait --
+  `Illuminate\Foundation\Auth\AuthenticatesUsers` and its neighbours shipped with `laravel/ui`
+  and are not in Laravel 13 -- and declare what the host must provide as abstract methods.
+- They need no confirmation-code column: the proof is the framework's signed URL, bound to the
+  account and the address and expiring, which a random column compared with
+  `where('confirmation_code', ...)` is not. A refused reset answers exactly as a sent one does, so
+  it cannot tell a caller which addresses are registered but unverified.
+
 ### Changed -- the token table no longer depends on the driver configured the day you migrated
 
 - `database/migrations/tokens/2026_12_09_000100_create_sanctum_personal_access_tokens_table.php`
