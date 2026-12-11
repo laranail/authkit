@@ -290,9 +290,24 @@ class AuthKitServiceProvider extends PackageServiceProvider
         // column does not raise it (markEmailAsVerified() only saves), so an application proving
         // an address that way dispatches Verified itself -- which this relay then carries.
         $this->app->make(EventDispatcher::class)->listen(\Illuminate\Auth\Events\Verified::class, function (\Illuminate\Auth\Events\Verified $event): void {
+            // The event's user is a MustVerifyEmail, which says nothing about identifiers: the
+            // contract declares four address methods and no key. Read it the way Support\AccountKey
+            // reads an account, and relay nothing for a user that can name neither -- an event
+            // whose userId was an empty string would be worse than no event.
+            $user = $event->user;
+            $id = match (true) {
+                $user instanceof \Illuminate\Database\Eloquent\Model        => $user->getKey(),
+                $user instanceof \Illuminate\Contracts\Auth\Authenticatable => $user->getAuthIdentifier(),
+                default                                                     => null,
+            };
+
+            if ($id === null || $id === '') {
+                return;
+            }
+
             $this->app->make(EventDispatcher::class)->dispatch(new \Simtabi\Laranail\AuthKit\Events\EmailConfirmed(
-                $event->user::class,
-                (string) $event->user->getAuthIdentifier(),
+                $user::class,
+                (string) $id,
                 \Carbon\CarbonImmutable::now()->toIso8601String(),
             ));
         });
@@ -394,15 +409,19 @@ class AuthKitServiceProvider extends PackageServiceProvider
             // place -- which in a queue worker, under Octane, or in a test suite means the setting
             // reads as ignored. Measured 2026-12-11: the case asserting Laravel's own wording
             // failed for exactly that reason until this branch cleared the callback.
+            // The parameter is untyped at run time and only its docblock names a Closure, so null
+            // is accepted; it is also the only way back to the framework's own mail, since the
+            // static it sets has no other reset. The ignore's reason must fit one line.
+            // @phpstan-ignore argument.type (null clears a static the framework never resets)
             \Illuminate\Auth\Notifications\VerifyEmail::toMailUsing(null);
 
             return;
         }
 
-        if (! is_string($notification) || ! is_a($notification, \Illuminate\Notifications\Notification::class, allow_string: true)) {
+        if (! is_string($notification) || ! is_a($notification, Contracts\VerificationMailInterface::class, allow_string: true)) {
             throw new InvalidArgumentException(sprintf(
-                'laranail.authkit.verification.notification must name a class extending %s, or be null. Given: %s.',
-                \Illuminate\Notifications\Notification::class,
+                'laranail.authkit.verification.notification must name a class implementing %s, or be null. Given: %s.',
+                Contracts\VerificationMailInterface::class,
                 is_string($notification) ? $notification : get_debug_type($notification),
             ));
         }

@@ -8,6 +8,7 @@ use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Notifications\Messages\MailMessage;
 use Simtabi\Laranail\Package\Tools\Testing\TestCredentials;
+use Simtabi\Laranail\AuthKit\Providers\AuthKitServiceProvider;
 
 /**
  * `verification.notification` set to null leaves Laravel's own wording in place.
@@ -72,4 +73,13 @@ it('clears a callback an earlier boot installed', function (): void {
 
     expect($mail->subject)->not->toBe('from an earlier boot')
         ->and($mail->introLines)->not->toContain('stale wording');
+});
+
+it('refuses a configured class that cannot render the mail', function (): void {
+    // At boot, naming the contract, rather than when somebody is waiting for the mail. The user
+    // model stands in for any class that is not a verification mail.
+    config()->set('laranail.authkit.verification.notification', User::class);
+
+    expect(fn (): mixed => new AuthKitServiceProvider($this->app)->packageBooted())
+        ->toThrow(InvalidArgumentException::class, 'VerificationMailInterface');
 });

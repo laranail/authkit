@@ -6,6 +6,7 @@ namespace Simtabi\Laranail\AuthKit\Notifications;
 
 use Illuminate\Notifications\Notification;
 use Illuminate\Notifications\Messages\MailMessage;
+use Simtabi\Laranail\AuthKit\Contracts\VerificationMailInterface;
 
 /**
  * Ask the holder of an address to prove it.
@@ -20,7 +21,7 @@ use Illuminate\Notifications\Messages\MailMessage;
  * worse delayed, and an application that wants it queued can replace the notification through
  * `VerifyEmail::toMailUsing()`.
  */
-final class ConfirmEmail extends Notification
+final class ConfirmEmail extends Notification implements VerificationMailInterface
 {
     public function __construct(public readonly string $url) {}
 

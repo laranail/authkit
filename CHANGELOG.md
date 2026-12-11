@@ -88,8 +88,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   through, defaulting to `Notifications\ConfirmEmail` and applied with
   `VerifyEmail::toMailUsing()`, so the signed URL still comes from the framework. `null` leaves
   Laravel's own wording and **clears** the callback, which is a process-wide static that nothing
-  else resets. A class that is not a notification is refused at boot. This key replaces one named
-  `notification` that pointed at `beyondcode/laravel-email-confirmation` and was read by nothing.
+  else resets. A class of your own must implement `Contracts\VerificationMailInterface` -- which
+  declares the two things this package does to it, and is why it declares a constructor -- and one
+  that does not is refused at boot. This key replaces one named `notification` that pointed at
+  `beyondcode/laravel-email-confirmation` and was read by nothing.
 
 ### Changed -- the token table no longer depends on the driver configured the day you migrated
 

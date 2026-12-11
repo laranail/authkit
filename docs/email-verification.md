@@ -77,9 +77,12 @@ sends the same wording, and the URL inside it is still the framework's signed on
 - `null` leaves Laravel's own wording in place. It is cleared rather than skipped: that callback is
   a process-wide static that nothing resets, so a queue worker or an Octane process that booted
   once with a notification configured would otherwise keep rendering through it.
-- A class of your own is constructed with the signed URL and asked for `toMail($notifiable)`. One
-  that does not extend `Illuminate\Notifications\Notification` is refused at boot, rather than at
-  the moment somebody is waiting for the mail.
+- A class of your own must implement `Contracts\VerificationMailInterface`, which declares the two
+  things this package does to it: construct it with the signed URL, and ask it for
+  `toMail($notifiable)`. One that does not is refused at boot, rather than at the moment somebody
+  is waiting for the mail. It need not be a notification — nothing here sends it through the
+  notification channel, and `ConfirmEmail` extends `Notification` only so an application can send
+  it directly.
 
 This key replaces one named `notification` that pointed at a notification from
 `beyondcode/laravel-email-confirmation` and was read by nothing.

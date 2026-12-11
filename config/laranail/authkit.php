@@ -136,10 +136,11 @@ return [
          * `VerifyEmail::toMailUsing()`, so the **signed URL still comes from the framework** and
          * nothing here assembles a path or needs a confirmation column of its own.
          *
-         * `null` leaves Laravel's own wording in place. A class of your own is constructed with
-         * that signed URL and asked for `toMail($notifiable)`; it must extend
-         * `Illuminate\Notifications\Notification`, and a class that does not is refused at boot
-         * rather than at the moment somebody is waiting for mail.
+         * `null` leaves Laravel's own wording in place. A class of your own must implement
+         * `Contracts\VerificationMailInterface`, which declares exactly what this package does to
+         * it -- construct it with the signed URL, ask it for `toMail($notifiable)` -- and one that
+         * does not is refused at boot rather than at the moment somebody is waiting for mail. It
+         * need not be a notification: nothing here sends it through the notification channel.
          *
          * This key replaces one named `notification` that pointed at a notification from
          * beyondcode/laravel-email-confirmation, read by nothing in this package.

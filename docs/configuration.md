@@ -25,7 +25,7 @@ Laravel's `mergeConfigFrom` merge is shallow.
 | `registration.require_name` | `true` | Whether registration requires `name`. See [registration](registration.md#what-the-form-asks-for). |
 | `registration.confirm_password` | `true` | Whether registration requires `password_confirmation`. |
 | `accounts.disabled_attribute` | `null` | User attribute that holds a value while the account is disabled. See [disabled accounts](disabled-accounts.md). |
-| `verification.notification` | `Notifications\ConfirmEmail::class` | The notification the framework's verification mail is rendered through, applied with `VerifyEmail::toMailUsing()`, so the signed URL still comes from the framework. `null` leaves Laravel's own wording. See [email verification](email-verification.md#notifying-the-reader-yourself). |
+| `verification.notification` | `Notifications\ConfirmEmail::class` | The class the framework's verification mail is rendered through, applied with `VerifyEmail::toMailUsing()`, so the signed URL still comes from the framework. Must implement `Contracts\VerificationMailInterface`; `null` leaves Laravel's own wording. See [email verification](email-verification.md#notifying-the-reader-yourself). |
 | `usernames.history` | `false` | Keep a row per released username in `authkit_username_history`. See [usernames](usernames.md). |
 | `usernames.reserve_days` | `30` | How long a released handle is refused to another account. `0` reserves nothing. |
 | `usernames.change_every_days` | `0` | How long an account waits between its own username changes. Reads the publish-only `username_set_at`. |
