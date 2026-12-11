@@ -88,7 +88,7 @@ return new class extends Migration
      * remove this package's own change. Where Fortify's migration has **not** run, `up()` above
      * created all four, so leaving three behind would leak them instead.
      *
-     * The discriminator is the `migrations` table, which records what actually ran rather than what
+     * The discriminator is the migration ledger, which records what actually ran rather than what
      * happens to be installed: a Fortify application that published its migration is a different
      * case from one that did not.
      */
@@ -195,19 +195,33 @@ return new class extends Migration
      * Has Fortify's own two-factor migration run on this connection?
      *
      * Read by name rather than by class, because the file is published into the application's own
-     * `database/migrations` and its timestamp prefix travels with it. A missing `migrations` table
+     * `database/migrations` and its timestamp prefix travels with it. A ledger that does not exist
      * means nothing has run through the migrator at all -- a package test driving `up()` by hand --
      * so the answer is no.
      */
     private function fortifyMigrationHasRun(): bool
     {
-        if (! Schema::hasTable('migrations')) {
+        $repository = app('migration.repository');
+
+        // The framework's own ledger, not a query against a table named here. Reading
+        // `DB::table('migrations')` was wrong twice over, and both ways failed towards data loss:
+        // an application that renames the ledger (`database.migrations`) looked like one where
+        // nothing had run, and so did one whose migrator uses a connection of its own -- and a
+        // "no" here means `down()` drops Fortify's three columns, with every enrolled secret in
+        // them. The repository reads the configured table on the migrator's own connection.
+        if (! $repository->repositoryExists()) {
             return false;
         }
 
-        return DB::table('migrations')
-            ->where('migration', 'like', '%add_two_factor_columns_to_users_table')
-            ->exists();
+        // Matched in PHP, because `_` is a single-character wildcard in SQL `LIKE`: the old
+        // pattern also matched names that merely look like this one.
+        foreach ($repository->getRan() as $name) {
+            if (str_ends_with((string) $name, 'add_two_factor_columns_to_users_table')) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private function table(): string

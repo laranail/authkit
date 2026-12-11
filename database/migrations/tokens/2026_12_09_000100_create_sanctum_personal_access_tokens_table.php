@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Database\Migrations\Migration;
@@ -41,7 +40,7 @@ return new class extends Migration
      * Drop the table only where this migration made it.
      *
      * Where Sanctum's own migration ran, the table and the tokens in it are Sanctum's, and its own
-     * `down()` drops them. The `migrations` table records which ran, as the two-factor migration
+     * `down()` drops them. The migration ledger records which ran, as the two-factor migration
      * reads it for Fortify's columns.
      */
     public function down(): void
@@ -55,15 +54,30 @@ return new class extends Migration
 
     private function sanctumMigrationHasRun(): bool
     {
-        if (! Schema::hasTable('migrations')) {
+        $repository = app('migration.repository');
+
+        // The framework's own ledger, so the table name an application configured
+        // (`database.migrations`) and the migrator's own connection are honoured. A query against a
+        // table named `migrations` here read neither, and answered "nothing has run" for both --
+        // which here means dropping a table whose tokens belong to Sanctum.
+        if (! $repository->repositoryExists()) {
             return false;
         }
 
-        // By name, as published: the timestamp prefix changes on publish. Not this file, whose name
-        // would otherwise match on drivers where `_` is a wildcard.
-        return DB::table('migrations')
-            ->where('migration', 'like', '%create_personal_access_tokens_table')
-            ->where('migration', '!=', '2026_12_09_000100_create_sanctum_personal_access_tokens_table')
-            ->exists();
+        // By name, as published: the timestamp prefix changes on publish. Matched in PHP, because
+        // `_` is a single-character wildcard in SQL `LIKE`. This file's own name is skipped: it
+        // does not match the suffix today (it carries `sanctum_`), and reading the name from the
+        // file keeps that true if the file is ever renamed.
+        $self = pathinfo(__FILE__, PATHINFO_FILENAME);
+
+        foreach ($repository->getRan() as $name) {
+            $name = (string) $name;
+
+            if ($name !== $self && str_ends_with($name, 'create_personal_access_tokens_table')) {
+                return true;
+            }
+        }
+
+        return false;
     }
 };
