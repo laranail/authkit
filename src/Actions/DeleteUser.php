@@ -44,6 +44,7 @@ final class DeleteUser implements DeleteUserInterface
         private \Simtabi\Laranail\AuthKit\Contracts\SessionStatesInterface $sessionStates,
         private \Simtabi\Laranail\AuthKit\Contracts\PasswordNormalizerInterface $passwordForms,
         private \Simtabi\Laranail\AuthKit\Contracts\PasswordHistoryInterface $passwordHistory,
+        private \Simtabi\Laranail\AuthKit\Contracts\UsernameHistoryInterface $usernameHistory,
     ) {}
 
     public function execute(Model&Authenticatable $user, string $password): void
@@ -102,6 +103,11 @@ final class DeleteUser implements DeleteUserInterface
             // Its remembered password hashes are credential material: they go with it, on both paths,
             // as the password column itself is replaced on a soft delete.
             $this->passwordHistory->forget($current);
+
+            // Beside the password history, and for the same reason: an account's record goes with
+            // the account. Runs whether or not `usernames.history` is on, so turning it off later
+            // cannot strand rows it wrote.
+            $this->usernameHistory->forget($current);
             // So do any codes outstanding for it, across every purpose and both channels: a live
             // code outlives the row it proves possession of otherwise.
             foreach (OneTimeCodePurpose::cases() as $purpose) {

@@ -28,12 +28,14 @@ return new class extends Migration
         $this->createPasskeys();
         $this->createSessionStates();
         $this->createLoginAttempts();
+        $this->createUsernameHistory();
     }
 
     public function down(): void
     {
         RollbackGuard::assertPermitted('drop the tables authkit owns');
 
+        $this->dropConfigured('usernames', 'authkit_username_history');
         $this->dropConfigured('suspicious_login', 'authkit_login_attempts');
         $this->dropConfigured('sessions', 'authkit_session_states');
         Schema::dropIfExists('passkeys');
@@ -160,6 +162,40 @@ return new class extends Migration
             $table->index(['account_key', 'successful'], 'authkit_login_attempts_account_successful');
             $table->index(['account_key', 'occurred_at'], 'authkit_login_attempts_account_occurred');
             $table->index('occurred_at', 'authkit_login_attempts_occurred');
+        });
+    }
+
+    private function createUsernameHistory(): void
+    {
+        $connection = config('laranail.authkit.usernames.connection');
+        $name = config('laranail.authkit.usernames.table', 'authkit_username_history');
+
+        if (Schema::connection($connection)->hasTable($name)) {
+            return;
+        }
+
+        Schema::connection($connection)->create($name, function (Blueprint $table): void {
+            $table->id();
+
+            // The same digest lockout and the session states key on, so every feature agrees on
+            // what "the same account" is across addresses, identifier aliases and guards.
+            $table->string('account_key', 64);
+
+            // In clear, unlike every other value in these tables, and deliberately: the question
+            // asked of this one is "did another account hold this handle recently?", which is about
+            // the handle. A digest would answer equality against a guess and nothing more, while
+            // making the row unreadable to the operator who has to explain a refusal.
+            $table->string('username');
+
+            // A Unix timestamp, as the lockout and session tables use, so the window comparison
+            // behaves identically on every supported driver.
+            $table->unsignedBigInteger('released_at');
+
+            // The reserve lookup is (username, released_at); the timeline and the forget are by
+            // account. Left unnamed, because the table name is configurable and an explicit name
+            // would collide the moment two connections configure the same override.
+            $table->index(['username', 'released_at']);
+            $table->index('account_key');
         });
     }
 

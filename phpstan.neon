@@ -13,3 +13,17 @@ parameters:
     # tests/Architecture/NoFacadeCallsTest.php, which is the guard that matters for them; the
     # exceptions it allows carry `@facade-call-exempt:` markers and are deliberate.
     treatPhpDocTypesAsCertain: false
+
+    ignoreErrors:
+        # Consumer-facing traits: each is mixed into a controller the *application* writes, so this
+        # package contains no user of them by design, and PHPStan refuses to analyse a trait it sees
+        # used zero times. The three files are listed one by one rather than matched by a pattern,
+        # so a fourth such trait has to be considered rather than inheriting the exemption, and an
+        # entry that stops matching -- a trait this package starts using itself -- fails.
+        # Measured 2026-12-11: 3 files, all of src/Traits.
+        -
+            identifier: trait.unused
+            paths:
+                - src/Traits/AuthenticatesUsers.php
+                - src/Traits/RegistersUsers.php
+                - src/Traits/SendsPasswordResetEmails.php

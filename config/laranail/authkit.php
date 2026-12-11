@@ -50,6 +50,33 @@ return [
          * table, so it ships no migration for it. See docs/login.md.
          */
         'identifiers' => ['email'],
+
+        /*
+         * Refuse to sign in until the account's address is proven.
+         *
+         * Off by default: every application that has installed this package until now could sign in
+         * with an unproven address, and a setting that changes who can get in must be asked for.
+         *
+         * On, a correct password whose account has not verified its address is answered `403
+         * email_unconfirmed` rather than a token or a session -- not `401`, which a client reads as
+         * "those credentials were wrong", and not a pass. The refused attempt sends the verification
+         * mail itself, because the resend endpoint sits behind an API token a refused client does
+         * not have; `verification_resend_cooldown_seconds` bounds how often that happens.
+         *
+         * It needs the user model to implement `MustVerifyEmail`, which is what the framework's own
+         * `verified` middleware reads. A model without the contract has no unproven addresses, so
+         * this setting cannot refuse anybody -- see docs/login.md.
+         */
+        'require_verified_email' => (bool) env(key: 'AUTHKIT_LOGIN_REQUIRE_VERIFIED_EMAIL', default: false),
+
+        /*
+         * How long before a refused sign-in sends another verification mail, in seconds.
+         *
+         * Keyed on the account, so somebody holding a correct password cannot make a mailbox ring by
+         * signing in repeatedly. Zero sends one on every refused attempt, which is the value to
+         * choose only where the mailbox is yours to flood.
+         */
+        'verification_resend_cooldown_seconds' => (int) env(key: 'AUTHKIT_LOGIN_VERIFICATION_RESEND_COOLDOWN_SECONDS', default: 120),
     ],
 
     'registration' => [
@@ -88,6 +115,37 @@ return [
          * owns the column; bind `AccountStatusInterface` for anything richer.
          */
         'disabled_attribute' => env(key: 'AUTHKIT_ACCOUNTS_DISABLED_ATTRIBUTE'),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Email verification
+    |--------------------------------------------------------------------------
+    |
+    | **Whether** an address must be proven is not configured here: an application declares that by
+    | implementing `MustVerifyEmail` on its user model, which is what the framework's own `verified`
+    | middleware and `Support\EmailVerification` read. What this block sets is the wording of the
+    | mail that asks for the proof.
+    |
+    */
+    'verification' => [
+        /*
+         * The notification the framework's verification mail is rendered through.
+         *
+         * Auth Kit's own `Notifications\ConfirmEmail` by default, applied with
+         * `VerifyEmail::toMailUsing()`, so the **signed URL still comes from the framework** and
+         * nothing here assembles a path or needs a confirmation column of its own.
+         *
+         * `null` leaves Laravel's own wording in place. A class of your own must implement
+         * `Contracts\VerificationMailInterface`, which declares exactly what this package does to
+         * it -- construct it with the signed URL, ask it for `toMail($notifiable)` -- and one that
+         * does not is refused at boot rather than at the moment somebody is waiting for mail. It
+         * need not be a notification: nothing here sends it through the notification channel.
+         *
+         * This key replaces one named `notification` that pointed at a notification from
+         * beyondcode/laravel-email-confirmation, read by nothing in this package.
+         */
+        'notification' => Simtabi\Laranail\AuthKit\Notifications\ConfirmEmail::class,
     ],
 
     // Browser clients may supply a verification page URL containing {token}.
@@ -422,6 +480,50 @@ return [
         'max_attempts'     => env(key: 'AUTHKIT_ONE_TIME_CODES_MAX_ATTEMPTS', default: 5),
         'connection'       => null,
         'table'            => 'authkit_one_time_codes',
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Usernames
+    |--------------------------------------------------------------------------
+    |
+    | Tracking for the handle `login.identifiers` can authenticate against, built the way password
+    | history is: a reserve window on handles somebody has given up, a cooldown on how often one
+    | account may change its own, and a timeline an account page can show.
+    |
+    */
+    'usernames' => [
+        /*
+         * Keep a row per released handle, in authkit's own table.
+         *
+         * Off by default: it is a new record about people, kept in clear, and that is a choice an
+         * application makes rather than inherits. On, `php artisan migrate` must have created
+         * `authkit_username_history` -- a missing table is reported with the command to run, never
+         * swallowed.
+         */
+        'history' => (bool) env(key: 'AUTHKIT_USERNAMES_HISTORY', default: false),
+
+        /*
+         * How long a released handle is refused to any other account, in days. 0 reserves nothing.
+         *
+         * A handle somebody gave up last week still points at them in other people's links and
+         * screenshots, so handing it straight to a stranger is an impersonation surface that a
+         * uniqueness constraint cannot see. The account's own earlier handles are never refused.
+         */
+        'reserve_days' => (int) env(key: 'AUTHKIT_USERNAMES_RESERVE_DAYS', default: 30),
+
+        /*
+         * How long an account must wait between its own username changes, in days. 0 is no wait.
+         *
+         * Read from `username_set_at`, which the publish-only
+         * `laranail::authkit-username-migrations` adds. Without that column every change is
+         * permitted: the column cannot tell an account that has never changed its handle from one
+         * whose change nobody recorded, and the permissive answer is the honest one.
+         */
+        'change_every_days' => (int) env(key: 'AUTHKIT_USERNAMES_CHANGE_EVERY_DAYS', default: 0),
+
+        'connection' => null,
+        'table'      => 'authkit_username_history',
     ],
 
     /*

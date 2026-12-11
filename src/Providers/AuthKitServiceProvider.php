@@ -105,6 +105,13 @@ class AuthKitServiceProvider extends PackageServiceProvider
                 paths: ['database/migrations/password-change' => database_path(path: 'migrations')],
                 tag: 'laranail::authkit-password-change-migrations',
             )
+            // Publish-only, for the same reason as the password-change directory above: it alters
+            // the application's users table. The username history table is not here -- that one is
+            // authkit's own, created by the tables migration `php artisan migrate` loads.
+            ->publish(
+                paths: ['database/migrations/username-change' => database_path(path: 'migrations')],
+                tag: 'laranail::authkit-username-migrations',
+            )
             // Publish-only too, and the only directory published under the application skeleton's own
             // file names, so that it replaces those files. `laranail::authkit.install-base` lists
             // what it replaces before publishing; loadPackageMigrations() leaves it out.
@@ -148,6 +155,7 @@ class AuthKitServiceProvider extends PackageServiceProvider
         $this->app->bind(Contracts\AccountStatusInterface::class, Services\AccountStatus::class);
         $this->app->bind(Contracts\ChosenPasswordsInterface::class, Services\ChosenPasswords::class);
         $this->app->bind(Contracts\PasswordHistoryInterface::class, Services\PasswordHistory::class);
+        $this->app->bind(Contracts\UsernameHistoryInterface::class, Services\UsernameHistory::class);
         $this->app->bind(Contracts\StartPasswordlessLoginInterface::class, Actions\StartPasswordlessLogin::class);
         $this->app->bind(Contracts\CompletePasswordlessLoginInterface::class, Actions\CompletePasswordlessLogin::class);
         $this->app->bind(abstract: Contracts\LogoutUserInterface::class, concrete: Actions\LogoutUser::class);
@@ -240,6 +248,7 @@ class AuthKitServiceProvider extends PackageServiceProvider
     {
         $this->registerRateLimiters();
         $this->loadPackageMigrations();
+        $this->registerVerificationNotification();
 
         // Passkeys, social providers and pending browser MFA may call a session guard directly.
         // Reject those sign-ins too, undoing the guard's staged session/remember-cookie changes.
@@ -274,6 +283,33 @@ class AuthKitServiceProvider extends PackageServiceProvider
             // A browser's lock and lifetime start afresh at every sign-in.
             $sessions->signedIn($this->app->make(\Illuminate\Http\Request::class));
             $sessions->enforceBrowserSessionCap($event->user);
+        });
+
+        // Fortify's endpoint and EmailVerificationRequest::fulfill() both raise Verified, so
+        // relaying it once gives a listener one event to watch whichever of them ran. Writing the
+        // column does not raise it (markEmailAsVerified() only saves), so an application proving
+        // an address that way dispatches Verified itself -- which this relay then carries.
+        $this->app->make(EventDispatcher::class)->listen(\Illuminate\Auth\Events\Verified::class, function (\Illuminate\Auth\Events\Verified $event): void {
+            // The event's user is a MustVerifyEmail, which says nothing about identifiers: the
+            // contract declares four address methods and no key. Read it the way Support\AccountKey
+            // reads an account, and relay nothing for a user that can name neither -- an event
+            // whose userId was an empty string would be worse than no event.
+            $user = $event->user;
+            $id = match (true) {
+                $user instanceof \Illuminate\Database\Eloquent\Model        => $user->getKey(),
+                $user instanceof \Illuminate\Contracts\Auth\Authenticatable => $user->getAuthIdentifier(),
+                default                                                     => null,
+            };
+
+            if ($id === null || $id === '') {
+                return;
+            }
+
+            $this->app->make(EventDispatcher::class)->dispatch(new \Simtabi\Laranail\AuthKit\Events\EmailConfirmed(
+                $user::class,
+                (string) $id,
+                \Carbon\CarbonImmutable::now()->toIso8601String(),
+            ));
         });
 
         // A write to a policy value in laranail/settings is announced as a PolicySettingChanged, for
@@ -352,6 +388,49 @@ class AuthKitServiceProvider extends PackageServiceProvider
      * A published copy keeps the shipped file name, and the migrator keys migrations by name, so an
      * application that already published and ran these sees each as done and nothing runs twice.
      */
+    /**
+     * Render the framework's verification mail through `verification.notification`.
+     *
+     * `toMailUsing()` hands the callback the signed URL the framework built, so the notification
+     * never assembles a path and the proof keeps its signature, its expiry and its binding to the
+     * account and the address. `null` leaves Laravel's own wording in place.
+     *
+     * A class that is not a notification is refused here, at boot, rather than at the moment
+     * somebody is waiting for the mail: a typo in a config key must not turn into a 500 on the one
+     * request that was asking for a proof.
+     */
+    private function registerVerificationNotification(): void
+    {
+        $notification = $this->app->make(ConfigRepository::class)->get('laranail.authkit.verification.notification');
+
+        if ($notification === null || $notification === '') {
+            // Cleared, not skipped. `VerifyEmail::$toMailCallback` is a process-wide static that
+            // nothing resets, so returning early would leave whatever an earlier boot installed in
+            // place -- which in a queue worker, under Octane, or in a test suite means the setting
+            // reads as ignored. Measured 2026-12-11: the case asserting Laravel's own wording
+            // failed for exactly that reason until this branch cleared the callback.
+            // The parameter is untyped at run time and only its docblock names a Closure, so null
+            // is accepted; it is also the only way back to the framework's own mail, since the
+            // static it sets has no other reset. The ignore's reason must fit one line.
+            // @phpstan-ignore argument.type (null clears a static the framework never resets)
+            \Illuminate\Auth\Notifications\VerifyEmail::toMailUsing(null);
+
+            return;
+        }
+
+        if (! is_string($notification) || ! is_a($notification, Contracts\VerificationMailInterface::class, allow_string: true)) {
+            throw new InvalidArgumentException(sprintf(
+                'laranail.authkit.verification.notification must name a class implementing %s, or be null. Given: %s.',
+                Contracts\VerificationMailInterface::class,
+                is_string($notification) ? $notification : get_debug_type($notification),
+            ));
+        }
+
+        \Illuminate\Auth\Notifications\VerifyEmail::toMailUsing(
+            static fn (object $notifiable, string $url): \Illuminate\Notifications\Messages\MailMessage => new $notification($url)->toMail($notifiable),
+        );
+    }
+
     private function loadPackageMigrations(): void
     {
         if (! (bool) $this->app->make(ConfigRepository::class)->get('laranail.authkit.run_migrations', true)) {

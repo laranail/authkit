@@ -3,8 +3,10 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
 use Simtabi\Laranail\AuthKit\Commands\InstallBaseCommand;
+use Simtabi\Laranail\Package\Tools\Testing\TestCredentials;
 
 /**
  * The base migrations run on a scratch database of their own, because they create the `users` table
@@ -189,5 +191,64 @@ it('composes with the two-factor migration, which then adds only authkit\'s own 
         $added = array_values(array_diff(Schema::getColumnListing('users'), $before));
 
         expect($added)->toBe(['two_factor_method']);
+    });
+});
+
+it('creates the name columns beside name, never instead of it', function (): void {
+    onScratchDatabase(function (): void {
+        foreach (baseMigrations() as $migration) {
+            $migration->up();
+        }
+
+        // `name` is what Fortify's registration writes and what UpdateUserProfileInformation
+        // updates, so a change that replaces it with firstname/lastname breaks both. It is listed
+        // first deliberately: this case exists because that replacement was once proposed.
+        expect(Schema::hasColumn('users', 'name'))->toBeTrue();
+
+        foreach (['firstname', 'lastname', 'username'] as $column) {
+            expect(Schema::hasColumn('users', $column))->toBeTrue();
+        }
+
+        // The three additions are nullable: an application that collects one display name must not
+        // be forced to invent two halves of it, and one that never uses usernames must not be
+        // forced to invent those either.
+        $nullable = collect(Schema::getColumns('users'))
+            ->filter(fn (array $column): bool => in_array($column['name'], ['firstname', 'lastname', 'username'], true))
+            ->every(fn (array $column): bool => $column['nullable'] === true);
+
+        expect($nullable)->toBeTrue('firstname, lastname and username must be nullable');
+        expect(collect(Schema::getColumns('users'))->firstWhere('name', 'name')['nullable'])->toBeFalse();
+    });
+});
+
+it('makes username unique, because an identifier can be looked up against it', function (): void {
+    onScratchDatabase(function (): void {
+        foreach (baseMigrations() as $migration) {
+            $migration->up();
+        }
+
+        $unique = collect(Schema::getIndexes('users'))
+            ->filter(fn (array $index): bool => $index['columns'] === ['username'])
+            ->contains(fn (array $index): bool => $index['unique'] === true);
+
+        expect($unique)->toBeTrue('username must carry a unique index');
+
+        // The constraint is the point, so prove the database enforces it rather than trusting the
+        // index listing: two accounts cannot hold the same handle.
+        // Generated per run: a literal here is reported as a leaked credential by the scanners,
+        // whatever its strength, and the value plays no part in what is being asserted.
+        $hash = Hash::make(TestCredentials::password());
+
+        DB::table('users')->insert(['name' => 'Ama', 'username' => 'ama', 'email' => 'ama@example.test', 'password' => $hash]);
+
+        expect(fn () => DB::table('users')->insert([
+            'name' => 'Kofi', 'username' => 'ama', 'email' => 'kofi@example.test', 'password' => $hash,
+        ]))->toThrow(Illuminate\Database\UniqueConstraintViolationException::class);
+
+        // And any number of accounts may have none: nullable and unique coexist on every driver.
+        DB::table('users')->insert(['name' => 'No handle', 'email' => 'a@example.test', 'password' => $hash]);
+        DB::table('users')->insert(['name' => 'Also none', 'email' => 'b@example.test', 'password' => $hash]);
+
+        expect(DB::table('users')->whereNull('username')->count())->toBe(2);
     });
 });

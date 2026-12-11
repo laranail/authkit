@@ -75,16 +75,18 @@ default, which must exist when the migration runs.
 
 ## The migration `php artisan migrate` does not run
 
-One migration is publish-only: the package never hands it to the migrator, so installing or upgrading
-authkit does not alter the users table for it.
+Two migrations are publish-only: the package never hands them to the migrator, so installing or
+upgrading authkit does not alter the users table for either.
 
 | Table or columns | Used by | Tag |
 | --- | --- | --- |
 | `password_change_required_at` on the user model's table | [Forcing a password change](passwords.md#forcing-a-password-change) | `laranail::authkit-password-change-migrations` |
 | `password_set_at` on the user model's table | [Whether a password was chosen](passwords.md#whether-a-password-was-chosen) | `laranail::authkit-password-change-migrations` |
+| `username_set_at` on the user model's table | [The username cooldown](usernames.md#the-cooldown) | `laranail::authkit-username-migrations` |
 
 ```bash
 php artisan vendor:publish --tag=laranail::authkit-password-change-migrations
+php artisan vendor:publish --tag=laranail::authkit-username-migrations
 php artisan migrate
 ```
 

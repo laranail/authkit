@@ -44,10 +44,11 @@ class LoginController extends AbstractAttemptEmailPasswordLoginController
         );
 
         $response = match ($result->status) {
-            AuthStatus::Locked    => $this->lockedResponse($result),
-            AuthStatus::Passed    => $this->apiPassed(result: $result),
-            AuthStatus::Failed    => $this->failedResponse($result),
-            AuthStatus::Throttled => $this->throttledResponse($result),
+            AuthStatus::Locked      => $this->lockedResponse($result),
+            AuthStatus::Passed      => $this->apiPassed(result: $result),
+            AuthStatus::Failed      => $this->failedResponse($result),
+            AuthStatus::Throttled   => $this->throttledResponse($result),
+            AuthStatus::Unconfirmed => $this->unconfirmedResponse($result),
         };
 
         // A sign-in counts once it completes. A 202 means the password passed and a second factor

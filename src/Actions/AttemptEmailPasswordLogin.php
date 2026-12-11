@@ -9,9 +9,12 @@ use Illuminate\Http\Request;
 use Illuminate\Cache\RateLimiter;
 use Illuminate\Contracts\Auth\UserProvider;
 use Simtabi\Laranail\AuthKit\Support\AuthKit;
+use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Simtabi\Laranail\AuthKit\Enums\AuthStatus;
 use Simtabi\Laranail\AuthKit\Support\AuthResult;
 use Illuminate\Contracts\Auth\Factory as AuthFactory;
+use Simtabi\Laranail\AuthKit\Support\EmailVerification;
 use Simtabi\Laranail\AuthKit\Contracts\AccountLockoutInterface;
 use Simtabi\Laranail\AuthKit\Contracts\AttemptEmailPasswordLoginInterface;
 
@@ -54,17 +57,77 @@ class AttemptEmailPasswordLogin implements AttemptEmailPasswordLoginInterface
             userAgent: $request->userAgent(),
         );
 
-        if ($result->isPassed()) {
+        // An unconfirmed result clears the limiter as a passed one does, and never hits it: the
+        // password was correct, so counting it would lock an account out of the one thing it can
+        // still do -- read its email and come back -- and an attacker who already has the password
+        // gains nothing from the attempt either way.
+        if ($result->isPassed() || $result->status === AuthStatus::Unconfirmed) {
             $this->limiter->clear(key: $key);
         } else {
             $this->limiter->hit(key: $key, decaySeconds: $decaySeconds);
+        }
+
+        if (! $result->isPassed()) {
             $this->events->dispatch(new \Simtabi\Laranail\AuthKit\Events\AuthenticationFailed(
                 $guard,
-                $result->status === AuthStatus::Locked ? 'locked' : 'invalid_credentials',
+                match ($result->status) {
+                    AuthStatus::Locked      => 'locked',
+                    AuthStatus::Unconfirmed => 'email_unconfirmed',
+                    default                 => 'invalid_credentials',
+                },
             ));
         }
 
         return $result;
+    }
+
+    /**
+     * Refuse a sign-in whose address is still unproven, or null to let it through.
+     *
+     * Off by default (`login.require_verified_email`), so nothing changes for an application that
+     * does not ask for this. On, it needs the user model to implement `MustVerifyEmail`, which is
+     * what `Support\EmailVerification` reads and what the framework's own `verified` middleware
+     * reads: a model without the contract has no unproven addresses, so the gate cannot refuse
+     * anybody and `docs/login.md` says so.
+     *
+     * The refusal sends the verification mail itself, within a cooldown. The alternative was a 403
+     * naming the resend endpoint, and that endpoint is behind `AuthKit::apiTokenMiddleware()` --
+     * a client refused a sign-in holds no token, so it could never reach it. Rather than mint a
+     * token for an account that has not proved its address, the attempt that is refused is the
+     * resend.
+     */
+    private function unconfirmed(Authenticatable $user): ?AuthResult
+    {
+        if (! (bool) $this->config->get('laranail.authkit.login.require_verified_email', false)) {
+            return null;
+        }
+
+        // The instanceof is redundant beside `pending()`, which asks it too, and is here so the
+        // analyser can narrow to the contract that declares `sendEmailVerificationNotification()`.
+        if (! $user instanceof MustVerifyEmail || ! EmailVerification::pending($user)) {
+            return null;
+        }
+
+        $cooldown = max(0, (int) $this->config->get(
+            'laranail.authkit.login.verification_resend_cooldown_seconds',
+            120,
+        ));
+
+        // Keyed on the account, not on the address or the IP: the mailbox is what is being spared,
+        // and an account reachable from several addresses is still one mailbox per account here.
+        $key = 'authkit:verification-resend:' . $user->getAuthIdentifier();
+
+        if ($cooldown > 0 && $this->limiter->tooManyAttempts(key: $key, maxAttempts: 1)) {
+            return AuthResult::unconfirmed($user, resendAvailableInSeconds: $this->limiter->availableIn(key: $key));
+        }
+
+        if ($cooldown > 0) {
+            $this->limiter->hit(key: $key, decaySeconds: $cooldown);
+        }
+
+        $user->sendEmailVerificationNotification();
+
+        return AuthResult::unconfirmed($user, verificationSent: true, resendAvailableInSeconds: $cooldown > 0 ? $cooldown : null);
     }
 
     /**
@@ -109,7 +172,10 @@ class AttemptEmailPasswordLogin implements AttemptEmailPasswordLoginInterface
                 if ($remaining === 0) {
                     $this->passwordChanges->flagIfBreached($user, $password);
 
-                    return AuthResult::passed($user);
+                    // After the lockout counter is cleared and the breach flag is written: the
+                    // password was right, so everything a correct password earns has happened. The
+                    // only thing withheld is the sign-in itself.
+                    return $this->unconfirmed($user) ?? AuthResult::passed($user);
                 }
                 $retryAfter = max($retryAfter, $remaining);
             }
