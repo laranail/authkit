@@ -18,6 +18,15 @@ return [
     // 'move' puts them in database/migrations/_replaced-by-authkit, 'delete' removes them, and
     // 'keep' leaves them where they are. The command's --existing option overrides this for one run.
     // Whichever you pick, it lists the files and asks first, and no table or row is touched.
+    // Whether `php artisan migrate:rollback` may run authkit's own `down()` methods, which drop the
+    // columns holding every enrolled two-factor secret and recovery code, the tables holding issued
+    // tokens and passkeys, and -- for the base migrations -- the users table itself. The schema comes
+    // back on the next migrate; the rows do not. Rollback is allowed without this in the local,
+    // development, dev and testing environments, where rebuilding the schema is the normal workflow.
+    'rollback' => [
+        'allowed' => (bool) env(key: 'AUTHKIT_ROLLBACK_ALLOWED', default: false),
+    ],
+
     'base_migrations' => [
         'existing' => env(key: 'AUTHKIT_BASE_MIGRATIONS_EXISTING', default: 'move'),
     ],

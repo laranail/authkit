@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Database\Migrations\Migration;
+use Simtabi\Laranail\AuthKit\Support\RollbackGuard;
 use Simtabi\Laranail\AuthKit\Support\UserModelResolver;
 
 /**
@@ -54,6 +55,8 @@ return new class extends Migration
 
     public function down(): void
     {
+        RollbackGuard::assertPermitted('drop the password-change columns');
+
         $user = $this->userModel();
         $schema = Schema::connection($user->getConnectionName());
 

@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Database\Migrations\Migration;
+use Simtabi\Laranail\AuthKit\Support\RollbackGuard;
 
 /*
  * Sanctum's token table, for an application that never published Sanctum's own migration.
@@ -48,6 +49,8 @@ return new class extends Migration
         if ($this->sanctumMigrationHasRun()) {
             return;
         }
+
+        RollbackGuard::assertPermitted('drop the personal access token table');
 
         Schema::dropIfExists('personal_access_tokens');
     }

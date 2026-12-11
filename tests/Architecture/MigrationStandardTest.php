@@ -83,3 +83,88 @@ it('gives every migration a down()', function (): void {
         expect(authKitMigrationCode($file))->toContain('function down(');
     }
 });
+
+it('guards every rollback that destroys something', function (): void {
+    $destructive = [];
+    $unguarded = [];
+
+    foreach (authKitMigrationFiles() as $file) {
+        $code = authKitMigrationCode($file);
+        $position = strpos($code, 'function down(');
+        $down = $position === false ? '' : substr($code, $position);
+
+        if (! preg_match('/dropColumn\(|dropIfExists\(|->drop\(|dropConfigured\(/', $down)) {
+            continue;
+        }
+
+        $destructive[] = basename($file);
+
+        if (! str_contains($code, 'RollbackGuard::assertPermitted(')) {
+            // Named rather than asserted one by one, so a failure lists every file at once. A
+            // message passed to toContain() would be read as a second needle, not as a message.
+            $unguarded[] = basename($file);
+        }
+    }
+
+    // Non-vacuity: 7 of the 8 migrations destroy something on rollback. The eighth is the two-factor
+    // upgrade, whose down() does nothing, so a pattern that stopped matching must fail here.
+    expect($destructive)->toHaveCount(7)
+        ->and($unguarded)->toBe([]);
+});
+
+it('reads the migration ledger through the framework, not a table it names itself', function (): void {
+    $readers = 0;
+
+    foreach (authKitMigrationFiles() as $file) {
+        $code = authKitMigrationCode($file);
+
+        if (! str_contains($code, 'migration.repository')) {
+            // A migration that does not need the ledger must not query one either.
+            expect($code)->not->toMatch('/table\(\s*\x27migrations\x27/', basename($file) . ' queries a ledger table it names itself');
+
+            continue;
+        }
+
+        $readers++;
+
+        // The table name and the connection belong to the application (database.migrations), so a
+        // query against a literal `migrations` answers "nothing has run" for anyone who moved it --
+        // and in both of these migrations that answer drops data that is not theirs.
+        expect($code)->not->toMatch('/table\(\s*\x27migrations\x27/')
+            ->and($code)->not->toContain("hasTable('migrations')")
+            // `_` is a single-character wildcard in SQL LIKE, so the suffix is matched in PHP.
+            ->and($code)->not->toContain("'like'");
+    }
+
+    expect($readers)->toBe(2);
+});
+
+it('keeps authkit\'s own enums and services out of frozen migrations', function (): void {
+    $offenders = [];
+    $inspected = 0;
+
+    foreach (authKitMigrationFiles() as $file) {
+        $code = authKitMigrationCode($file);
+        $inspected++;
+
+        // A migration is frozen history: a value renamed or removed in an enum, or a service whose
+        // signature changes, must not change what an already-run migration does, nor stop it loading.
+        foreach (['Enums\\', 'Services\\', 'Actions\\', 'Models\\'] as $namespace) {
+            if (str_contains($code, $namespace)) {
+                $offenders[] = basename($file) . ' uses ' . $namespace;
+            }
+        }
+
+        preg_match_all('/use Simtabi\\\\Laranail\\\\AuthKit\\\\([A-Za-z\\\\]+);/', (string) file_get_contents($file), $matches);
+
+        foreach ($matches[1] as $imported) {
+            // The two seams a migration may use, both small and deliberately stable.
+            if (! in_array($imported, ['Support\\UserModelResolver', 'Support\\RollbackGuard'], true)) {
+                $offenders[] = basename($file) . ' imports ' . $imported;
+            }
+        }
+    }
+
+    expect($inspected)->toBe(8)
+        ->and($offenders)->toBe([]);
+});

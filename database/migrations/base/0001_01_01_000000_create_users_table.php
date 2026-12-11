@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Database\Migrations\Migration;
+use Simtabi\Laranail\AuthKit\Support\RollbackGuard;
 
 /**
  * The users, password-reset and sessions tables, as Laravel's application skeleton creates them.
@@ -84,6 +85,8 @@ return new class extends Migration
 
     public function down(): void
     {
+        RollbackGuard::assertPermitted('drop the users, password-reset and sessions tables');
+
         Schema::dropIfExists('sessions');
         Schema::dropIfExists('password_reset_tokens');
         Schema::dropIfExists('users');

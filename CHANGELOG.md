@@ -7,6 +7,30 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added -- a rollback that destroys authentication data asks first
+
+- `Support\RollbackGuard` refuses `php artisan migrate:rollback` of authkit's own migrations outside
+  the `local`, `development`, `dev` and `testing` environments. **This is a behaviour change**: a
+  rollback that used to run in production now throws, and
+  `laranail.authkit.rollback.allowed` (`AUTHKIT_ROLLBACK_ALLOWED`) is the way through.
+- Why it exists: `migrate:rollback` is one keystroke from `migrate`, and these `down()` methods drop
+  the columns holding every enrolled two-factor secret and recovery code, the tables holding issued
+  tokens and passkeys, and -- in the base migrations -- the `users` table itself. Nothing in the
+  framework asks whether that is intended, and the schema comes back on the next migrate while the
+  rows do not.
+- The call is the first line of each `down()`, so nothing is dropped before the refusal, and the
+  message names what it refused, the environment it refused in, and the setting that allows it. Seven
+  of the eight migrations carry it; the eighth is the two-factor upgrade, whose `down()` does nothing.
+- `testing` is on the list because this suite rebuilds its schema on every run, and `local` is where
+  a developer rebuilds all day. The switch is read with `config()`, not `env()`: `config:cache` is
+  routine on exactly the servers where the guard matters, and `env()` reads null once the
+  configuration is cached, which would shut the escape hatch at the worst moment. Both are guarded,
+  and four breaks were proven red.
+- `tests/Architecture/MigrationStandardTest.php` gained three rules, each proven able to fail: every
+  `down()` that destroys something calls the guard (7 of 8, counted); the migration ledger is read
+  through the framework rather than a table named in the migration; and no migration imports an enum,
+  service, action or model of authkit's own, since a migration is frozen history.
+
 ### Changed -- the legacy enum repair is its own migration
 
 - `database/migrations/two-factor-upgrade/2026_12_11_000200_relax_two_factor_method_column_on_users_table.php`

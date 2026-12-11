@@ -59,9 +59,7 @@ return new class extends Migration
      * that accepts more values than before harms no application. The column itself belongs to the
      * two-factor migration, whose own `down()` drops it.
      */
-    public function down(): void
-    {
-    }
+    public function down(): void {}
 
     /** MySQL and MariaDB report the native type, so the enum is visible without reading any DDL. */
     private function relaxNativeEnum(string $table, ?string $connection): void

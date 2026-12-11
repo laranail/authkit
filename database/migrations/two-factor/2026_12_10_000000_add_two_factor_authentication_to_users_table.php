@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Database\Migrations\Migration;
+use Simtabi\Laranail\AuthKit\Support\RollbackGuard;
 use Simtabi\Laranail\AuthKit\Support\UserModelResolver;
 
 /**
@@ -89,6 +90,8 @@ return new class extends Migration
      */
     public function down(): void
     {
+        RollbackGuard::assertPermitted('drop the two-factor columns');
+
         [$table, $connection] = $this->users();
         $schema = Schema::connection($connection);
 
@@ -182,5 +185,4 @@ return new class extends Migration
 
         return $instance;
     }
-
 };
