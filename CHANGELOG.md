@@ -7,6 +7,21 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added -- a base user and base migrations
+
+- `Models\User`, the account an application extends: Sanctum tokens, passkeys, notifications and a
+  hashed password, with `two_factor_secret` and `two_factor_recovery_codes` hidden from arrays and
+  JSON. `UserFactory` (`unverified()`, `withPassword()`) builds the subclass it is called on. Its
+  default password is generated per process, not the skeleton's `'password'`.
+- Publish-only `database/migrations/base`, tag `laranail::authkit-base-migrations`: the skeleton's
+  users, cache and jobs migrations under the skeleton's own file names, each table created only when
+  absent. `php artisan laranail::authkit.install-base` lists the application's migrations that create
+  only those tables, asks before moving them to `database/migrations/_replaced-by-authkit`, then
+  publishes. `--dry-run` changes nothing. What happens to those files is `laranail.authkit.base_migrations.existing`
+  (`AUTHKIT_BASE_MIGRATIONS_EXISTING`, or `--existing=` for one run): `move` (default), `delete` or `keep`.
+  No table or row is touched. See
+  [base user and base migrations](docs/base-user.md).
+
 ### Changed -- one password-change migration
 
 - The two publish-only migrations in `database/migrations/password-change` (`password_change_required_at`

@@ -36,9 +36,17 @@ parameters:
 			count: 1
 			path: src/Http/Middleware/AuthorizeForGuard.php
 
+		# The trait is analysed now that Models\User uses it, and PasskeyMorphMany's template types do not
+		# line up with HasMany<Passkey>. The relation is covered by the passkey tests; the code is unchanged.
 		-
-			message: '#^Trait Simtabi\\Laranail\\AuthKit\\PasskeyAuthenticatable is used zero times and is not analysed\.$#'
-			identifier: trait.unused
+			message: '#^Method Simtabi\\Laranail\\AuthKit\\Models\\User\:\:passkeys\(\) should return Illuminate\\Database\\Eloquent\\Relations\\HasMany\<Laravel\\Passkeys\\Passkey, Illuminate\\Database\\Eloquent\\Model\> but returns Simtabi\\Laranail\\AuthKit\\Relations\\PasskeyMorphMany\.$#'
+			identifier: return.type
+			count: 1
+			path: src/PasskeyAuthenticatable.php
+
+		-
+			message: '#^Parameter \$query of class Simtabi\\Laranail\\AuthKit\\Relations\\PasskeyMorphMany constructor expects Illuminate\\Database\\Eloquent\\Builder\<Illuminate\\Database\\Eloquent\\Model\>, Illuminate\\Database\\Eloquent\\Builder\<Laravel\\Passkeys\\Passkey\> given\.$#'
+			identifier: argument.type
 			count: 1
 			path: src/PasskeyAuthenticatable.php
 

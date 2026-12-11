@@ -91,6 +91,7 @@ The documentation lives in this repository under [`docs/`](docs/).
 
 - [Installation](docs/installation.md) — requirements, the repositories block, publishing config
 - [Getting started](docs/getting-started.md) — authenticate a user with the core alone
+- [Base user and base migrations](docs/base-user.md) — extend authkit's user, and replace the skeleton's users, cache and jobs migrations
 - [Configuration](docs/configuration.md) — guard, rate limits, and Fortify features
 - [Architecture](docs/architecture.md) — layering, what is delegated to Fortify, the extension seams
 - [Extending AuthKit](docs/extending.md) — decorate or replace any service, limiter or setting from the application

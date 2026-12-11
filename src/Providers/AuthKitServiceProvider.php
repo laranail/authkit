@@ -51,6 +51,7 @@ class AuthKitServiceProvider extends PackageServiceProvider
             ->name('laranail/authkit')
             ->hasCommand(\Simtabi\Laranail\AuthKit\Commands\DoctorCommand::class)
             ->hasCommand(\Simtabi\Laranail\AuthKit\Commands\RequirePasswordChangeCommand::class)
+            ->hasCommand(\Simtabi\Laranail\AuthKit\Commands\InstallBaseCommand::class)
             ->publish(
                 paths: ['lang' => lang_path('vendor/laranail/authkit')],
                 tag: 'laranail::authkit-translations',
@@ -89,6 +90,13 @@ class AuthKitServiceProvider extends PackageServiceProvider
             ->publish(
                 paths: ['database/migrations/password-change' => database_path(path: 'migrations')],
                 tag: 'laranail::authkit-password-change-migrations',
+            )
+            // Publish-only too, and the only directory published under the application skeleton's own
+            // file names, so that it replaces those files. `laranail::authkit.install-base` lists
+            // what it replaces before publishing; loadPackageMigrations() leaves it out.
+            ->publish(
+                paths: ['database/migrations/base' => database_path(path: 'migrations')],
+                tag: 'laranail::authkit-base-migrations',
             );
     }
 

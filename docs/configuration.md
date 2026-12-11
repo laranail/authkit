@@ -16,6 +16,7 @@ Laravel's `mergeConfigFrom` merge is shallow.
 | `guard` | `web` | Session guard used by credential and Fortify flows. |
 | `user_model` | `null` | Optional explicit authenticatable model; otherwise resolved from the configured auth provider. |
 | `run_migrations` | `true` | Hand the package's migrations to the migrator, so `php artisan migrate` creates every table. `false` to publish and run your own copies. |
+| `base_migrations.existing` | `move` | What `laranail::authkit.install-base` does with the application's own users, cache and jobs migrations: `move` them aside, `delete` them, or `keep` them. See [base user](base-user.md#what-happens-to-your-existing-files). |
 | `login.field` | `email` | Input field containing the login identifier. |
 | `login.identifiers` | `['email']` | User columns checked in order; add application-owned `username` when needed. |
 | `registration.enabled` | `true` | Whether a password registration may create an account. See [registration](registration.md#who-may-register). |

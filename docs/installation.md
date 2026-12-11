@@ -83,6 +83,20 @@ php artisan migrate
 
 Without it, no account is treated as flagged, and the command that flags one explains how to add it.
 
+## Extend authkit's user, and replace the skeleton's migrations
+
+`Models\User` is the account an application extends, and the users, cache and jobs migrations are
+published under the skeleton's own file names so that they replace its files. The command lists what
+it replaces and asks first; nothing is deleted and no table is touched. See
+[Base user and base migrations](base-user.md).
+
+```bash
+php artisan laranail::authkit.install-base --dry-run
+php artisan laranail::authkit.install-base
+```
+
+The tag is `laranail::authkit-base-migrations`. It is publish-only, like the password-change one.
+
 ## Run your own copies instead
 
 Set `AUTHKIT_RUN_MIGRATIONS=false` and the package hands the migrator nothing. Publish the
