@@ -10,6 +10,11 @@ return new class extends Migration
 {
     public function up(): void
     {
+        // Created only when absent, so running this twice, or on a database that has the table, is safe.
+        if (Schema::hasTable('passkeys')) {
+            return;
+        }
+
         Schema::create(table: 'passkeys', callback: function (Blueprint $table): void {
             $table->id();
             $table->morphs(name: 'passkeyable');

@@ -7,6 +7,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed -- every migration is safe to run twice
+
+- The lockout, one-time-code, passkey, session-state and login-attempt migrations create their table
+  only when it is missing, like the rest. File names are unchanged, so nothing runs again. The
+  migration standard is written down in [architecture](docs/architecture.md#migrations) and enforced
+  by `tests/Architecture/MigrationStandardTest.php`.
+
 ### Added -- a base user and base migrations
 
 - `Models\User`, the account an application extends: Sanctum tokens, passkeys, notifications and a

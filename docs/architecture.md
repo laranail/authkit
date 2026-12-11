@@ -109,6 +109,34 @@ Social-provider account linking and verified-email checks are implemented by
 [`laranail/authkit-social-login`](https://github.com/laranail/authkit-social-login). The core exposes
 the provider contract and registry that package uses; it does not implement Socialite flows.
 
+
+## Migrations
+
+Every migration the package ships follows these rules, and `tests/Architecture/MigrationStandardTest.php`
+fails on a breach.
+
+1. **One file per table or feature.** Each directory under `database/migrations` holds one migration
+   and its name is the publish tag (`passkeys` is `laranail::authkit-passkey-migrations`). The one
+   exception is `base`, which holds the three files that replace the skeleton's.
+2. **The directory decides how it loads.** A directory is handed to the migrator by
+   `loadPackageMigrations()`, or it is publish-only and listed as such in
+   `MigrationsOutOfTheBoxTest`. A migration that alters the application's own table, or replaces one
+   of its files, is publish-only.
+3. **Every `up()` is safe to run twice.** It checks `hasTable` or `hasColumn` before it creates or
+   adds, so a database that already has the table, or an application that published an older copy,
+   is left as it is.
+4. **A released migration is not renamed or merged.** The migrator records migrations by name, so a
+   renamed file runs again on every existing install, and `migrate:rollback` of a batch that recorded
+   the old name reports it missing. A change ships as a new guarded file. Files are merged only
+   before the release that carries them.
+5. **A migration that replaces a framework file keeps the framework's file name**, so it takes that
+   file's place and is recorded as already run. `base` does this, and
+   `laranail::authkit.install-base` lists what it replaces first.
+6. **Removing the application's own files is the application's choice**: `move`, `delete` or `keep`
+   (`laranail.authkit.base_migrations.existing`), always listed before anything happens.
+7. **Every migration has a `down()`.** It drops only what that migration may drop: the two-factor
+   migration leaves Fortify's columns alone where Fortify's own migration ran.
+
 ---
 
 [← Docs index](../README.md#documentation)

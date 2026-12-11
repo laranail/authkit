@@ -17,8 +17,16 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::connection(config('laranail.authkit.one_time_codes.connection'))
-            ->create(config('laranail.authkit.one_time_codes.table', 'authkit_one_time_codes'), function (Blueprint $table): void {
+        $connection = config('laranail.authkit.one_time_codes.connection');
+        $name = config('laranail.authkit.one_time_codes.table', 'authkit_one_time_codes');
+
+        // Created only when absent, so running this twice, or on a database that has the table, is safe.
+        if (Schema::connection($connection)->hasTable($name)) {
+            return;
+        }
+
+        Schema::connection($connection)
+            ->create($name, function (Blueprint $table): void {
                 $table->id();
 
                 // Opaque to this table: the caller decides what an identifier is, and authkit's own

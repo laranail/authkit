@@ -10,8 +10,16 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::connection(config('laranail.authkit.suspicious_login.connection'))
-            ->create(config('laranail.authkit.suspicious_login.table', 'authkit_login_attempts'), function (Blueprint $table): void {
+        $connection = config('laranail.authkit.suspicious_login.connection');
+        $name = config('laranail.authkit.suspicious_login.table', 'authkit_login_attempts');
+
+        // Created only when absent, so running this twice, or on a database that has the table, is safe.
+        if (Schema::connection($connection)->hasTable($name)) {
+            return;
+        }
+
+        Schema::connection($connection)
+            ->create($name, function (Blueprint $table): void {
                 $table->id();
 
                 // The same digest lockout keys its counter on, so both features agree on what
