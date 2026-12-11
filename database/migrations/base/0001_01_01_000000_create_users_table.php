@@ -36,8 +36,20 @@ use Simtabi\Laranail\AuthKit\Support\RollbackGuard;
  * > publishes it: `php artisan laranail::authkit.install-base` says so before it writes anything.
  * > The columns are identical either way, so nothing is lost by dropping Fortify's copy.
  *
- * The other columns authkit's features add (a forced password change) come from their own migrations,
- * on top of this one.
+ * ## The name columns
+ *
+ * `name` is the skeleton's column and is required, because Fortify's registration writes it and
+ * `Actions\UpdateUserProfileInformation` updates it. `firstname` and `lastname` sit beside it and
+ * are nullable: an application that collects one display name should not have to invent two halves
+ * of it, and one that collects both can leave `name` to be composed from them.
+ *
+ * `username` is nullable and **unique**. `login.identifiers` can authenticate against it, so two
+ * accounts holding the same handle would make an identifier ambiguous and the lookup would resolve
+ * by insertion order. Nullable and unique coexist on every driver this package supports, because
+ * NULLs do not compare equal in any of them.
+ *
+ * The other columns authkit's features add (a forced password change, when a username was last
+ * chosen) come from their own migrations, on top of this one.
  */
 return new class extends Migration
 {
@@ -46,7 +58,24 @@ return new class extends Migration
         if (! Schema::hasTable('users')) {
             Schema::create('users', function (Blueprint $table): void {
                 $table->id();
+
+                // `name` stays, and stays required: it is what Laravel's skeleton creates, what
+                // Fortify's registration writes, and what `Actions\UpdateUserProfileInformation`
+                // updates. The three below are additions beside it, not a replacement for it.
                 $table->string('name');
+
+                // Nullable, because an application that only ever collects a single display name
+                // must not be forced to invent two halves of it. Fill them where the form asks.
+                $table->string('firstname')->nullable();
+                $table->string('lastname')->nullable();
+
+                // Unique, because `login.identifiers` can authenticate against this column: a
+                // second account holding the same handle would make the identifier ambiguous, and
+                // the lookup would resolve by insertion order. Nullable and unique together are
+                // what every supported driver needs here -- NULLs do not compare equal on sqlite,
+                // mysql, mariadb or pgsql, so any number of accounts may have no username at all.
+                $table->string('username')->nullable()->unique();
+
                 $table->string('email')->unique();
                 $table->timestamp('email_verified_at')->nullable();
                 $table->string('password');
