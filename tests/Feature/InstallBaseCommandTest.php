@@ -175,3 +175,25 @@ it('refuses a value it does not know and changes nothing', function (): void {
 
     expect(File::glob($this->migrations . '/*.php'))->toHaveCount(5);
 });
+
+it('names Fortify\'s published two-factor migration, and leaves it in place', function (): void {
+    $fortify = $this->migrations . '/2014_10_12_200000_add_two_factor_columns_to_users_table.php';
+    File::put($fortify, "<?php\nreturn new class {\n    public function up(): void\n    {\n        Schema::table('users', function () {});\n    }\n};\n");
+
+    $this->artisan('laranail::authkit.install-base', ['--force' => true])
+        ->expectsOutputToContain('2014_10_12_200000_add_two_factor_columns_to_users_table.php')
+        ->expectsOutputToContain('duplicate column name: two_factor_secret')
+        ->assertSuccessful();
+
+    // Removing another package's published file is the application's decision, not this command's.
+    expect(File::exists($fortify))->toBeTrue();
+});
+
+it('says nothing about Fortify when the application has no such migration', function (): void {
+    // The control for the case above: without it, a command that warned unconditionally would pass.
+    expect(File::glob($this->migrations . '/*add_two_factor_columns_to_users_table.php'))->toBe([]);
+
+    $this->artisan('laranail::authkit.install-base', ['--force' => true])
+        ->doesntExpectOutputToContain('duplicate column name')
+        ->assertSuccessful();
+});

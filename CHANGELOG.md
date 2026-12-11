@@ -7,6 +7,25 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed -- the base users table carries Fortify's two-factor columns
+
+- `database/migrations/base/0001_01_01_000000_create_users_table.php` creates `two_factor_secret`,
+  `two_factor_recovery_codes` and `two_factor_confirmed_at`, declared exactly as Fortify's own
+  migration declares them. An authkit application needs them anyway: `two_factor_secret` is what the
+  two-factor service reads on every sign-in, and without them the base table cannot hold a second
+  factor. `two_factor_method` stays with the two-factor migration, which now adds that column alone.
+- **Do not also run Fortify's published `add_two_factor_columns_to_users_table`.** Fortify publishes
+  that file rather than loading it, and it adds the three columns with no existence check, so on a
+  database where both run it fails with `duplicate column name: two_factor_secret` and stops the
+  whole `migrate` run. Delete it or do not publish it; the columns are identical either way.
+  `laranail::authkit.install-base` now names the file when the application has it, and leaves it in
+  place -- removing another package's published migration is the application's decision. An
+  application whose `users` table already exists is unaffected, since authkit's copy creates nothing
+  there.
+- The guard reads Fortify's own migration out of `vendor` and compares names and types against the
+  base table, so a Fortify release that adds a column or changes a type fails the suite instead of
+  leaving the base table short.
+
 ### Changed -- the five table migrations are one
 
 - The lockout, one-time-code, passkey, session-state and login-attempt migrations are one file,

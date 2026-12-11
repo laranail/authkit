@@ -97,6 +97,11 @@ php artisan laranail::authkit.install-base
 
 The tag is `laranail::authkit-base-migrations`. It is publish-only, like the password-change one.
 
+The base `users` table carries Fortify's three two-factor columns, so **do not also run Fortify's
+published `add_two_factor_columns_to_users_table`**: it adds them with no existence check and fails
+the whole `migrate` run on a duplicate column. The install command names that file if you have it.
+[Base user and base migrations](base-user.md) has the table and the reasoning.
+
 ## Run your own copies instead
 
 Set `AUTHKIT_RUN_MIGRATIONS=false` and the package hands the migrator nothing. Publish the
