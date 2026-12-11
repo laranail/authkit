@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Schema\Blueprint;
@@ -10,24 +9,24 @@ use Illuminate\Database\Migrations\Migration;
 use Simtabi\Laranail\AuthKit\Support\UserModelResolver;
 
 /**
- * Add the two-factor columns, and bring an older `two_factor_method` column up to date.
+ * Add the two-factor columns, each only where it is absent.
  *
- * Three of the four columns are also added by Fortify's own
- * `2014_10_12_200000_add_two_factor_columns_to_users_table`, which ships enabled in any application
- * using `laravel/fortify`. The two met at `duplicate column name: two_factor_secret` and neither
- * migration could run, so each column is added only when absent. `two_factor_method` is the one
- * column this package owns; the other three are Fortify's.
+ * Three of the four are also added by Fortify's own
+ * `2014_10_12_200000_add_two_factor_columns_to_users_table`, which an application using
+ * `laravel/fortify` may have published, and authkit's own base users table creates them too. The two
+ * met at `duplicate column name: two_factor_secret` and neither migration could run, so each column
+ * is added only when absent. `two_factor_method` is the one column this package owns; the other
+ * three are Fortify's.
  *
  * Releases before 0.2.0 created `two_factor_method` as `enum('none','totp')`, which refuses any
- * method added since. This migration replaces the two files that handled that (the create migration
- * and the one that relaxed the enum), so an application that ran either, both or neither ends in the
- * same place: all four columns present, and `two_factor_method` a plain string. A fresh install gets
- * the string straight away and the relax step finds no enum to change. Running it twice is safe.
+ * method added since. Repairing that is a different job on every driver and has nothing in common
+ * with adding a column, so it is its own migration:
+ * `two-factor-upgrade/2026_12_11_000200_relax_two_factor_method_column_on_users_table.php`, which
+ * reads the MySQL table-copy warning worth knowing before an upgrade. This file creates the column
+ * as a plain string, so a fresh install needs nothing from it.
  *
- * On MySQL and MariaDB relaxing an enum crosses type families, so it runs as `ALGORITHM=COPY`: a full
- * table copy under a metadata lock, on the application's own users table. Run it in a window, or
- * through gh-ost or pt-online-schema-change. PostgreSQL only drops a constraint, which is
- * catalog-only and instant; SQLite rebuilds the table, which Laravel does for any `change()` there.
+ * Running this twice is safe, and so is running it on an application that already published the two
+ * migrations this one replaces (0.2.0 created the columns, 0.2.1 relaxed the enum).
  */
 return new class extends Migration
 {
@@ -42,7 +41,6 @@ return new class extends Migration
     {
         [$table, $connection] = $this->users();
         $schema = Schema::connection($connection);
-        $driver = DB::connection($connection)->getDriverName();
 
         $schema->table($table, function (Blueprint $blueprint) use ($schema, $table): void {
             if (! $schema->hasColumn($table, 'two_factor_method')) {
@@ -74,14 +72,6 @@ return new class extends Migration
             }
         });
 
-        match ($driver) {
-            'mysql', 'mariadb' => $this->relaxNativeEnum($table, $connection),
-            'pgsql'            => $this->dropCheckConstraints($table, $connection),
-            'sqlite'           => $this->rebuildWithoutCheck($table, $connection),
-            default            => throw new RuntimeException(
-                "Driver [{$driver}] is not supported by laranail/authkit; see docs/installation.md.",
-            ),
-        };
     }
 
     /**
@@ -122,81 +112,6 @@ return new class extends Migration
         });
     }
 
-    /** MySQL and MariaDB report the native type, so the enum is visible without reading any DDL. */
-    private function relaxNativeEnum(string $table, ?string $connection): void
-    {
-        $column = collect(Schema::connection($connection)->getColumns($table))
-            ->firstWhere('name', 'two_factor_method');
-
-        if (($column['type_name'] ?? null) !== 'enum') {
-            return;
-        }
-
-        Schema::connection($connection)->table($table, function (Blueprint $blueprint): void {
-            // `change()` drops every modifier it does not restate, so the default is restated here.
-            // The column carries no comment, charset override or index today; re-check that before
-            // adding one rather than trusting this line.
-            $blueprint->string('two_factor_method', 20)->default('none')->change();
-        });
-    }
-
-    /**
-     * PostgreSQL compiles an enum to `varchar(255)` plus a CHECK, so only the CHECK must go.
-     *
-     * Each constraint is dropped by the name the catalog reports. A guessed
-     * `<table>_two_factor_method_check` is wrong as soon as a second unnamed check exists on the
-     * same column -- PostgreSQL names that one `..._check1` -- and `drop constraint if exists` then
-     * succeeds having dropped nothing, leaving the column refusing a new method with a green
-     * migration behind it.
-     */
-    private function dropCheckConstraints(string $table, ?string $connection): void
-    {
-        $constraints = DB::connection($connection)->select(
-            <<<'SQL'
-            select con.conname as name, pg_get_constraintdef(con.oid) as definition
-            from pg_constraint con
-            join pg_class rel on rel.oid = con.conrelid
-            join pg_namespace nsp on nsp.oid = rel.relnamespace
-            where rel.relname = ? and con.contype = 'c' and nsp.nspname = current_schema()
-            SQL,
-            [$table],
-        );
-
-        foreach ($constraints as $constraint) {
-            if (! str_contains((string) $constraint->definition, 'two_factor_method')) {
-                continue;
-            }
-
-            DB::connection($connection)->statement(sprintf(
-                'alter table %s drop constraint %s',
-                $this->wrap($table, $connection),
-                $this->wrap((string) $constraint->name, $connection),
-            ));
-        }
-    }
-
-    /**
-     * SQLite keeps the CHECK in the table's own DDL, which is the only place it can be read.
-     *
-     * `PRAGMA table_info` reports the declared type and omits the constraint entirely, so a check
-     * built on it would report every column clean.
-     */
-    private function rebuildWithoutCheck(string $table, ?string $connection): void
-    {
-        $ddl = (string) DB::connection($connection)->table('sqlite_master')
-            ->where('type', 'table')
-            ->where('name', $table)
-            ->value('sql');
-
-        if (! preg_match('/check\s*\(\s*"?two_factor_method"?/i', $ddl)) {
-            return;
-        }
-
-        Schema::connection($connection)->table($table, function (Blueprint $blueprint): void {
-            $blueprint->string('two_factor_method', 20)->default('none')->change();
-        });
-    }
-
     /**
      * Has Fortify's own two-factor migration run on this connection?
      *
@@ -210,7 +125,7 @@ return new class extends Migration
         $repository = app('migration.repository');
 
         // The framework's own ledger, not a query against a table named here. Reading
-        // `DB::table('migrations')` was wrong twice over, and both ways failed towards data loss:
+        // A query against a table named `migrations` here was wrong twice over, and both ways failed towards data loss:
         // an application that renames the ledger (`database.migrations`) looked like one where
         // nothing had run, and so did one whose migrator uses a connection of its own -- and a
         // "no" here means `down()` drops Fortify's three columns, with every enrolled secret in
@@ -268,8 +183,4 @@ return new class extends Migration
         return $instance;
     }
 
-    private function wrap(string $identifier, ?string $connection): string
-    {
-        return DB::connection($connection)->getQueryGrammar()->wrap($identifier);
-    }
 };

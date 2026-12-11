@@ -110,8 +110,18 @@ migrations you want, edit them if needed, and migrate:
 ```bash
 php artisan vendor:publish --tag=laranail::authkit-table-migrations
 php artisan vendor:publish --tag=laranail::authkit-two-factor-migrations
+php artisan vendor:publish --tag=laranail::authkit-two-factor-upgrade-migrations
 php artisan migrate
 ```
+
+`laranail::authkit-two-factor-upgrade-migrations` is needed only by an application upgrading from
+before 0.2.0, where `two_factor_method` was created as `enum('none','totp')` and refuses any method
+added since. It finds nothing to change on a fresh install.
+
+> **On MySQL and MariaDB that repair copies the whole `users` table.** Relaxing an enum crosses type
+> families, so it runs as `ALGORITHM=COPY`, under a metadata lock. Run it in a maintenance window, or
+> through `gh-ost` or `pt-online-schema-change`. PostgreSQL only drops a constraint, which is
+> catalog-only and instant; SQLite rebuilds the table, which Laravel does for any `change()` there.
 
 `laranail::authkit-table-migrations` publishes one file that creates the five tables authkit keeps for
 itself: account lockouts, one-time codes, passkeys, session states and login attempts. Releases up to

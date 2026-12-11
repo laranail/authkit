@@ -7,6 +7,29 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed -- the legacy enum repair is its own migration
+
+- `database/migrations/two-factor-upgrade/2026_12_11_000200_relax_two_factor_method_column_on_users_table.php`
+  now holds the repair for a `two_factor_method` column that a release before 0.2.0 created as
+  `enum('none','totp')`. The migration that adds the two-factor columns is three lines per column and
+  runs on every install; the repair is three driver-specific table rebuilds that only an application
+  upgrading from before 0.2.0 needs. Separated, each can be read, published and -- once no supported
+  release created that enum -- retired on its own.
+- It is loaded by `php artisan migrate` beside the two-factor directory, so an upgrading application
+  gets the repair exactly as it did when this was part of that migration, and it finds nothing to
+  change on a fresh install. Its publish tag is
+  `laranail::authkit-two-factor-upgrade-migrations`.
+- Its `down()` does nothing, on purpose: putting the enum back would refuse every row holding a
+  method it never allowed. The column belongs to the two-factor migration, whose own `down()` drops
+  it.
+- **On MySQL and MariaDB that repair copies the whole `users` table** (`ALGORITHM=COPY`, under a
+  metadata lock), so run it in a window or through `gh-ost` or `pt-online-schema-change`.
+  `docs/installation.md` says so where the tag is named.
+- A driver arm can only be exercised by a leg running that driver, and one machine runs one, so the
+  dispatch is also asserted from the file: a sqlite leg proves the MySQL and PostgreSQL paths are
+  still wired, and that an unsupported driver throws. All three proven red. The behavioural guard
+  holds too -- the columns migration must leave a legacy enum in place, and the upgrade must relax it.
+
 ### Fixed -- the two-factor migration wrote to the wrong database
 
 - `database/migrations/two-factor/2026_12_10_000000_add_two_factor_authentication_to_users_table.php`

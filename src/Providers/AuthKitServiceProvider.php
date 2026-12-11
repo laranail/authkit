@@ -90,6 +90,14 @@ class AuthKitServiceProvider extends PackageServiceProvider
                 paths: ['database/migrations/two-factor' => database_path(path: 'migrations')],
                 tag: 'laranail::authkit-two-factor-migrations',
             )
+            // Loaded like the two-factor directory above, because it repairs a column an older
+            // release of this package created: an application upgrading from before 0.2.0 gets the
+            // repair from `php artisan migrate`, as it did when this was part of that migration. It
+            // finds nothing to change on a fresh install.
+            ->publish(
+                paths: ['database/migrations/two-factor-upgrade' => database_path(path: 'migrations')],
+                tag: 'laranail::authkit-two-factor-upgrade-migrations',
+            )
             // Publish-only, unlike the migration tags above: it alters the application's users table, so it
             // runs only once the application has chosen to publish it. loadPackageMigrations()
             // deliberately leaves this directory out.
@@ -353,6 +361,7 @@ class AuthKitServiceProvider extends PackageServiceProvider
         $this->loadMigrationsFrom([
             $this->packagePath('database/migrations/tables'),
             $this->packagePath('database/migrations/two-factor'),
+            $this->packagePath('database/migrations/two-factor-upgrade'),
             $this->packagePath('database/migrations/tokens'),
         ]);
     }

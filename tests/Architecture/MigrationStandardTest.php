@@ -11,9 +11,9 @@ function authKitMigrationFiles(): array
     $files = glob(dirname(__DIR__, 2) . '/database/migrations/*/*.php');
 
     // Assert the size of what was inspected: a glob that stops matching must fail, not report clean.
-    // 7 files in 5 directories, measured 2026-12-11 with `ls database/migrations/*/*.php`.
-    expect($files)->toHaveCount(7)
-        ->and(glob(dirname(__DIR__, 2) . '/database/migrations/*', GLOB_ONLYDIR))->toHaveCount(5);
+    // 8 files in 6 directories, measured 2026-12-11 with `ls database/migrations/*/*.php`.
+    expect($files)->toHaveCount(8)
+        ->and(glob(dirname(__DIR__, 2) . '/database/migrations/*', GLOB_ONLYDIR))->toHaveCount(6);
 
     return $files;
 }
