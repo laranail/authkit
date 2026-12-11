@@ -138,3 +138,80 @@ it('drops the token table it made, and does not read its own row as Sanctum\'s',
 
     expect(Schema::hasTable('personal_access_tokens'))->toBeFalse();
 });
+
+/**
+ * A user model on a second database, with the same table name as the first.
+ *
+ * Both connections hold a table of this name, so a migration that ignores the connection still
+ * finds one to alter and silently changes the wrong database rather than erroring.
+ */
+final class SecondDatabaseUser extends Simtabi\Laranail\AuthKit\Models\User
+{
+    protected $connection = 'authkit_second';
+
+    protected $table = 'users';
+}
+
+/** A user model on a table of its own, to show the table is not the literal 'users'. */
+final class OtherTableUser extends Simtabi\Laranail\AuthKit\Models\User
+{
+    protected $table = 'authkit_accounts';
+}
+
+it('adds the two-factor columns on the user model\'s own connection', function (): void {
+    config()->set('database.connections.authkit_second', ['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => '']);
+    config()->set('laranail.authkit.user_model', SecondDatabaseUser::class);
+    config()->set('laranail.authkit.two_factor.table', null);
+
+    Schema::connection('authkit_second')->create('users', function (Blueprint $blueprint): void {
+        $blueprint->id();
+    });
+
+    try {
+        $before = Schema::getColumnListing('users');
+
+        authKitTwoFactorMigration()->up();
+
+        expect(Schema::connection('authkit_second')->hasColumns('users', [
+            'two_factor_method', 'two_factor_secret', 'two_factor_recovery_codes', 'two_factor_confirmed_at',
+        ]))->toBeTrue()
+            ->and(Schema::getColumnListing('users'))->toBe($before, 'The default connection must be untouched.');
+    } finally {
+        Schema::connection('authkit_second')->drop('users');
+        DB::purge('authkit_second');
+    }
+});
+
+it('adds them to the user model\'s own table when no table is configured', function (): void {
+    config()->set('laranail.authkit.user_model', OtherTableUser::class);
+    config()->set('laranail.authkit.two_factor.table', null);
+
+    Schema::create('authkit_accounts', function (Blueprint $blueprint): void {
+        $blueprint->id();
+    });
+
+    $before = Schema::getColumnListing('users');
+
+    authKitTwoFactorMigration()->up();
+
+    expect(Schema::hasColumn('authkit_accounts', 'two_factor_secret'))->toBeTrue()
+        // A literal 'users' default sent the columns to a table the two-factor service never reads.
+        ->and(Schema::getColumnListing('users'))->toBe($before);
+});
+
+it('still takes the configured table over the model\'s own', function (): void {
+    config()->set('laranail.authkit.user_model', OtherTableUser::class);
+    config()->set('laranail.authkit.two_factor.table', 'authkit_configured_users');
+
+    Schema::create('authkit_configured_users', function (Blueprint $blueprint): void {
+        $blueprint->id();
+    });
+    Schema::create('authkit_accounts', function (Blueprint $blueprint): void {
+        $blueprint->id();
+    });
+
+    authKitTwoFactorMigration()->up();
+
+    expect(Schema::hasColumn('authkit_configured_users', 'two_factor_secret'))->toBeTrue()
+        ->and(Schema::hasColumn('authkit_accounts', 'two_factor_secret'))->toBeFalse();
+});

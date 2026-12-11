@@ -7,6 +7,26 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed -- the two-factor migration wrote to the wrong database
+
+- `database/migrations/two-factor/2026_12_10_000000_add_two_factor_authentication_to_users_table.php`
+  put every statement through the `Schema` facade, which answers for the **default** connection. On
+  an application whose user model lives on a second database, the columns were added to whatever
+  table of that name the default connection happened to hold, and the two-factor service then read a
+  table without them. Both the table and its connection now come from authkit's user model, as the
+  password-change migration already resolved them.
+- Its default was the literal `'users'`, which was wrong the same way for a user model on another
+  table. It is now that model's own table. **`laranail.authkit.two_factor.table` still wins where it
+  is set**, so an application pointing this at a table of its own is unaffected.
+- The migration no longer reads `Enums\TwoFactorMethod` for the column default, which is written out
+  as `'none'`. A migration is frozen history: a case renamed or removed in that enum must not change
+  what an already-run migration does, nor stop it loading. The enum is still the allow-list every
+  write goes through.
+- Guarded by a test that holds a table of the same name on both connections, so a migration ignoring
+  the connection still finds one to alter rather than erroring. Three breaks proven red: ignoring the
+  model's connection, defaulting the table to `'users'`, and letting the model override the
+  configured table.
+
 ### Changed -- the base users table carries Fortify's two-factor columns
 
 - `database/migrations/base/0001_01_01_000000_create_users_table.php` creates `two_factor_secret`,

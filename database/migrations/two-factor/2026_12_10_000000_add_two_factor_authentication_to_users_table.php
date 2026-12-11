@@ -4,9 +4,10 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Database\Migrations\Migration;
-use Simtabi\Laranail\AuthKit\Enums\TwoFactorMethod;
+use Simtabi\Laranail\AuthKit\Support\UserModelResolver;
 
 /**
  * Add the two-factor columns, and bring an older `two_factor_method` column up to date.
@@ -39,11 +40,12 @@ return new class extends Migration
 
     public function up(): void
     {
-        $table = $this->table();
-        $driver = DB::connection()->getDriverName();
+        [$table, $connection] = $this->users();
+        $schema = Schema::connection($connection);
+        $driver = DB::connection($connection)->getDriverName();
 
-        Schema::table($table, function (Blueprint $blueprint) use ($table): void {
-            if (! Schema::hasColumn($table, 'two_factor_method')) {
+        $schema->table($table, function (Blueprint $blueprint) use ($schema, $table): void {
+            if (! $schema->hasColumn($table, 'two_factor_method')) {
                 // A string, not an enum. `$table->enum()` compiles to a CHECK constraint on
                 // PostgreSQL and SQLite and to a native ENUM on MySQL and MariaDB, so adding a
                 // method later means altering the application's own users table through three
@@ -52,27 +54,30 @@ return new class extends Migration
                 // `alter column ... type ...`, and for an enum that type string is
                 // `varchar(255) check (...)`, which is a syntax error there.
                 //
-                // The allow-list is `Enums\TwoFactorMethod`, which is where every write goes.
-                $blueprint->string('two_factor_method', 20)->default(TwoFactorMethod::NONE->value);
+                // 'none' is written out rather than read from the TwoFactorMethod enum: a
+                // migration is frozen history, so a case renamed or removed there must not change
+                // what this file does, nor stop it loading. That enum is still the allow-list every
+                // write goes through.
+                $blueprint->string('two_factor_method', 20)->default('none');
             }
 
-            if (! Schema::hasColumn($table, 'two_factor_secret')) {
+            if (! $schema->hasColumn($table, 'two_factor_secret')) {
                 $blueprint->text('two_factor_secret')->nullable();
             }
 
-            if (! Schema::hasColumn($table, 'two_factor_recovery_codes')) {
+            if (! $schema->hasColumn($table, 'two_factor_recovery_codes')) {
                 $blueprint->text('two_factor_recovery_codes')->nullable();
             }
 
-            if (! Schema::hasColumn($table, 'two_factor_confirmed_at')) {
+            if (! $schema->hasColumn($table, 'two_factor_confirmed_at')) {
                 $blueprint->timestamp('two_factor_confirmed_at')->nullable();
             }
         });
 
         match ($driver) {
-            'mysql', 'mariadb' => $this->relaxNativeEnum($table),
-            'pgsql'            => $this->dropCheckConstraints($table),
-            'sqlite'           => $this->rebuildWithoutCheck($table),
+            'mysql', 'mariadb' => $this->relaxNativeEnum($table, $connection),
+            'pgsql'            => $this->dropCheckConstraints($table, $connection),
+            'sqlite'           => $this->rebuildWithoutCheck($table, $connection),
             default            => throw new RuntimeException(
                 "Driver [{$driver}] is not supported by laranail/authkit; see docs/installation.md.",
             ),
@@ -94,7 +99,8 @@ return new class extends Migration
      */
     public function down(): void
     {
-        $table = $this->table();
+        [$table, $connection] = $this->users();
+        $schema = Schema::connection($connection);
 
         $columns = ['two_factor_method'];
 
@@ -104,33 +110,33 @@ return new class extends Migration
 
         $present = array_values(array_filter(
             $columns,
-            static fn (string $column): bool => Schema::hasColumn($table, $column),
+            static fn (string $column): bool => $schema->hasColumn($table, $column),
         ));
 
         if ($present === []) {
             return;
         }
 
-        Schema::table($table, function (Blueprint $blueprint) use ($present): void {
+        $schema->table($table, function (Blueprint $blueprint) use ($present): void {
             $blueprint->dropColumn($present);
         });
     }
 
     /** MySQL and MariaDB report the native type, so the enum is visible without reading any DDL. */
-    private function relaxNativeEnum(string $table): void
+    private function relaxNativeEnum(string $table, ?string $connection): void
     {
-        $column = collect(Schema::getColumns($table))
+        $column = collect(Schema::connection($connection)->getColumns($table))
             ->firstWhere('name', 'two_factor_method');
 
         if (($column['type_name'] ?? null) !== 'enum') {
             return;
         }
 
-        Schema::table($table, function (Blueprint $blueprint): void {
+        Schema::connection($connection)->table($table, function (Blueprint $blueprint): void {
             // `change()` drops every modifier it does not restate, so the default is restated here.
             // The column carries no comment, charset override or index today; re-check that before
             // adding one rather than trusting this line.
-            $blueprint->string('two_factor_method', 20)->default(TwoFactorMethod::NONE->value)->change();
+            $blueprint->string('two_factor_method', 20)->default('none')->change();
         });
     }
 
@@ -143,9 +149,9 @@ return new class extends Migration
      * succeeds having dropped nothing, leaving the column refusing a new method with a green
      * migration behind it.
      */
-    private function dropCheckConstraints(string $table): void
+    private function dropCheckConstraints(string $table, ?string $connection): void
     {
-        $constraints = DB::select(
+        $constraints = DB::connection($connection)->select(
             <<<'SQL'
             select con.conname as name, pg_get_constraintdef(con.oid) as definition
             from pg_constraint con
@@ -161,10 +167,10 @@ return new class extends Migration
                 continue;
             }
 
-            DB::statement(sprintf(
+            DB::connection($connection)->statement(sprintf(
                 'alter table %s drop constraint %s',
-                $this->wrap($table),
-                $this->wrap((string) $constraint->name),
+                $this->wrap($table, $connection),
+                $this->wrap((string) $constraint->name, $connection),
             ));
         }
     }
@@ -175,9 +181,9 @@ return new class extends Migration
      * `PRAGMA table_info` reports the declared type and omits the constraint entirely, so a check
      * built on it would report every column clean.
      */
-    private function rebuildWithoutCheck(string $table): void
+    private function rebuildWithoutCheck(string $table, ?string $connection): void
     {
-        $ddl = (string) DB::table('sqlite_master')
+        $ddl = (string) DB::connection($connection)->table('sqlite_master')
             ->where('type', 'table')
             ->where('name', $table)
             ->value('sql');
@@ -186,8 +192,8 @@ return new class extends Migration
             return;
         }
 
-        Schema::table($table, function (Blueprint $blueprint): void {
-            $blueprint->string('two_factor_method', 20)->default(TwoFactorMethod::NONE->value)->change();
+        Schema::connection($connection)->table($table, function (Blueprint $blueprint): void {
+            $blueprint->string('two_factor_method', 20)->default('none')->change();
         });
     }
 
@@ -224,13 +230,46 @@ return new class extends Migration
         return false;
     }
 
-    private function table(): string
+    /**
+     * The table these columns belong on, and the connection it lives on.
+     *
+     * `two_factor.table` still wins where it is set, so an application pointing this at a table of
+     * its own is unaffected. Where it is not set, both come from authkit's user model, as the
+     * password-change migration already resolves them.
+     *
+     * The connection is the part that was missing. Every statement here went through the `Schema`
+     * facade, which answers for the default connection, so on an application whose user model lives
+     * on a second database the columns were added to whatever table of that name the default
+     * connection happened to hold -- and the two-factor service then read a table without them. The
+     * literal `'users'` default was wrong the same way for a model on another table.
+     *
+     * @return array{0: string, 1: string|null}
+     */
+    private function users(): array
     {
-        return (string) config('laranail.authkit.two_factor.table', 'users');
+        $configured = config('laranail.authkit.two_factor.table');
+        $model = $this->userModel();
+
+        return [
+            is_string($configured) && $configured !== '' ? $configured : $model->getTable(),
+            $model->getConnectionName(),
+        ];
     }
 
-    private function wrap(string $identifier): string
+    private function userModel(): Model
     {
-        return DB::connection()->getQueryGrammar()->wrap($identifier);
+        $model = UserModelResolver::resolve();
+        $instance = new $model;
+
+        if (! $instance instanceof Model) {
+            throw new LogicException(sprintf('[%s] is not an Eloquent model.', $model));
+        }
+
+        return $instance;
+    }
+
+    private function wrap(string $identifier, ?string $connection): string
+    {
+        return DB::connection($connection)->getQueryGrammar()->wrap($identifier);
     }
 };
