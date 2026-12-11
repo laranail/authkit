@@ -168,7 +168,7 @@ it('refuses a remembered password typed in another Unicode form', function (): v
 
 it('remembers no password the holder never chose', function (): void {
     historyOn();
-    $migration = require dirname(__DIR__, 2) . '/database/migrations/password-change/2026_12_10_000100_add_password_set_at_to_users_table.php';
+    $migration = require dirname(__DIR__, 2) . '/database/migrations/password-change/2026_12_10_000000_add_password_columns_to_users_table.php';
     $migration->up();
 
     // A provider-created account: a random password, and password_set_at empty.

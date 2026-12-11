@@ -39,7 +39,7 @@ suite with `AUTHKIT_RUN_MIGRATIONS=false` loads the package's copy by path:
 ```php
 protected function defineDatabaseMigrations(): void
 {
-    $this->loadMigrationsFrom(base_path('vendor/laranail/authkit/database/migrations/lockout'));
+    $this->loadMigrationsFrom(base_path('vendor/laranail/authkit/database/migrations/tables'));
 }
 ```
 

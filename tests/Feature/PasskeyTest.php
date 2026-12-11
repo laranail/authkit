@@ -38,7 +38,7 @@ it('publishes the Auth Kit passkeys migration', function (): void {
     );
 
     expect(array_map('realpath', array_keys($paths)))
-        ->toContain(realpath(dirname(__DIR__, 2) . '/database/migrations/passkeys'));
+        ->toContain(realpath(dirname(__DIR__, 2) . '/database/migrations/tables'));
 });
 
 it('delegates passkey routes to the laravel passkeys controllers', function (): void {

@@ -13,6 +13,15 @@ return [
     // migrations and run your own copies instead (see docs/installation.md).
     'run_migrations' => (bool) env(key: 'AUTHKIT_RUN_MIGRATIONS', default: true),
 
+    // What `php artisan laranail::authkit.install-base` does with the application's own migrations
+    // that create only the users, cache and jobs tables, which authkit's base migrations replace:
+    // 'move' puts them in database/migrations/_replaced-by-authkit, 'delete' removes them, and
+    // 'keep' leaves them where they are. The command's --existing option overrides this for one run.
+    // Whichever you pick, it lists the files and asks first, and no table or row is touched.
+    'base_migrations' => [
+        'existing' => env(key: 'AUTHKIT_BASE_MIGRATIONS_EXISTING', default: 'move'),
+    ],
+
     'login' => [
         /*
          * The request input the identifier arrives in.

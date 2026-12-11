@@ -27,7 +27,7 @@ uses(ChosenPasswordEnvironment::class);
 
 function chosenPasswordMigration(): object
 {
-    return require dirname(__DIR__, 2) . '/database/migrations/password-change/2026_12_10_000100_add_password_set_at_to_users_table.php';
+    return require dirname(__DIR__, 2) . '/database/migrations/password-change/2026_12_10_000000_add_password_columns_to_users_table.php';
 }
 
 function chosenPasswords(): ChosenPasswordsInterface

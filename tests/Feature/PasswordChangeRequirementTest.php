@@ -34,7 +34,7 @@ uses(PasswordChangeEnvironment::class);
 
 function passwordChangeMigration(): object
 {
-    return require dirname(__DIR__, 2) . '/database/migrations/password-change/2026_12_10_000000_add_password_change_required_at_to_users_table.php';
+    return require dirname(__DIR__, 2) . '/database/migrations/password-change/2026_12_10_000000_add_password_columns_to_users_table.php';
 }
 
 function passwordChanges(): PasswordChangeRequirementsInterface
@@ -75,6 +75,26 @@ beforeEach(function (): void {
 
 afterEach(function (): void {
     passwordChangeMigration()->down();
+});
+
+it('adds both password columns, and adds only the one an earlier release already published', function (): void {
+    expect(Schema::hasColumn('users', 'password_change_required_at'))->toBeTrue()
+        ->and(Schema::hasColumn('users', 'password_set_at'))->toBeTrue();
+
+    // An application that ran 0.2.1's migration holds the first column and not the second.
+    Schema::table('users', fn ($table) => $table->dropColumn('password_set_at'));
+    expect(Schema::hasColumn('users', 'password_set_at'))->toBeFalse();
+
+    passwordChangeMigration()->up();
+    expect(Schema::hasColumn('users', 'password_set_at'))->toBeTrue();
+
+    // Run again with both present: nothing to add, nothing thrown.
+    passwordChangeMigration()->up();
+    expect(Schema::hasColumn('users', 'password_change_required_at'))->toBeTrue();
+
+    passwordChangeMigration()->down();
+    expect(Schema::hasColumn('users', 'password_change_required_at'))->toBeFalse()
+        ->and(Schema::hasColumn('users', 'password_set_at'))->toBeFalse();
 });
 
 it('flags an account from the command, announces it once and keeps the first time', function (): void {

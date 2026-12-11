@@ -51,6 +51,7 @@ class AuthKitServiceProvider extends PackageServiceProvider
             ->name('laranail/authkit')
             ->hasCommand(\Simtabi\Laranail\AuthKit\Commands\DoctorCommand::class)
             ->hasCommand(\Simtabi\Laranail\AuthKit\Commands\RequirePasswordChangeCommand::class)
+            ->hasCommand(\Simtabi\Laranail\AuthKit\Commands\InstallBaseCommand::class)
             ->publish(
                 paths: ['lang' => lang_path('vendor/laranail/authkit')],
                 tag: 'laranail::authkit-translations',
@@ -60,35 +61,48 @@ class AuthKitServiceProvider extends PackageServiceProvider
                 tag: 'laranail::authkit-config',
             )
             ->publish(
-                paths: ['database/migrations/passkeys' => database_path(path: 'migrations')],
+                paths: ['database/migrations/tables' => database_path(path: 'migrations')],
+                tag: 'laranail::authkit-table-migrations',
+            )
+            // The five tags below are what this one replaced, kept so a command or a script written
+            // against any of them still publishes the migration. Each publishes the same file.
+            ->publish(
+                paths: ['database/migrations/tables' => database_path(path: 'migrations')],
                 tag: 'laranail::authkit-passkey-migrations',
             )
             ->publish(
-                paths: ['database/migrations/lockout' => database_path(path: 'migrations')],
+                paths: ['database/migrations/tables' => database_path(path: 'migrations')],
                 tag: 'laranail::authkit-lockout-migrations',
+            )
+            ->publish(
+                paths: ['database/migrations/tables' => database_path(path: 'migrations')],
+                tag: 'laranail::authkit-suspicious-login-migrations',
+            )
+            ->publish(
+                paths: ['database/migrations/tables' => database_path(path: 'migrations')],
+                tag: 'laranail::authkit-one-time-code-migrations',
+            )
+            ->publish(
+                paths: ['database/migrations/tables' => database_path(path: 'migrations')],
+                tag: 'laranail::authkit-session-migrations',
             )
             ->publish(
                 paths: ['database/migrations/two-factor' => database_path(path: 'migrations')],
                 tag: 'laranail::authkit-two-factor-migrations',
             )
-            ->publish(
-                paths: ['database/migrations/suspicious-login' => database_path(path: 'migrations')],
-                tag: 'laranail::authkit-suspicious-login-migrations',
-            )
-            ->publish(
-                paths: ['database/migrations/one-time-codes' => database_path(path: 'migrations')],
-                tag: 'laranail::authkit-one-time-code-migrations',
-            )
-            ->publish(
-                paths: ['database/migrations/sessions' => database_path(path: 'migrations')],
-                tag: 'laranail::authkit-session-migrations',
-            )
-            // Publish-only, unlike the six migration tags above: it alters the application's users table, so it
+            // Publish-only, unlike the migration tags above: it alters the application's users table, so it
             // runs only once the application has chosen to publish it. loadPackageMigrations()
             // deliberately leaves this directory out.
             ->publish(
                 paths: ['database/migrations/password-change' => database_path(path: 'migrations')],
                 tag: 'laranail::authkit-password-change-migrations',
+            )
+            // Publish-only too, and the only directory published under the application skeleton's own
+            // file names, so that it replaces those files. `laranail::authkit.install-base` lists
+            // what it replaces before publishing; loadPackageMigrations() leaves it out.
+            ->publish(
+                paths: ['database/migrations/base' => database_path(path: 'migrations')],
+                tag: 'laranail::authkit-base-migrations',
             );
     }
 
@@ -337,11 +351,7 @@ class AuthKitServiceProvider extends PackageServiceProvider
         }
 
         $this->loadMigrationsFrom([
-            $this->packagePath('database/migrations/lockout'),
-            $this->packagePath('database/migrations/one-time-codes'),
-            $this->packagePath('database/migrations/passkeys'),
-            $this->packagePath('database/migrations/sessions'),
-            $this->packagePath('database/migrations/suspicious-login'),
+            $this->packagePath('database/migrations/tables'),
             $this->packagePath('database/migrations/two-factor'),
             $this->packagePath('database/migrations/tokens'),
         ]);

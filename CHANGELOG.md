@@ -7,6 +7,55 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed -- the five table migrations are one
+
+- The lockout, one-time-code, passkey, session-state and login-attempt migrations are one file,
+  `database/migrations/tables/2026_12_11_000000_create_authkit_tables.php`, loaded by
+  `php artisan migrate` as before. Table names, columns, configurable names and connections are
+  unchanged, and each table is created only when missing, so an application that ran the five earlier
+  files runs this one as a no-op. New tag `laranail::authkit-table-migrations`. The five old tags
+  (`authkit-lockout-migrations`, `-passkey-`, `-suspicious-login-`, `-one-time-code-`, `-session-`) are
+  **deprecated** and each still publishes the same file; the earliest release that could remove them is
+  the next minor. `migrate:rollback` of a batch that recorded one of the five old file names reports it
+  missing, and `down()` of the new file drops all five tables.
+
+### Changed -- every migration is safe to run twice
+
+- The lockout, one-time-code, passkey, session-state and login-attempt migrations create their table
+  only when it is missing, like the rest. File names are unchanged, so nothing runs again. The
+  migration standard is written down in [architecture](docs/architecture.md#migrations) and enforced
+  by `tests/Architecture/MigrationStandardTest.php`.
+
+### Added -- a base user and base migrations
+
+- `Models\User`, the account an application extends: Sanctum tokens, passkeys, notifications and a
+  hashed password, with `two_factor_secret` and `two_factor_recovery_codes` hidden from arrays and
+  JSON. `UserFactory` (`unverified()`, `withPassword()`) builds the subclass it is called on. Its
+  default password is generated per process, not the skeleton's `'password'`.
+- Publish-only `database/migrations/base`, tag `laranail::authkit-base-migrations`: the skeleton's
+  users, cache and jobs migrations under the skeleton's own file names, each table created only when
+  absent. `php artisan laranail::authkit.install-base` lists the application's migrations that create
+  only those tables, asks before moving them to `database/migrations/_replaced-by-authkit`, then
+  publishes. `--dry-run` changes nothing. What happens to those files is `laranail.authkit.base_migrations.existing`
+  (`AUTHKIT_BASE_MIGRATIONS_EXISTING`, or `--existing=` for one run): `move` (default), `delete` or `keep`.
+  No table or row is touched. See
+  [base user and base migrations](docs/base-user.md).
+
+### Changed -- one password-change migration
+
+- The two publish-only migrations in `database/migrations/password-change` (`password_change_required_at`
+  from 0.2.1, `password_set_at` from 0.3.0) are one, `add_password_columns_to_users_table`. It adds
+  each column only when absent, so an application that already published and ran the two earlier
+  files runs this one as a no-op. The publish tag is unchanged.
+- The two files in `database/migrations/two-factor` (the 0.1.0 create migration and 0.2.0's relax
+  migration) are one, `2026_12_10_000000_add_two_factor_authentication_to_users_table`. It adds each
+  missing column and relaxes a legacy `two_factor_method` enum, and is a no-op on an application that
+  has done both. The publish tag is unchanged. Two consequences: `php artisan migrate` on an
+  application that auto-loads these migrations runs the new name once, as a no-op; and
+  `migrate:rollback` of a batch that recorded either old name now fails with "Migration not found",
+  because the file is gone. Its `down()` removes the columns as the create migration's did; the
+  relax migration's `down()`, which restored the two-value enum, is not carried over.
+
 ## [0.3.0] - 2026-12-10
 
 ### Added -- one registration policy, and disabled accounts

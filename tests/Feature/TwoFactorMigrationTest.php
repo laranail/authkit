@@ -23,7 +23,7 @@ it('adds and removes the two-factor fields on the configured user table', functi
         $table->id();
     });
 
-    $migration = require dirname(__DIR__, 2) . '/database/migrations/two-factor/2026_10_02_000000_add_two_factor_authentication_to_users_table.php';
+    $migration = require dirname(__DIR__, 2) . '/database/migrations/two-factor/2026_12_10_000000_add_two_factor_authentication_to_users_table.php';
 
     $migration->up();
 
@@ -48,7 +48,7 @@ it('adds and removes the two-factor fields on the configured user table', functi
 
 function twoFactorMigration(): object
 {
-    return require dirname(__DIR__, 2) . '/database/migrations/two-factor/2026_10_02_000000_add_two_factor_authentication_to_users_table.php';
+    return require dirname(__DIR__, 2) . '/database/migrations/two-factor/2026_12_10_000000_add_two_factor_authentication_to_users_table.php';
 }
 
 /** Record Fortify's own migration as having run, the way the migrator would. */
@@ -113,11 +113,6 @@ function legacyTwoFactorTable(string $table): void
     config()->set('laranail.authkit.two_factor.table', $table);
 }
 
-function relaxTwoFactorMigration(): object
-{
-    return require dirname(__DIR__, 2) . '/database/migrations/two-factor/2026_12_09_000000_relax_two_factor_method_column_on_users_table.php';
-}
-
 /**
  * Run a statement that is expected to fail, and say whether it did, leaving the connection usable.
  *
@@ -180,7 +175,7 @@ it('relaxes a legacy enum column so a method added later can be stored', functio
     // The constraint is real before the migration, whichever mechanism this driver used for it.
     expect(statementFails(fn () => DB::table($table)->insert(['two_factor_method' => 'email'])))->toBeTrue();
 
-    relaxTwoFactorMigration()->up();
+    twoFactorMigration()->up();
 
     DB::table($table)->insert(['two_factor_method' => 'email']);
 
@@ -200,7 +195,7 @@ it('is a no-op against a column that is already a string', function (): void {
 
     config()->set('laranail.authkit.two_factor.table', $table);
 
-    $migration = relaxTwoFactorMigration();
+    $migration = twoFactorMigration();
     $migration->up();
     $migration->up();
 
@@ -211,36 +206,39 @@ it('is a no-op against a column that is already a string', function (): void {
     Schema::dropIfExists($table);
 });
 
-it('restores the constraint on rollback', function (): void {
+it('relaxes a legacy enum and still removes the columns on rollback', function (): void {
     $table = 'authkit_relax_rollback_users';
     legacyTwoFactorTable($table);
+    forgetFortifyMigration();
 
-    $migration = relaxTwoFactorMigration();
+    $migration = twoFactorMigration();
     $migration->up();
-    DB::table($table)->insert(['two_factor_method' => 'totp']);
+    DB::table($table)->insert(['two_factor_method' => 'email']);
 
+    // The merged migration owns the column, so a rollback removes it. The two-value enum is not
+    // restored: that was the second file's job and it is no longer a separate step.
     $migration->down();
 
-    expect(statementFails(fn () => DB::table($table)->insert(['two_factor_method' => 'email'])))->toBeTrue()
-        // Reachable only because the failure above was contained: this very assertion is what
-        // answered 25P02 on PostgreSQL before the savepoint went in.
-        ->and(DB::table($table)->where('two_factor_method', 'totp')->count())->toBe(1);
+    expect(Schema::hasColumn($table, 'two_factor_method'))->toBeFalse()
+        ->and(Schema::hasColumn($table, 'two_factor_secret'))->toBeFalse();
 
     Schema::dropIfExists($table);
 });
 
-it('refuses to roll back while a row holds a method the enum cannot store', function (): void {
-    $table = 'authkit_relax_refusal_users';
+it('runs against a table a release before 0.2.0 created, and a second run changes nothing', function (): void {
+    $table = 'authkit_two_factor_upgrade_users';
     legacyTwoFactorTable($table);
 
-    $migration = relaxTwoFactorMigration();
+    $migration = twoFactorMigration();
     $migration->up();
-    DB::table($table)->insert(['two_factor_method' => 'email']);
+    $migration->up();
 
-    // Truncating the column would silently disable a factor the account had enrolled.
-    expect(fn () => $migration->down())->toThrow(RuntimeException::class, '1 row(s) hold another method');
+    expect(Schema::hasColumns($table, [
+        'two_factor_method', 'two_factor_secret', 'two_factor_recovery_codes', 'two_factor_confirmed_at',
+    ]))->toBeTrue();
 
-    expect(DB::table($table)->where('two_factor_method', 'email')->count())->toBe(1);
+    DB::table($table)->insert(['two_factor_method' => 'sms']);
+    expect(DB::table($table)->where('two_factor_method', 'sms')->count())->toBe(1);
 
     Schema::dropIfExists($table);
 });

@@ -83,20 +83,38 @@ php artisan migrate
 
 Without it, no account is treated as flagged, and the command that flags one explains how to add it.
 
+## Extend authkit's user, and replace the skeleton's migrations
+
+`Models\User` is the account an application extends, and the users, cache and jobs migrations are
+published under the skeleton's own file names so that they replace its files. The command lists what
+it replaces and asks first; nothing is deleted and no table is touched. See
+[Base user and base migrations](base-user.md).
+
+```bash
+php artisan laranail::authkit.install-base --dry-run
+php artisan laranail::authkit.install-base
+```
+
+The tag is `laranail::authkit-base-migrations`. It is publish-only, like the password-change one.
+
 ## Run your own copies instead
 
 Set `AUTHKIT_RUN_MIGRATIONS=false` and the package hands the migrator nothing. Publish the
 migrations you want, edit them if needed, and migrate:
 
 ```bash
-php artisan vendor:publish --tag=laranail::authkit-lockout-migrations
-php artisan vendor:publish --tag=laranail::authkit-passkey-migrations
+php artisan vendor:publish --tag=laranail::authkit-table-migrations
 php artisan vendor:publish --tag=laranail::authkit-two-factor-migrations
-php artisan vendor:publish --tag=laranail::authkit-suspicious-login-migrations
-php artisan vendor:publish --tag=laranail::authkit-one-time-code-migrations
-php artisan vendor:publish --tag=laranail::authkit-session-migrations
 php artisan migrate
 ```
+
+`laranail::authkit-table-migrations` publishes one file that creates the five tables authkit keeps for
+itself: account lockouts, one-time codes, passkeys, session states and login attempts. Releases up to
+0.3.0 had a file and a tag for each. The five tags (`laranail::authkit-lockout-migrations`,
+`laranail::authkit-passkey-migrations`, `laranail::authkit-suspicious-login-migrations`,
+`laranail::authkit-one-time-code-migrations` and `laranail::authkit-session-migrations`) are deprecated
+and each still publishes that same file, so a script written against one keeps working. Because every table is created
+only when missing, an application that already ran the earlier files runs the new one as a no-op.
 
 Account lockout is on by default and fails sign-in closed until its table exists; the account routes fail closed the same way until the session-state table exists. Sanctum's table
 then comes from `php artisan install:api` or `vendor:publish --tag=sanctum-migrations`.
@@ -105,14 +123,12 @@ A published copy keeps the shipped file name, and the migrator records migration
 publishing with `AUTHKIT_RUN_MIGRATIONS` left on never runs a migration twice: the application's
 copy is the one that runs.
 
-> **Upgrading an existing install:** the two-factor migration set gained a second file that
-> relaxes `two_factor_method` from a two-value enum to a plain string, so a method added later can
+> **Upgrading an existing install:** the two-factor migration relaxes `two_factor_method` from a two-value enum to a plain string, so a method added later can
 > be stored without altering the column again. On MySQL and MariaDB that crosses type families and
 > runs as `ALGORITHM=COPY` — a full table copy of the application's users table under a metadata
 > lock. Run it in a maintenance window, or through `gh-ost` or `pt-online-schema-change`.
 > PostgreSQL only drops a check constraint, which is instant; SQLite rebuilds the table. A fresh
-> install is unaffected: the create migration already ships a string, so the second file is a
-> no-op. See [Upgrading](upgrading.md).
+> install is unaffected: it creates a string, so there is no enum to relax. See [Upgrading](upgrading.md).
 
 Configure the model and browser client in [Passkeys](passkeys.md), or enable and configure
 [Two-factor authentication](two-factor-authentication.md) or
