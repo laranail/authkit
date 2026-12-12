@@ -7,6 +7,9 @@ Breaking changes, and what to do about them. Versions not listed here need no ac
 [Explicit service dependencies](#explicit-service-dependencies) and the move of social login, belong
 to 0.1.x.
 
+**From 0.3.0 to the next release**, read
+[The rollback guard is a listener](#the-rollback-guard-is-a-listener).
+
 **From 0.2.2 to the next release**, read
 [A registration policy and disabled accounts](#a-registration-policy-and-disabled-accounts).
 
@@ -17,6 +20,35 @@ to 0.1.x.
 [Constructors gain password collaborators](#constructors-gain-password-collaborators) applies, and
 only to an application that extends or constructs those classes itself. Both new password features
 are off by default.
+
+## The rollback guard is a listener
+
+The refusal of a destructive `migrate:rollback` moved out of each migration's `down()` and into a
+listener on the migrator's `MigrationStarted` event, from laranail/package-tools 0.1.18. Nothing you
+configured changes: `laranail.authkit.rollback.allowed` and `AUTHKIT_ROLLBACK_ALLOWED` are the same
+switch, and the same four environments are permitted.
+
+- **`laranail/package-tools` must be `^0.1.18`.** `composer update laranail/package-tools` does it.
+- **`Support\RollbackGuard` is deprecated, not removed.** It delegates to the new guard, so a
+  migration you published before this release, which still calls it, keeps working and keeps agreeing
+  with the listener. It is removable no earlier than 0.5.0. Call it from nothing new.
+- **A copy you published earlier is guarded by its own call; republish to gain the attribute.** The
+  listener finds a file inside the package by where it lives, and a file you published into your own
+  `database/migrations` only by `#[Destructive]` on its class. The published migration tags
+  (`php artisan vendor:publish --tag=laranail::authkit-table-migrations` and the others) carry it.
+  Until you republish, the old call in your copy is what guards it.
+- **The refusal reads differently.** It now says `laranail/authkit refuses to roll back <migration>
+  during a rollback in the "production" environment: <what is at stake>, ...`, and names
+  `AUTHKIT_ROLLBACK_ALLOWED=true` as before. Match on `Simtabi\Laranail\Package\Tools\Exceptions\MigrationRefused`,
+  which extends `RuntimeException`, rather than on the wording.
+- **It is stricter in one place.** The listener guards by location, before `down()` runs, so the
+  two-factor upgrade migration (whose `down()` does nothing) and the token migration when Sanctum
+  owns the table (where it does nothing) are now refused in production too. Set
+  `laranail.authkit.rollback.allowed` for the rollback that means to include them.
+- **`ci`, `e2e`, `sandbox` and similar are still refused.** package-tools permits them by default;
+  authkit does not. Add the ones you rebuild to `laranail.authkit.rollback.environments`. An
+  application whose published config predates that key keeps the four, because the provider fills
+  the list in.
 
 ## A registration policy and disabled accounts
 

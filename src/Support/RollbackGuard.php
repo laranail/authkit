@@ -5,56 +5,42 @@ declare(strict_types=1);
 namespace Simtabi\Laranail\AuthKit\Support;
 
 use RuntimeException;
+use Simtabi\Laranail\Package\Tools\Database\GuardedOperation;
 
 /**
  * Refuse a migration rollback that would destroy authentication data, outside the environments where
  * rebuilding the schema is part of the normal workflow.
  *
- * `php artisan migrate:rollback` is one keystroke from `php artisan migrate`, and authkit's `down()`
- * methods drop the columns holding every enrolled two-factor secret and recovery code, the tables
- * holding issued tokens and passkeys, and -- in the base migrations -- the `users` table itself.
- * Nothing in the framework asks whether that is intended, and a rollback is not a reversible
- * operation: the schema comes back, the rows do not.
- *
- * `testing` is on the list because the suite rebuilds its schema on every run, and a suite that
- * could not roll back could not run.
+ * @deprecated since 0.4.0, removable no earlier than 0.5.0. authkit's own migrations are now guarded by a
+ *             listener (see `AuthKitServiceProvider::registerMigrationGuard()`), so they no longer call
+ *             this. It stays because a migration an application published before 0.4.0 still does, and
+ *             a published copy is the application's file: it must keep working. It now delegates to
+ *             {@see MigrationGuards}, so the switch, the environments and the refusal are the new
+ *             guard's, and the old and the new cannot disagree. For a migration of your own, put
+ *             `#[Simtabi\Laranail\Package\Tools\Attributes\Destructive]` on its class instead.
  */
 final class RollbackGuard
 {
-    /** @var list<string> */
+    /**
+     * @deprecated read `laranail.authkit.rollback.environments`, which this was the default of.
+     *
+     * @var list<string>
+     */
     public const array DEFAULT_ENVIRONMENTS = ['local', 'development', 'dev', 'testing'];
 
-    /** @throws RuntimeException */
+    /**
+     * @deprecated since 0.4.0, see the class.
+     *
+     * @throws RuntimeException
+     */
     public static function assertPermitted(string $operation): void
     {
-        if (self::permitted()) {
-            return;
-        }
-
-        // @facade-call-exempt: a migration has no container to inject into; the guard reads the live environment.
-        $environment = (string) app()->environment();
-
-        throw new RuntimeException(sprintf(
-            'laranail/authkit refuses to %s in the "%s" environment: this destroys authentication '
-            . 'data, and the rows do not come back with the schema. Roll back in %s, or set '
-            . 'AUTHKIT_ROLLBACK_ALLOWED=true if it really is intended -- take a backup first.',
-            $operation,
-            $environment,
-            implode('/', self::DEFAULT_ENVIRONMENTS),
-        ));
+        MigrationGuards::forOperation(GuardedOperation::Rollback)->check($operation);
     }
 
+    /** @deprecated since 0.4.0, see the class. */
     public static function permitted(): bool
     {
-        // `config()`, not `env()`: `config:cache` is routine on exactly the servers where this
-        // guard matters, and `env()` reads null once the configuration is cached -- which would shut
-        // the escape hatch for the one operator who needs it, at the worst possible moment.
-        // @facade-call-exempt: a migration has no container to inject into; the guard reads the live configuration.
-        if (filter_var(config('laranail.authkit.rollback.allowed', false), FILTER_VALIDATE_BOOLEAN)) {
-            return true;
-        }
-
-        // @facade-call-exempt: a migration has no container to inject into; the guard reads the live environment.
-        return in_array(strtolower((string) app()->environment()), self::DEFAULT_ENVIRONMENTS, true);
+        return MigrationGuards::forOperation(GuardedOperation::Rollback)->permitted();
     }
 }

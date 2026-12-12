@@ -141,14 +141,20 @@ fails on a breach.
    (`laranail.authkit.base_migrations.existing`), always listed before anything happens.
 7. **Every migration has a `down()`.** It drops only what that migration may drop: the two-factor
    migration leaves Fortify's columns alone where Fortify's own migration ran.
-8. **A `down()` that destroys something asks whether that is intended.** It opens with
-   `Support\RollbackGuard::assertPermitted()`, which refuses outside `local`, `development`, `dev`
-   and `testing` unless `laranail.authkit.rollback.allowed` is set. `migrate:rollback` is one
-   keystroke from `migrate`, and these `down()` methods drop the columns holding every enrolled
-   two-factor secret and recovery code, the tables holding issued tokens and passkeys, and -- in
-   `base` -- the `users` table: the schema comes back on the next migrate, the rows do not. The
-   guard is the first line, so nothing is dropped before the refusal. Seven of the eight migrations
-   carry it; the eighth is the two-factor upgrade, whose `down()` does nothing.
+8. **A `down()` that destroys something asks whether that is intended.** A listener on the migrator's
+   `MigrationStarted` event (laranail/package-tools' `GuardMigrations`, registered by the provider)
+   refuses before `down()` runs, outside `local`, `development`, `dev` and `testing` unless
+   `laranail.authkit.rollback.allowed` is set. `migrate:rollback` is one keystroke from `migrate`, and
+   these `down()` methods drop the columns holding every enrolled two-factor secret and recovery code,
+   the tables holding issued tokens and passkeys, and -- in `base` -- the `users` table: the schema
+   comes back on the next migrate, the rows do not. The refusal comes first, so nothing is dropped
+   before it. The migrations carry no guard code. Eight of the nine carry `#[Destructive]` with a
+   consequence that says what is at stake, and that attribute is what keeps a copy you published
+   guarded: the listener finds a package file by where it lives and a published copy only by the
+   attribute. The ninth is the two-factor upgrade, whose `down()` does nothing, so it carries none --
+   and is refused anyway, because the listener guards by location. The list of environments is
+   `laranail.authkit.rollback.environments`, deliberately the narrow four rather than package-tools'
+   wider default, and the provider fills it in when an older published config replaced the block.
 9. **Whether a migration has run is read through the framework's ledger**, `app('migration.repository')`,
    never a query against a table named in the migration. The table name and the connection belong to
    the application (`database.migrations`), so a literal `migrations` answers "nothing has run" for
@@ -158,9 +164,12 @@ fails on a breach.
 10. **A migration imports no enum, service, action or model of authkit's own.** It is frozen history:
    a value renamed or removed in an enum, or a service whose signature changes, must not change what
    an already-run migration does, nor stop it loading. Column defaults are written out as literals.
-   The two seams a migration may use are `Support\UserModelResolver` and `Support\RollbackGuard`,
-   both small and deliberately stable; the table and connection a user-column migration alters come
-   from the first of those, never from the `Schema` facade's default connection.
+   The one seam a migration may use is `Support\UserModelResolver`, small and deliberately stable; the
+   table and connection a user-column migration alters come from it, never from the `Schema`
+   facade's default connection. (`Support\RollbackGuard` was the second until the guard became a
+   listener; it is deprecated and survives for copies published before then.) The attribute that names
+   a consequence comes from laranail/package-tools, and PHP ignores an attribute whose class is absent,
+   so it can never stop a migration loading.
 
 ---
 

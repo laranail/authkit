@@ -5,7 +5,7 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Database\Migrations\Migration;
-use Simtabi\Laranail\AuthKit\Support\RollbackGuard;
+use Simtabi\Laranail\Package\Tools\Attributes\Destructive;
 
 /**
  * The tables authkit keeps for itself: account lockouts, one-time codes, passkeys, session states
@@ -19,7 +19,7 @@ use Simtabi\Laranail\AuthKit\Support\RollbackGuard;
  * Loaded by `php artisan migrate`. The five earlier publish tags still work and publish this file.
  * `down()` drops all five tables.
  */
-return new class extends Migration
+return new #[Destructive(consequence: 'laranail/authkit::guard.consequences.tables')] class extends Migration
 {
     public function up(): void
     {
@@ -33,8 +33,6 @@ return new class extends Migration
 
     public function down(): void
     {
-        RollbackGuard::assertPermitted('drop the tables authkit owns');
-
         $this->dropConfigured('usernames', 'authkit_username_history');
         $this->dropConfigured('suspicious_login', 'authkit_login_attempts');
         $this->dropConfigured('sessions', 'authkit_session_states');

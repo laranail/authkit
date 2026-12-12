@@ -113,6 +113,37 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   existence check in place. Both breaks proven red: the gate restored, and the existence check
   dropped so the migration would create unconditionally.
 
+### Changed -- the rollback guard is a listener, and `Support\RollbackGuard` is deprecated
+
+- The refusal of a destructive `migrate:rollback` is laranail/package-tools' `GuardMigrations`
+  listener on `MigrationStarted`, registered by the provider, in place of a call on the first line of
+  eight `down()` methods. The migrations carry `#[Destructive(consequence: ...)]` instead, naming what
+  is at stake through `laranail/authkit::guard.consequences.*`. **Requires `laranail/package-tools`
+  `^0.1.18`.**
+- **Nothing you configured changes**: `laranail.authkit.rollback.allowed` and `AUTHKIT_ROLLBACK_ALLOWED`
+  are the same switch, and the permitted environments are the same four. They are now also a setting,
+  `laranail.authkit.rollback.environments`, kept deliberately narrower than package-tools' own default
+  (which adds `ci`, `e2e`, `sandbox`, `scratch`, `ephemeral` and more). The provider fills the list in
+  for an application whose older published config replaced the `rollback` block, because Laravel's
+  `mergeConfigFrom` is shallow and the guard would otherwise have read none and fallen back to the wider
+  list -- silently, which a red test reproduced before the fix.
+- **Two behaviour differences, both stricter.** The listener guards by where a migration lives, before
+  `down()` runs, so the two-factor upgrade (whose `down()` does nothing) and the token migration when
+  Sanctum owns the table are now refused in production as well. And the refusal reads differently:
+  it names the migration and the consequence, and is a `MigrationRefused`, which extends
+  `RuntimeException`.
+- A migration you published keeps the old call, which still works, and gains the attribute only when
+  you republish it; the listener finds a published copy by the attribute alone.
+- Six mutations were proven red: listener never registered, attribute missing, the narrow list lost,
+  the nested default not applied, the deprecated class always permitting, and a migration calling the
+  old guard again.
+
+### Deprecated -- `Support\RollbackGuard`
+
+- `Support\RollbackGuard::assertPermitted()`, `::permitted()` and `::DEFAULT_ENVIRONMENTS` are
+  deprecated since 0.4.0 and removable no earlier than 0.5.0. They delegate to the new guard and still
+  work, so a published migration that calls them is unaffected.
+
 ### Added -- a rollback that destroys authentication data asks first
 
 - `Support\RollbackGuard` refuses `php artisan migrate:rollback` of authkit's own migrations outside

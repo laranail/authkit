@@ -6,8 +6,8 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Database\Migrations\Migration;
-use Simtabi\Laranail\AuthKit\Support\RollbackGuard;
 use Simtabi\Laranail\AuthKit\Support\UserModelResolver;
+use Simtabi\Laranail\Package\Tools\Attributes\Destructive;
 
 /**
  * Add the two-factor columns, each only where it is absent.
@@ -29,7 +29,7 @@ use Simtabi\Laranail\AuthKit\Support\UserModelResolver;
  * Running this twice is safe, and so is running it on an application that already published the two
  * migrations this one replaces (0.2.0 created the columns, 0.2.1 relaxed the enum).
  */
-return new class extends Migration
+return new #[Destructive(consequence: 'laranail/authkit::guard.consequences.two_factor')] class extends Migration
 {
     /** The three columns Fortify's own migration owns, in its order. */
     private const FORTIFY_COLUMNS = [
@@ -90,8 +90,6 @@ return new class extends Migration
      */
     public function down(): void
     {
-        RollbackGuard::assertPermitted('drop the two-factor columns');
-
         [$table, $connection] = $this->users();
         $schema = Schema::connection($connection);
 

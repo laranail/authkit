@@ -14,7 +14,10 @@ use Simtabi\Laranail\AuthKit\Services;
 use Simtabi\Laranail\AuthKit\Contracts;
 use Simtabi\Laranail\Package\Tools\Package;
 use Simtabi\Laranail\AuthKit\Models\Passkey;
+use Illuminate\Database\Events\MigrationStarted;
 use Illuminate\Contracts\Auth\Factory as AuthFactory;
+use Simtabi\Laranail\AuthKit\Support\MigrationGuards;
+use Simtabi\Laranail\Package\Tools\Listeners\GuardMigrations;
 use Illuminate\Contracts\Events\Dispatcher as EventDispatcher;
 use Illuminate\Contracts\Config\Repository as ConfigRepository;
 use Simtabi\Laranail\Package\Tools\Providers\PackageServiceProvider;
@@ -124,6 +127,7 @@ class AuthKitServiceProvider extends PackageServiceProvider
     public function packageRegistered(): void
     {
         $this->mergeConfigFrom(path: $this->packagePath('config/laranail/authkit.php'), key: 'laranail.authkit');
+        $this->keepRollbackEnvironments();
 
         // At register time, not boot. Fortify reads fortify.features and fortify.views in its own
         // boot() and mounts its routes there and then, so configuring them from a boot() made the
@@ -249,6 +253,7 @@ class AuthKitServiceProvider extends PackageServiceProvider
         $this->registerRateLimiters();
         $this->loadPackageMigrations();
         $this->registerVerificationNotification();
+        $this->registerMigrationGuard();
 
         // Passkeys, social providers and pending browser MFA may call a session guard directly.
         // Reject those sign-ins too, undoing the guard's staged session/remember-cookie changes.
@@ -399,6 +404,46 @@ class AuthKitServiceProvider extends PackageServiceProvider
      * somebody is waiting for the mail: a typo in a config key must not turn into a 500 on the one
      * request that was asking for a proof.
      */
+    /**
+     * Fill in `rollback.environments` where an application's own `rollback` block replaced the package's.
+     *
+     * `mergeConfigFrom` is shallow: an application that published `config/laranail/authkit.php` before this
+     * key existed has a `rollback` array that replaces ours whole. The guard would then read no list and use
+     * laranail/package-tools' wider default (`ci`, `e2e`, `sandbox`, `ephemeral` ...), silently permitting a
+     * rollback of authentication data in environments this package has always refused. The application's
+     * own list, when it has one, is left alone.
+     */
+    private function keepRollbackEnvironments(): void
+    {
+        $config = $this->app->make(ConfigRepository::class);
+
+        if (is_array($config->get('laranail.authkit.rollback.environments'))) {
+            return;
+        }
+
+        /** @var array{rollback: array{environments: list<string>}} $defaults */
+        $defaults = require $this->packagePath('config/laranail/authkit.php');
+
+        $config->set('laranail.authkit.rollback.environments', $defaults['rollback']['environments']);
+    }
+
+    /**
+     * Refuse the rollback of authkit's migrations where rebuilding the schema is not the normal workflow.
+     *
+     * The listener runs before each `down()`, so the migrations carry no guard code. It covers a migration
+     * under this package's own `database/migrations`, and one the application published out of it as long
+     * as that copy carries `#[Destructive]` -- which is why every destructive migration here does. A copy
+     * published before 0.4.0 still calls {@see Support\RollbackGuard}, which delegates to the same guard.
+     */
+    private function registerMigrationGuard(): void
+    {
+        $this->app->make(EventDispatcher::class)->listen(MigrationStarted::class, [new GuardMigrations(
+            migrationsPath: $this->packagePath('database/migrations'),
+            guard: MigrationGuards::forOperation(...),
+            defaultConsequence: 'laranail/authkit::guard.consequences.default',
+        ), 'handle']);
+    }
+
     private function registerVerificationNotification(): void
     {
         $notification = $this->app->make(ConfigRepository::class)->get('laranail.authkit.verification.notification');
