@@ -84,7 +84,7 @@ it('gives every migration a down()', function (): void {
     }
 });
 
-it('guards every rollback that destroys something', function (): void {
+it('marks every rollback that destroys something, so the guard reaches a published copy', function (): void {
     $destructive = [];
     $unguarded = [];
 
@@ -99,10 +99,19 @@ it('guards every rollback that destroys something', function (): void {
 
         $destructive[] = basename($file);
 
-        if (! str_contains($code, 'RollbackGuard::assertPermitted(')) {
+        // The guard is a listener (laranail/package-tools' GuardMigrations) that finds the migration by where it
+        // lives, and finds a copy the application published only by this attribute. A destructive migration
+        // without it is guarded in the package and silently unguarded the moment it is published.
+        if (! preg_match("/new #\\[Destructive\\(consequence: 'laranail\\/authkit::guard\\.consequences\\.[a-z_]+'\\)\\] class extends Migration/", $code)) {
             // Named rather than asserted one by one, so a failure lists every file at once. A
             // message passed to toContain() would be read as a second needle, not as a message.
             $unguarded[] = basename($file);
+        }
+
+        // A migration calls no guard of its own any more; the deprecated class exists for copies published
+        // before 0.4.0, which are the application's files and are not edited here.
+        if (str_contains($code, 'RollbackGuard')) {
+            $unguarded[] = basename($file) . ' still names RollbackGuard';
         }
     }
 
@@ -158,8 +167,9 @@ it('keeps authkit\'s own enums and services out of frozen migrations', function 
         preg_match_all('/use Simtabi\\\\Laranail\\\\AuthKit\\\\([A-Za-z\\\\]+);/', (string) file_get_contents($file), $matches);
 
         foreach ($matches[1] as $imported) {
-            // The two seams a migration may use, both small and deliberately stable.
-            if (! in_array($imported, ['Support\\UserModelResolver', 'Support\\RollbackGuard'], true)) {
+            // The one seam a migration may use, small and deliberately stable. The guard is no longer a seam:
+            // it is a listener, and the attribute that names a consequence comes from laranail/package-tools.
+            if (! in_array($imported, ['Support\\UserModelResolver'], true)) {
                 $offenders[] = basename($file) . ' imports ' . $imported;
             }
         }

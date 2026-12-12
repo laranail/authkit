@@ -6,8 +6,8 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Database\Migrations\Migration;
-use Simtabi\Laranail\AuthKit\Support\RollbackGuard;
 use Simtabi\Laranail\AuthKit\Support\UserModelResolver;
+use Simtabi\Laranail\Package\Tools\Attributes\Destructive;
 
 /**
  * Add the two password columns, on the table of authkit's user model.
@@ -31,7 +31,7 @@ use Simtabi\Laranail\AuthKit\Support\UserModelResolver;
  * application that already published the two migrations this one replaces (0.2.1 added the first
  * column, 0.3.0 the second): it finds both columns and changes nothing.
  */
-return new class extends Migration
+return new #[Destructive(consequence: 'laranail/authkit::guard.consequences.password_change')] class extends Migration
 {
     private const array COLUMNS = ['password_change_required_at', 'password_set_at'];
 
@@ -55,8 +55,6 @@ return new class extends Migration
 
     public function down(): void
     {
-        RollbackGuard::assertPermitted('drop the password-change columns');
-
         $user = $this->userModel();
         $schema = Schema::connection($user->getConnectionName());
 

@@ -6,8 +6,8 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Database\Migrations\Migration;
-use Simtabi\Laranail\AuthKit\Support\RollbackGuard;
 use Simtabi\Laranail\AuthKit\Support\UserModelResolver;
+use Simtabi\Laranail\Package\Tools\Attributes\Destructive;
 
 /**
  * Add `username_set_at`, on the table of authkit's user model.
@@ -31,7 +31,7 @@ use Simtabi\Laranail\AuthKit\Support\UserModelResolver;
  *
  * The column is added only when absent, so running this twice is safe.
  */
-return new class extends Migration
+return new #[Destructive(consequence: 'laranail/authkit::guard.consequences.username_change')] class extends Migration
 {
     private const array COLUMNS = ['username_set_at'];
 
@@ -55,8 +55,6 @@ return new class extends Migration
 
     public function down(): void
     {
-        RollbackGuard::assertPermitted('drop the username-change columns');
-
         $user = $this->userModel();
         $schema = Schema::connection($user->getConnectionName());
 
