@@ -80,9 +80,13 @@ upgrading authkit does not alter the users table for either.
 
 | Table or columns | Used by | Tag |
 | --- | --- | --- |
-| `password_change_required_at` on the user model's table | [Forcing a password change](passwords.md#forcing-a-password-change) | `laranail::authkit-password-change-migrations` |
-| `password_set_at` on the user model's table | [Whether a password was chosen](passwords.md#whether-a-password-was-chosen) | `laranail::authkit-password-change-migrations` |
+| `password_change_required_at` on the user model's table. **Deprecated**: laranail/password-history's `password_states` row keeps it, with no change to this table | [Forcing a password change](passwords.md#forcing-a-password-change) | `laranail::authkit-password-change-migrations` |
+| `password_set_at` on the user model's table. **Deprecated**, for the same reason | [Whether a password was chosen](passwords.md#whether-a-password-was-chosen) | `laranail::authkit-password-change-migrations` |
 | `username_set_at` on the user model's table | [The username cooldown](usernames.md#the-cooldown) | `laranail::authkit-username-migrations` |
+
+The first two rows exist only for an application that cannot install laranail/password-history.
+Prefer that package: `composer require laranail/password-history` and `php artisan migrate` give
+both facts without touching the users table.
 
 ```bash
 php artisan vendor:publish --tag=laranail::authkit-password-change-migrations
