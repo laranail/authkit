@@ -43,7 +43,7 @@ final class DoctorCommand extends Command
             $this->checkApi($config, $db, $model);
             $this->checkPasskeys($config, $db, $model);
             $this->checkTwoFactor($config, $db);
-            $this->checkPasswordChangeColumn($config, $db, $model);
+            $this->checkPasswordChangeStorage($config, $db, $model);
         }
 
         $this->checkUnicodeNormalization($config);
@@ -161,17 +161,26 @@ final class DoctorCommand extends Command
         }
     }
 
-    private function checkPasswordChangeColumn(Repository $config, ConnectionResolverInterface $db, Model $model): void
+    private function checkPasswordChangeStorage(Repository $config, ConnectionResolverInterface $db, Model $model): void
     {
         if (! (bool) $config->get('laranail.authkit.passwords.require_change_when_breached', false)) {
+            return;
+        }
+
+        // The state row laranail/password-history keeps, which is where the flag lives when it is installed.
+        if (\Simtabi\Laranail\AuthKit\Support\PasswordStates::store($this->laravel) !== null) {
+            $state = new \Simtabi\Laranail\PasswordHistory\Models\PasswordState;
+
+            $this->checkTable($db, $state->getConnectionName(), $state->getTable(), 'Password state table', 'Run php artisan migrate.');
+
             return;
         }
 
         $schema = $this->schema($db, $model->getConnectionName());
         $column = \Simtabi\Laranail\AuthKit\Services\PasswordChangeRequirements::COLUMN;
 
-        $this->check('Password-change column', $schema !== null && $schema->hasColumn($model->getTable(), $column), sprintf(
-            '[%s] lacks %s, so a breached password flags no one. Run php artisan vendor:publish --tag=%s, then php artisan migrate.',
+        $this->check('Password-change storage', $schema !== null && $schema->hasColumn($model->getTable(), $column), sprintf(
+            'Nothing stores the flag, so a breached password flags no one. Install laranail/password-history and run php artisan migrate; or, deprecated, [%s] lacks %s: php artisan vendor:publish --tag=%s, then php artisan migrate.',
             $model->getTable(),
             $column,
             \Simtabi\Laranail\AuthKit\Services\PasswordChangeRequirements::MIGRATION_TAG,

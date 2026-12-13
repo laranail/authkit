@@ -12,6 +12,13 @@ use Simtabi\Laranail\Package\Tools\Attributes\Destructive;
 /**
  * Add the two password columns, on the table of authkit's user model.
  *
+ * @deprecated since 0.4.0, removable no earlier than 0.5.0. laranail/password-history keeps both facts in
+ *             its own `password_states` row, reached through `$user->passwordState()`, so nothing is added
+ *             to the application's table: install that package and run `php artisan migrate`. This stays
+ *             publishable, and authkit keeps reading and writing the two columns where the package is not
+ *             installed, so an application that already ran it is unaffected. Moving what the columns hold
+ *             into the state row is in docs/upgrading.md.
+ *
  * `password_change_required_at` is the flag that forces a password change: a nullable timestamp, not
  * a boolean, because when the change was required is what an administrator asks first.
  *

@@ -62,6 +62,7 @@ final class ClaimAccount implements ClaimAccountInterface
         private OneTimeCodesInterface $codes,
         private OneTimeCodeIdentity $identity,
         private \Simtabi\Laranail\AuthKit\Contracts\PasswordHistoryInterface $passwordHistory,
+        private \Simtabi\Laranail\AuthKit\Contracts\ChosenPasswordsInterface $chosenPasswords,
     ) {}
 
     public function execute(Model&Authenticatable $user, AccountClaimProof $proof): void
@@ -82,9 +83,7 @@ final class ClaimAccount implements ClaimAccountInterface
                 'email_verified_at'             => $current->freshTimestamp(),
             ];
 
-            // `password_set_at` too: the password is now one nobody chose, so a provider-only claim
-            // leaves an account that cannot unlink its last provider until a password is chosen.
-            foreach (['remember_token', 'two_factor_secret', 'two_factor_recovery_codes', 'two_factor_confirmed_at', \Simtabi\Laranail\AuthKit\Services\ChosenPasswords::COLUMN] as $column) {
+            foreach (['remember_token', 'two_factor_secret', 'two_factor_recovery_codes', 'two_factor_confirmed_at'] as $column) {
                 if (array_key_exists($column, $current->getAttributes())) {
                     $attributes[$column] = null;
                 }
@@ -110,6 +109,10 @@ final class ClaimAccount implements ClaimAccountInterface
             $this->emailChanges->cancel($current);
             // The passwords remembered so far were the registrant's, not the address owner's.
             $this->passwordHistory->forget($current);
+
+            // And the password is now one nobody chose, so a provider-only claim leaves an account that
+            // cannot unlink its last provider until a password is chosen.
+            $this->chosenPasswords->forget($current);
             $this->loginRisk->forget($current, (string) $this->config->get('laranail.authkit.guard', 'web'));
 
             foreach (OneTimeCodePurpose::cases() as $purpose) {
