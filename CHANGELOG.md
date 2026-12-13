@@ -113,7 +113,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   existence check in place. Both breaks proven red: the gate restored, and the existence check
   dropped so the migration would create unconditionally.
 
-### Changed -- the rollback guard is a listener, and `Support\RollbackGuard` is deprecated
+### Changed -- the rollback guard is a listener, and `Support\RollbackGuard` is removed
 
 - The refusal of a destructive `migrate:rollback` is laranail/package-tools' `GuardMigrations`
   listener on `MigrationStarted`, registered by the provider, in place of a call on the first line of
@@ -132,17 +132,21 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   Sanctum owns the table are now refused in production as well. And the refusal reads differently:
   it names the migration and the consequence, and is a `MigrationRefused`, which extends
   `RuntimeException`.
-- A migration you published keeps the old call, which still works, and gains the attribute only when
-  you republish it; the listener finds a published copy by the attribute alone.
-- Six mutations were proven red: listener never registered, attribute missing, the narrow list lost,
-  the nested default not applied, the deprecated class always permitting, and a migration calling the
-  old guard again.
+- **A migration you published before this release must be republished.** Its `down()` still calls the
+  removed class, so a rollback stops at "class not found" in every environment, which refuses it rather
+  than allowing it. The listener finds a published copy by `#[Destructive]` alone, which the published
+  migrations now carry. See `docs/upgrading.md`.
+- Five mutations were proven red: listener never registered, attribute missing, the narrow list lost,
+  the nested default not applied, and a migration calling the old guard again. The class is gone, and
+  a test fails if it or its name returns to `src`.
 
-### Deprecated -- `Support\RollbackGuard`
+### Removed -- `Support\RollbackGuard`
 
-- `Support\RollbackGuard::assertPermitted()`, `::permitted()` and `::DEFAULT_ENVIRONMENTS` are
-  deprecated since 0.4.0 and removable no earlier than 0.5.0. They delegate to the new guard and still
-  work, so a published migration that calls them is unaffected.
+- `Support\RollbackGuard::assertPermitted()`, `::permitted()` and `::DEFAULT_ENVIRONMENTS`, on the
+  owner's instruction. It was unreleased: it came in with the guard above and never shipped in a tag, and
+  nothing in the family called it (measured 2026-12-12 over the laranail and simtabi packages, with a
+  positive control and a negative one). **Action on upgrade**: republish any migration you published
+  from an earlier release, as above.
 
 ### Added -- a rollback that destroys authentication data asks first
 

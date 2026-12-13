@@ -167,9 +167,8 @@ fails on a breach.
    The one seam a migration may use is `Support\UserModelResolver`, small and deliberately stable; the
    table and connection a user-column migration alters come from it, never from the `Schema`
    facade's default connection. (`Support\RollbackGuard` was the second until the guard became a
-   listener; it is deprecated and survives for copies published before then.) The attribute that names
-   a consequence comes from laranail/package-tools, and PHP ignores an attribute whose class is absent,
-   so it can never stop a migration loading.
+   listener, and is removed.) The attribute that names a consequence comes from laranail/package-tools,
+   and PHP ignores an attribute whose class is absent, so it can never stop a migration loading.
 
 ---
 

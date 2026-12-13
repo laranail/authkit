@@ -432,8 +432,7 @@ class AuthKitServiceProvider extends PackageServiceProvider
      *
      * The listener runs before each `down()`, so the migrations carry no guard code. It covers a migration
      * under this package's own `database/migrations`, and one the application published out of it as long
-     * as that copy carries `#[Destructive]` -- which is why every destructive migration here does. A copy
-     * published before 0.4.0 still calls {@see Support\RollbackGuard}, which delegates to the same guard.
+     * as that copy carries `#[Destructive]` -- which is why every destructive migration here does.
      */
     private function registerMigrationGuard(): void
     {

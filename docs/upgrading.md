@@ -29,14 +29,16 @@ configured changes: `laranail.authkit.rollback.allowed` and `AUTHKIT_ROLLBACK_AL
 switch, and the same four environments are permitted.
 
 - **`laranail/package-tools` must be `^0.1.18`.** `composer update laranail/package-tools` does it.
-- **`Support\RollbackGuard` is deprecated, not removed.** It delegates to the new guard, so a
-  migration you published before this release, which still calls it, keeps working and keeps agreeing
-  with the listener. It is removable no earlier than 0.5.0. Call it from nothing new.
-- **A copy you published earlier is guarded by its own call; republish to gain the attribute.** The
-  listener finds a file inside the package by where it lives, and a file you published into your own
-  `database/migrations` only by `#[Destructive]` on its class. The published migration tags
-  (`php artisan vendor:publish --tag=laranail::authkit-table-migrations` and the others) carry it.
-  Until you republish, the old call in your copy is what guards it.
+- **`Support\RollbackGuard` is removed.** Call nothing in its place: the listener refuses a rollback
+  for you, and `Support\MigrationGuards::forOperation()` is the package's own handle on the same guard
+  if code of yours needs to ask it.
+- **A migration you published before this release must be republished.** Its `down()` still calls
+  `RollbackGuard::assertPermitted()`, so rolling it back stops with "class not found" in every
+  environment, which refuses the rollback rather than allowing it. The listener finds a file inside
+  the package by where it lives, and a file you published into your own `database/migrations` only by
+  `#[Destructive]` on its class, which the published migrations now carry. Republish them
+  (`php artisan vendor:publish --tag=laranail::authkit-table-migrations` and the others, with
+  `--force`), or delete the one line from your copy.
 - **The refusal reads differently.** It now says `laranail/authkit refuses to roll back <migration>
   during a rollback in the "production" environment: <what is at stake>, ...`, and names
   `AUTHKIT_ROLLBACK_ALLOWED=true` as before. Match on `Simtabi\Laranail\Package\Tools\Exceptions\MigrationRefused`,

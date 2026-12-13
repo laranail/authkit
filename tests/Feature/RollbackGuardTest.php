@@ -5,7 +5,6 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Database\Events\MigrationStarted;
-use Simtabi\Laranail\AuthKit\Support\RollbackGuard;
 use Simtabi\Laranail\AuthKit\Support\MigrationGuards;
 use Simtabi\Laranail\Package\Tools\Attributes\Destructive;
 use Simtabi\Laranail\Package\Tools\Database\GuardedOperation;
@@ -157,29 +156,19 @@ it('honours an environment the application adds', function (): void {
     expect(MigrationGuards::forOperation(GuardedOperation::Rollback)->permitted())->toBeTrue();
 });
 
-it('still refuses, through the deprecated class, what a migration published before 0.4.0 asks it to', function (): void {
-    // A published copy is the application's own file and cannot be edited by a package upgrade, so it
-    // keeps calling RollbackGuard::assertPermitted(). It must keep working, and keep agreeing with the
-    // listener about the switch and the environments.
-    app()->detectEnvironment(static fn (): string => 'production');
+it('has no Support\\RollbackGuard any more, and nothing in the package names it', function (): void {
+    // Removed on the owner's instruction, not left deprecated. The listener and `#[Destructive]` are the
+    // one way a rollback is refused, and a second class beside them is a second place the switch and the
+    // environments could drift. A migration an application published before this release that still
+    // calls it stops at "class not found" in down(), which refuses the rollback rather than allowing it.
+    $files = glob(dirname(__DIR__, 2) . '/src/{,*/,*/*/}*.php', GLOB_BRACE) ?: [];
 
-    expect(static fn () => RollbackGuard::assertPermitted('drop the two-factor columns'))
-        ->toThrow(RuntimeException::class, 'drop the two-factor columns')
-        ->and(static fn () => RollbackGuard::assertPermitted('x'))->toThrow(RuntimeException::class, 'production')
-        ->and(static fn () => RollbackGuard::assertPermitted('x'))->toThrow(RuntimeException::class, 'AUTHKIT_ROLLBACK_ALLOWED=true')
-        ->and(RollbackGuard::permitted())->toBeFalse();
+    expect(count($files))->toBeGreaterThan(200)
+        ->and(class_exists(Simtabi\Laranail\AuthKit\Support\RollbackGuard::class))->toBeFalse();
 
-    config()->set('laranail.authkit.rollback.allowed', true);
+    $naming = array_filter($files, static fn (string $file): bool => str_contains((string) file_get_contents($file), 'RollbackGuard'));
 
-    expect(RollbackGuard::permitted())->toBeTrue();
-
-    RollbackGuard::assertPermitted('drop the two-factor columns');
-});
-
-it('keeps the deprecated list of environments equal to the configured default', function (): void {
-    // One source of truth: the constant is documented as "what this was the default of", so it must not
-    // drift from the config a fresh install ships.
-    expect(RollbackGuard::DEFAULT_ENVIRONMENTS)->toBe(config('laranail.authkit.rollback.environments'));
+    expect(array_map('basename', $naming))->toBe([]);
 });
 
 it('also refuses the rollback of a migration whose down() does nothing', function (): void {
