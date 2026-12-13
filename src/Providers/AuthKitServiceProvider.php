@@ -103,13 +103,7 @@ class AuthKitServiceProvider extends PackageServiceProvider
             )
             // Publish-only, unlike the migration tags above: it alters the application's users table, so it
             // runs only once the application has chosen to publish it. loadPackageMigrations()
-            // deliberately leaves this directory out.
-            ->publish(
-                paths: ['database/migrations/password-change' => database_path(path: 'migrations')],
-                tag: 'laranail::authkit-password-change-migrations',
-            )
-            // Publish-only, for the same reason as the password-change directory above: it alters
-            // the application's users table. The username history table is not here -- that one is
+            // deliberately leaves this directory out. The username history table is not here -- that one is
             // authkit's own, created by the tables migration `php artisan migrate` loads.
             ->publish(
                 paths: ['database/migrations/username-change' => database_path(path: 'migrations')],

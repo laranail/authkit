@@ -57,18 +57,17 @@ switch, and the same four environments are permitted.
 
 Whether an account's password was chosen, and whether a change is forced, are now kept in
 laranail/password-history's `password_states` row, one per account, instead of two columns on the
-users table. Nothing you configured changes, and nothing is removed.
+users table. **The columns are no longer read or written, and the migration that added them is gone.**
 
-- **With laranail/password-history installed**, authkit reads and writes the state row: `composer
-  update laranail/password-history`, then `php artisan migrate`, which creates `password_states`.
-  The package needs the release that ships it, which is later than 0.1.1.
-- **Without it, nothing changes.** The two columns work as they did, for an application that ran
-  `laranail::authkit-password-change-migrations`. That migration is deprecated, since 0.4.0, and
-  removable no earlier than 0.5.0; it is still publishable.
-- **Accounts flagged or recorded through the columns keep that**, while the package is installed:
-  the flag is read from the column as well as the row, `chosen()` falls back to `password_set_at`
-  while the row records no origin, and a new password lifts a flag held in either. Move them across
-  when you like, and drop the columns yourself afterwards; nothing here drops them:
+- **Install laranail/password-history**: `composer require laranail/password-history`, then `php
+  artisan migrate`, which creates `password_states`. The package needs the release that ships it,
+  which is later than 0.1.1. It stays a suggestion, not a requirement: without it nothing stores
+  either fact, `chosen()` answers null, no account reads as flagged, and flagging one fails saying
+  what to install.
+- **The migration and its tag are removed**: `database/migrations/password-change/...add_password_columns_to_users_table.php`
+  and `laranail::authkit-password-change-migrations`. One you already published and ran stays in your
+  `database/migrations`, and its columns stay on your users table, but nothing reads them. Move what
+  they held across before you upgrade, and drop the columns yourself afterwards; nothing here drops them:
 
   ```php
   User::query()->whereNotNull('password_set_at')->orWhereNotNull('password_change_required_at')
@@ -82,13 +81,14 @@ users table. Nothing you configured changes, and nothing is removed.
   ```
 
   `passwordState()` needs the `HasPasswordHistory` trait on the model. Write `origin` as `chosen` only
-  where `password_set_at` is set, which is exactly what that column recorded.
+  where `password_set_at` is set, which is exactly what that column recorded. An account you do not
+  move reads as never recorded and unflagged, so move flagged accounts first.
 - **A claim now clears a forced-change flag.** Claiming an account purges what is remembered about its
   password, which now includes the state row, and then records the password the claim wrote as one
   nobody chose. Before, a flag the account carried survived a claim. It cannot be satisfied by the
   password it was about, which no longer exists.
 - **An account whose origin nobody recorded has its replaced password remembered** when
-  `passwords.history` is on, where with the column present and empty it was not. Remembering a
+  `passwords.history` is on, where an empty column said it was not. Remembering a
   password nobody can type does no harm; not remembering one somebody did would.
 - **Deleting an account removes its state row**, beside the history it already removed.
 - **Run the migration before the first request that registers or changes a password.** Once the

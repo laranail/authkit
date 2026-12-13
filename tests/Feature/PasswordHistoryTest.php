@@ -168,11 +168,10 @@ it('refuses a remembered password typed in another Unicode form', function (): v
 
 it('remembers no password the holder never chose', function (): void {
     historyOn();
-    $migration = require dirname(__DIR__, 2) . '/database/migrations/password-change/2026_12_10_000000_add_password_columns_to_users_table.php';
-    $migration->up();
 
-    // A provider-created account: a random password, and password_set_at empty.
-    $user = User::factory()->create(['password' => Hash::make(bin2hex(random_bytes(16))), 'password_set_at' => null]);
+    // A provider-created account: a random password, recorded in the state row as one nobody chose.
+    $user = User::factory()->create(['password' => Hash::make(bin2hex(random_bytes(16)))]);
+    app(Simtabi\Laranail\AuthKit\Contracts\ChosenPasswordsInterface::class)->forget($user);
 
     historyReset($user, TestCredentials::password('second'));
     historyReset($user->fresh(), TestCredentials::password('third'));

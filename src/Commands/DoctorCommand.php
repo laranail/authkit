@@ -43,7 +43,7 @@ final class DoctorCommand extends Command
             $this->checkApi($config, $db, $model);
             $this->checkPasskeys($config, $db, $model);
             $this->checkTwoFactor($config, $db);
-            $this->checkPasswordChangeStorage($config, $db, $model);
+            $this->checkPasswordChangeStorage($config, $db);
         }
 
         $this->checkUnicodeNormalization($config);
@@ -161,7 +161,7 @@ final class DoctorCommand extends Command
         }
     }
 
-    private function checkPasswordChangeStorage(Repository $config, ConnectionResolverInterface $db, Model $model): void
+    private function checkPasswordChangeStorage(Repository $config, ConnectionResolverInterface $db): void
     {
         if (! (bool) $config->get('laranail.authkit.passwords.require_change_when_breached', false)) {
             return;
@@ -176,15 +176,7 @@ final class DoctorCommand extends Command
             return;
         }
 
-        $schema = $this->schema($db, $model->getConnectionName());
-        $column = \Simtabi\Laranail\AuthKit\Services\PasswordChangeRequirements::COLUMN;
-
-        $this->check('Password-change storage', $schema !== null && $schema->hasColumn($model->getTable(), $column), sprintf(
-            'Nothing stores the flag, so a breached password flags no one. Install laranail/password-history and run php artisan migrate; or, deprecated, [%s] lacks %s: php artisan vendor:publish --tag=%s, then php artisan migrate.',
-            $model->getTable(),
-            $column,
-            \Simtabi\Laranail\AuthKit\Services\PasswordChangeRequirements::MIGRATION_TAG,
-        ));
+        $this->check('Password-change storage', false, 'Nothing stores the flag, so a breached password flags no one. Install laranail/password-history and run php artisan migrate.');
     }
 
     private function checkConfiguredTable(Repository $config, ConnectionResolverInterface $db, string $key, string $label): void

@@ -182,9 +182,8 @@ composer require laranail/password-history
 php artisan migrate
 ```
 
-Without that package, the deprecated `password_set_at` column answers instead, if the application
-ran the publish-only migration. An account whose state row records nothing yet is read from that
-column too, until [it is moved across](upgrading.md#password-facts-live-in-the-password-state-row).
+Without that package nothing stores the fact and the answer is `null`. The `password_set_at` column an
+earlier release could add is no longer read: [move what it held](upgrading.md#password-facts-live-in-the-password-state-row).
 
 ## Forcing a password change
 
@@ -201,10 +200,9 @@ php artisan migrate
 ```
 
 Until that package is installed, no account is treated as flagged, and flagging one fails with that
-instruction. The deprecated `password_change_required_at` column still works where an application
-already ran its publish-only migration and has not installed the package, and is read beside the
-state row where it has both, so an account flagged through it stays flagged. A new password lifts
-whichever holds the flag.
+instruction. The `password_change_required_at` column an earlier release could add is no longer read:
+[move what it held](upgrading.md#password-facts-live-in-the-password-state-row). A new password lifts
+the flag.
 
 **Flagging an account.** From the command line, by numeric id or by any login column:
 

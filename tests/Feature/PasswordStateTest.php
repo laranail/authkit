@@ -29,8 +29,8 @@ use Simtabi\Laranail\PasswordHistory\Providers\PasswordHistoryServiceProvider;
  * state row instead of two columns on the application's own users table.
  *
  * Nothing here adds a column: the first case says so, so a later change that reintroduces one fails
- * here rather than in an application's schema. The columns, and the package being absent, are covered
- * by the older tests, which run without the package's provider.
+ * here rather than in an application's schema. The package being absent is covered by
+ * PasswordStateAbsentTest and ChosenPasswordTest, which run without its provider.
  */
 trait PasswordStateEnvironment
 {
@@ -61,11 +61,6 @@ function passwordStates(): PasswordStateStore
     expect($store)->toBeInstanceOf(PasswordStateStore::class);
 
     return $store;
-}
-
-function legacyPasswordMigration(): object
-{
-    return require dirname(__DIR__, 2) . '/database/migrations/password-change/2026_12_10_000000_add_password_columns_to_users_table.php';
 }
 
 beforeEach(function (): void {
@@ -218,63 +213,4 @@ it('clears a flag the account carried when it is claimed, because the password i
     expect(passwordStates()->snapshot($user)->origin)->toBe(PasswordOrigin::Generated)
         ->and(passwordStates()->snapshot($user)->changeRequired())->toBeFalse()
         ->and(app(PasswordChangeRequirementsInterface::class)->isRequired($user->fresh()))->toBeFalse();
-});
-
-describe('an application that already ran the deprecated migration', function (): void {
-    beforeEach(function (): void {
-        legacyPasswordMigration()->up();
-    });
-
-    afterEach(function (): void {
-        legacyPasswordMigration()->down();
-    });
-
-    it('keeps an account flagged through the column flagged, and lifts it with a new password', function (): void {
-        $this->user->forceFill(['password_change_required_at' => now()])->save();
-
-        expect(app(PasswordChangeRequirementsInterface::class)->isRequired($this->user->fresh()))->toBeTrue()
-            // Already flagged, so flagging again announces nothing and writes no second record.
-            ->and(app(PasswordChangeRequirementsInterface::class)->flag($this->user->fresh(), 'again'))->toBeFalse()
-            ->and(PasswordState::query()->count())->toBe(0);
-
-        app(ResetUserPassword::class)->reset($this->user->fresh(), ['password' => TestCredentials::password('second'), 'password_confirmation' => TestCredentials::password('second')]);
-
-        expect(app(PasswordChangeRequirementsInterface::class)->isRequired($this->user->fresh()))->toBeFalse()
-            ->and($this->user->fresh()->password_change_required_at)->toBeNull();
-    });
-
-    it('lifts a flag held by both the row and the column', function (): void {
-        app(PasswordChangeRequirementsInterface::class)->flag($this->user, 'leak');
-        $this->user->forceFill(['password_change_required_at' => now()])->save();
-
-        app(PasswordChangeRequirementsInterface::class)->clear($this->user->fresh());
-
-        expect(app(PasswordChangeRequirementsInterface::class)->isRequired($this->user->fresh()))->toBeFalse();
-    });
-
-    it('reads a password chosen through the column until the row says otherwise', function (): void {
-        $this->user->forceFill(['password_set_at' => now()])->save();
-
-        expect(app(ChosenPasswordsInterface::class)->chosen($this->user->fresh()))->toBeTrue();
-
-        // The row is newer than the column and wins: the system replaced the password.
-        passwordStates()->passwordChanged($this->user, null, PasswordOrigin::Generated);
-        expect(app(ChosenPasswordsInterface::class)->chosen($this->user->fresh()))->toBeFalse();
-    });
-
-    it('writes the row, and not the column, when a password is chosen', function (): void {
-        app(ChosenPasswordsInterface::class)->record($this->user);
-
-        expect($this->user->fresh()->password_set_at)->toBeNull()
-            ->and(passwordStates()->snapshot($this->user)->chosen())->toBeTrue();
-    });
-
-    it('forgets the column too when the account is claimed, so it cannot read as chosen again', function (): void {
-        $this->user->forceFill(['password_set_at' => now()])->save();
-
-        app(ChosenPasswordsInterface::class)->forget($this->user->fresh());
-
-        expect($this->user->fresh()->password_set_at)->toBeNull()
-            ->and(app(ChosenPasswordsInterface::class)->chosen($this->user->fresh()))->toBeFalse();
-    });
 });

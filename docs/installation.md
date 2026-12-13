@@ -75,26 +75,20 @@ default, which must exist when the migration runs.
 
 ## The migration `php artisan migrate` does not run
 
-Two migrations are publish-only: the package never hands them to the migrator, so installing or
-upgrading authkit does not alter the users table for either.
+One migration is publish-only: the package never hands it to the migrator, so installing or upgrading
+authkit does not alter the users table for it.
 
 | Table or columns | Used by | Tag |
 | --- | --- | --- |
-| `password_change_required_at` on the user model's table. **Deprecated**: laranail/password-history's `password_states` row keeps it, with no change to this table | [Forcing a password change](passwords.md#forcing-a-password-change) | `laranail::authkit-password-change-migrations` |
-| `password_set_at` on the user model's table. **Deprecated**, for the same reason | [Whether a password was chosen](passwords.md#whether-a-password-was-chosen) | `laranail::authkit-password-change-migrations` |
 | `username_set_at` on the user model's table | [The username cooldown](usernames.md#the-cooldown) | `laranail::authkit-username-migrations` |
 
-The first two rows exist only for an application that cannot install laranail/password-history.
-Prefer that package: `composer require laranail/password-history` and `php artisan migrate` give
-both facts without touching the users table.
+The password facts need no column: laranail/password-history's `password_states` row keeps them, so
+`composer require laranail/password-history` and `php artisan migrate` are all it takes.
 
 ```bash
-php artisan vendor:publish --tag=laranail::authkit-password-change-migrations
 php artisan vendor:publish --tag=laranail::authkit-username-migrations
 php artisan migrate
 ```
-
-Without it, no account is treated as flagged, and the command that flags one explains how to add it.
 
 ## Extend authkit's user, and replace the skeleton's migrations
 
