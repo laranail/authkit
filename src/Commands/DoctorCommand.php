@@ -167,16 +167,16 @@ final class DoctorCommand extends Command
             return;
         }
 
-        // The state row laranail/password-history keeps, which is where the flag lives when it is installed.
+        // The state row laranail/password keeps, which is where the flag lives when it is installed.
         if (\Simtabi\Laranail\AuthKit\Support\PasswordStates::store($this->laravel) !== null) {
-            $state = new \Simtabi\Laranail\PasswordHistory\Models\PasswordState;
+            $state = new \Simtabi\Laranail\Password\Eloquent\Models\PasswordStateRecord;
 
             $this->checkTable($db, $state->getConnectionName(), $state->getTable(), 'Password state table', 'Run php artisan migrate.');
 
             return;
         }
 
-        $this->check('Password-change storage', false, 'Nothing stores the flag, so a breached password flags no one. Install laranail/password-history and run php artisan migrate.');
+        $this->check('Password-change storage', false, 'Nothing stores the flag, so a breached password flags no one. Install laranail/password and run php artisan migrate.');
     }
 
     private function checkConfiguredTable(Repository $config, ConnectionResolverInterface $db, string $key, string $label): void

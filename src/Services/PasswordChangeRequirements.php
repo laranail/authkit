@@ -19,7 +19,7 @@ use Simtabi\Laranail\AuthKit\Contracts\AuthKitSettingsInterface;
 use Simtabi\Laranail\AuthKit\Contracts\PasswordChangeRequirementsInterface;
 
 /**
- * The forced-change flag, kept in laranail/password-history's per-account state row
+ * The forced-change flag, kept in laranail/password's per-account state row
  * (`$user->passwordState()`).
  *
  * That package is suggested, not required. Without it nothing stores the flag: no account is treated
@@ -41,7 +41,7 @@ final class PasswordChangeRequirements implements PasswordChangeRequirementsInte
         $states = PasswordStates::store($this->container);
 
         if ($states === null) {
-            throw new RuntimeException('The account cannot be flagged: nothing stores the flag. Install laranail/password-history and run php artisan migrate.');
+            throw new RuntimeException('The account cannot be flagged: nothing stores the flag. Install laranail/password and run php artisan migrate.');
         }
 
         if ($states->snapshot($user)->changeRequired()) {

@@ -12,7 +12,7 @@ use Illuminate\Contracts\Auth\Authenticatable;
  * Whether an account must change its password before it does anything else.
  *
  * NIST SP 800-63B-4 3.1.1.2 asks for a forced change on evidence that a password is compromised.
- * The flag lives in laranail/password-history's per-account state row. Every read tolerates that
+ * The flag lives in laranail/password's per-account state row. Every read tolerates that
  * package being absent: an application without it has no flagged accounts.
  */
 interface PasswordChangeRequirementsInterface
@@ -23,7 +23,7 @@ interface PasswordChangeRequirementsInterface
      *
      * @return bool whether the account was newly flagged
      *
-     * @throws RuntimeException when nothing stores the flag (laranail/password-history is not installed)
+     * @throws RuntimeException when nothing stores the flag (laranail/password is not installed)
      */
     public function flag(Authenticatable $user, string $reason): bool;
 

@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Model;
 use Simtabi\Laranail\Package\Tools\Testing\TestCredentials;
 use Simtabi\Laranail\AuthKit\Contracts\PasswordChangeRequirementsInterface;
 
-// laranail/password-history is suggested, not required. Without its provider nothing stores the
+// laranail/password is suggested, not required. Without its provider nothing stores the
 // forced-change flag: no account reads as flagged, and flagging says what to install. This file runs
 // without that package's provider; PasswordChangeRequirementTest and PasswordStateTest run with it.
 
@@ -28,13 +28,13 @@ it('treats every account as unflagged, and fails clearly when asked to flag one'
         Model::preventAccessingMissingAttributes(false);
     }
 
-    expect(fn () => $requirements->flag($user, 'leak'))->toThrow(RuntimeException::class, 'laranail/password-history');
+    expect(fn () => $requirements->flag($user, 'leak'))->toThrow(RuntimeException::class, 'laranail/password');
 });
 
 it('names the package to install when the command is asked to flag an account', function (): void {
     $user = User::factory()->create();
 
     $this->artisan('laranail::authkit.require-password-change', ['user' => $user->email, 'reason' => 'leak'])
-        ->expectsOutputToContain('laranail/password-history')
+        ->expectsOutputToContain('laranail/password')
         ->assertExitCode(1);
 });

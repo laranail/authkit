@@ -173,12 +173,12 @@ authkit-social-login asks it before unlinking an account's last provider. A page
 "Set a password" rather than "Change password". Accounts that existed before it was recorded answer
 `null` until they next choose a password.
 
-The state is laranail/password-history's `password_states` row, one per account, reached as
+The state is laranail/password's `password_states` row, one per account, reached as
 `$user->passwordState()` once the model uses its `HasPasswordHistory` trait. Nothing is added to the
 users table:
 
 ```bash
-composer require laranail/password-history
+composer require laranail/password
 php artisan migrate
 ```
 
@@ -191,11 +191,11 @@ NIST SP 800-63B-4 asks for a forced change on evidence that a password is compro
 the account; the flag holds it to the routes that change a password until it does.
 
 The flag, and the reason it was set, live in the same `password_states` row, so installing
-laranail/password-history and running `php artisan migrate` is all it takes and the users table is
+laranail/password and running `php artisan migrate` is all it takes and the users table is
 untouched:
 
 ```bash
-composer require laranail/password-history
+composer require laranail/password
 php artisan migrate
 ```
 
@@ -250,18 +250,18 @@ application's to check.
 
 `passwords.history` refuses a new password that matches the account's current one or any it has
 remembered, and remembers each password a change or a reset replaces. It needs
-[laranail/password-history](https://github.com/laranail/password-history), which keeps the hashes
+[laranail/password](https://github.com/laranail/password), which keeps the hashes
 and decides how many (`LARANAIL_PASSWORD_HISTORY_KEEP`, 5 by default). Laranail packages install
 from their git repositories, not Packagist, so add it and `laranail/console`, which it requires, beside
 the entries in [installation](installation.md#point-composer-at-the-repositories):
 
 ```json
-{"type": "vcs", "url": "https://github.com/laranail/password-history.git"},
+{"type": "vcs", "url": "https://github.com/laranail/password.git"},
 {"type": "vcs", "url": "https://github.com/laranail/console.git"},
 ```
 
 ```bash
-composer require laranail/password-history
+composer require laranail/password
 php artisan migrate
 ```
 
@@ -285,14 +285,17 @@ What it does, and why:
   one written after is of the normal form, so a candidate is checked in both.
 - **Fails closed.** A history that cannot be read refuses the change, and one that cannot be written
   leaves the old password in place: the hash is remembered in the transaction that writes the new
-  password. password-history's `on_store_error=degrade` lets a change through an unreadable history.
+  password. laranail/password's `on_store_error=degrade` lets a change through an unreadable history;
+  `fail`, the default, refuses it with a message on the field.
 - **Not on an unproven account.** A reset that claims an account whose address was never verified
   is not checked against the history, which was its registrant's, and the claim forgets it.
 - **Forgotten with the account.** Deleting the account drops its history on both the soft and the
   hard path, whenever the package is installed, so turning the switch off later leaves nothing behind.
 
-Leave password-history's own `record_on_save` off: authkit remembers the hash itself, in the change's
-transaction, and only for chosen passwords.
+authkit remembers the hash itself, in the change's transaction, and only for chosen passwords.
+laranail/password ships no model observer to compete with it: the one the retired package had was
+removed, because it fired on any save touching the column -- a seeder, a factory, a bulk rehash --
+and filled the archive with entries no human ever set.
 
 ### When the password changed
 
@@ -312,24 +315,25 @@ transaction, and only for chosen passwords.
 ```
 
 `changes` lists when the password changed, newest first, one entry per remembered password, and is
-`null` while history is off or when a custom store keeps no times (it implements password-history's
-`PasswordHistoryTimeline` to offer them). `chosen` is `null` until an origin is recorded for the account.
+`null` while history is off. Every repository answers it: the times are part of `HistoryRepository`
+itself, not a separate interface a store might or might not implement. `chosen` is `null` until an
+origin is recorded for the account.
 
 ## Scoring strength
 
-`passwords.strength` adds [laranail/password-tools](https://github.com/laranail/password-tools)'
+`passwords.strength` adds [laranail/password](https://github.com/laranail/password)'s
 zxcvbn score to the rules, so a password that meets the length and list checks but is guessable, such
 as a walk along the keyboard, is refused. The form's email, name and login fields count against it.
-The floor is password-tools' own `LARANAIL_PASSWORD_TOOLS_MIN_SCORE` (3 of 4). It installs from git
-the same way, with `laranail/console` beside it:
+The floor is laranail/password's own `LARANAIL_PASSWORD_MINIMUM_SCORE` (3 of 4), read into the
+shared `PasswordPolicy` that the generators read too. It installs from git the same way:
 
 ```json
-{"type": "vcs", "url": "https://github.com/laranail/password-tools.git"},
+{"type": "vcs", "url": "https://github.com/laranail/password.git"},
 {"type": "vcs", "url": "https://github.com/laranail/console.git"},
 ```
 
 ```bash
-composer require laranail/password-tools
+composer require laranail/password
 ```
 
 ```dotenv
@@ -337,7 +341,7 @@ AUTHKIT_PASSWORD_STRENGTH=true
 ```
 
 `AuthKit::passwordRequirements()` reports it as `scores_strength`. A score cannot be described ahead
-of time the way a length can, so a form that wants a meter uses password-tools' own meter endpoint.
+of time the way a length can, so a form that wants a meter uses laranail/password's own meter endpoint.
 Off by default: NIST SP 800-63B-4 asks for length and a blocklist, not a score.
 
 ## After a reset

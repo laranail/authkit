@@ -9,7 +9,7 @@ use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Validation\ValidationRule;
 
 /**
- * An account's earlier passwords, kept by laranail/password-history while `passwords.history` is on.
+ * An account's earlier passwords, kept by laranail/password while `passwords.history` is on.
  *
  * Only hashes are kept, and only of passwords the holder chose: a password a provider or a claim
  * wrote is not one anybody could reuse. docs/passwords.md has the why.
@@ -34,7 +34,7 @@ interface PasswordHistoryInterface
 
     /**
      * Drop everything remembered for the account, as deleting or claiming it does. Runs whenever
-     * laranail/password-history is installed, so turning history off later leaves nothing behind.
+     * laranail/password is installed, so turning history off later leaves nothing behind.
      */
     public function forget(Authenticatable $user): void;
 

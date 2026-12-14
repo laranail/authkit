@@ -5,27 +5,27 @@ declare(strict_types=1);
 namespace Simtabi\Laranail\AuthKit\Support;
 
 use Illuminate\Contracts\Container\Container;
-use Simtabi\Laranail\PasswordHistory\Contracts\PasswordStateStore;
-use Simtabi\Laranail\PasswordHistory\Contracts\PasswordHistoryStore;
+use Simtabi\Laranail\Password\Domain\Contracts\StateRepository;
 
 /**
- * Where laranail/password-history keeps the per-account password facts, when it is installed.
+ * Where laranail/password keeps the per-account password facts, when it is installed.
  *
- * That package is suggested, not required, so its classes are only named here: `instanceof` against a
- * class that does not exist is false rather than an error, and `bound()` answers false until the
- * package's provider has registered a store. A store an application wrote against the package's
- * first release has no state methods and answers null too, which is the same as not installed.
+ * That package is suggested, not required, so its classes are only named here: `bound()` answers
+ * false until the package's provider has registered the repository, and naming a class that is not
+ * installed is not an error until something tries to load it.
+ *
+ * The state repository is its own binding. It used to be a *capability* of the history store,
+ * discovered with `instanceof`, because the package this replaces added state to an interface that
+ * had already shipped. Asking the history repository whether it is also a state repository now
+ * answers false forever -- they are separate bindings -- so a rename that kept the `instanceof`
+ * would make every state read return null while reporting the package as absent.
  */
 final class PasswordStates
 {
-    public static function store(Container $container): ?PasswordStateStore
+    public static function store(Container $container): ?StateRepository
     {
-        if (! $container->bound(PasswordHistoryStore::class)) {
-            return null;
-        }
-
-        $store = $container->make(PasswordHistoryStore::class);
-
-        return $store instanceof PasswordStateStore ? $store : null;
+        return $container->bound(StateRepository::class)
+            ? $container->make(StateRepository::class)
+            : null;
     }
 }

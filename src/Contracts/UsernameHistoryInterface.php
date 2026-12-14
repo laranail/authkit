@@ -21,7 +21,7 @@ use Illuminate\Contracts\Validation\ValidationRule;
  * handed to somebody else immediately, which is a question about a handle, not about an account.
  *
  * **There is no optional package behind it.** Password history delegates to
- * laranail/password-history. This store is authkit's own table, created by the migration that
+ * laranail/password. This store is authkit's own table, created by the migration that
  * creates every other table authkit owns.
  */
 interface UsernameHistoryInterface

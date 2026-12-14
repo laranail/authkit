@@ -10,6 +10,8 @@ use InvalidArgumentException;
 use Illuminate\Validation\Rules\Password;
 use Simtabi\Laranail\AuthKit\Enums\PolicySetting;
 use Simtabi\Laranail\AuthKit\Rules\TurnstileRule;
+use Simtabi\Laranail\Password\Rules\StrongPassword;
+use Simtabi\Laranail\Password\Domain\Contracts\PasswordScorer;
 
 class AuthKit
 {
@@ -268,7 +270,7 @@ class AuthKit
      * submissions back: the NIST minimum is 15 characters, which few people guess.
      *
      * `scores_strength` says whether `passwords.strength` adds a zxcvbn score, which a form can only
-     * describe, not predict: a meter beside the field is password-tools' own endpoint.
+     * describe, not predict: a meter beside the field is laranail/password's own endpoint.
      *
      * @return array{policy: string, min_length: int, max_length: ?int, checks_breached: bool, mixed_case: bool, letters: bool, numbers: bool, symbols: bool, scores_strength: bool}
      */
@@ -453,7 +455,7 @@ class AuthKit
         ];
     }
 
-    /** Whether `passwords.strength` adds laranail/password-tools' zxcvbn score to the rules. */
+    /** Whether `passwords.strength` adds laranail/password's zxcvbn score to the rules. */
     private static function scoresPasswordStrength(): bool
     {
         // @facade-call-exempt: Public static compatibility API resolves current configuration/request at call time, never retaining request state.
@@ -461,19 +463,26 @@ class AuthKit
     }
 
     /**
-     * laranail/password-tools' rule, scored against the form's own details. That package is
+     * laranail/password's strength rule, scored against the form's own details. That package is
      * suggested, not required, so a missing one is reported here, where the switch is first used.
+     *
+     * Resolved from the container, never constructed: the rule takes a scorer, a translator and
+     * the shared PasswordPolicy, so `new StrongPassword(...)` would need all three and a call
+     * supplying none of them no longer parses. That is the point of the merge — this rule and
+     * the package's generators now read one policy, where two packages could each be configured
+     * correctly and still disagree.
      *
      * @param list<string> $contextFields
      */
-    private static function strengthRule(array $contextFields): \Simtabi\Laranail\PasswordTools\Rules\StrongPassword
+    private static function strengthRule(array $contextFields): StrongPassword
     {
         // @facade-call-exempt: Public static compatibility API resolves current configuration/request at call time, never retaining request state.
-        if (! class_exists(\Simtabi\Laranail\PasswordTools\Rules\StrongPassword::class) || ! app()->bound(\Simtabi\Laranail\PasswordTools\Contracts\PasswordScorer::class)) {
-            throw new RuntimeException('laranail.authkit.passwords.strength is on, but laranail/password-tools is not installed or its service provider is not registered.');
+        if (! class_exists(StrongPassword::class) || ! app()->bound(PasswordScorer::class)) {
+            throw new RuntimeException('laranail.authkit.passwords.strength is on, but laranail/password is not installed or its service provider is not registered.');
         }
 
-        return new \Simtabi\Laranail\PasswordTools\Rules\StrongPassword(userInputsField: $contextFields);
+        // @facade-call-exempt: Public static compatibility API resolves current configuration/request at call time, never retaining request state.
+        return app(StrongPassword::class)->against($contextFields);
     }
 
     /** @return 'nist'|'application' */

@@ -11,7 +11,7 @@ use Illuminate\Contracts\Auth\Authenticatable;
  *
  * An account a provider created holds a random password nobody knows; the password column cannot
  * tell it from a chosen one. authkit-social-login asks this before unlinking an account's last
- * provider. Kept in laranail/password-history's per-account state row.
+ * provider. Kept in laranail/password's per-account state row.
  */
 interface ChosenPasswordsInterface
 {

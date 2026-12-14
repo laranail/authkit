@@ -10,15 +10,18 @@ use Laravel\Sanctum\SanctumServiceProvider;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Validation\ValidationException;
 use Simtabi\Laranail\AuthKit\Actions\ResetUserPassword;
+use Simtabi\Laranail\Password\Domain\ValueObjects\Keep;
 use Simtabi\Laranail\AuthKit\Contracts\DeleteUserInterface;
 use Simtabi\Laranail\Package\Tools\Testing\TestCredentials;
-use Simtabi\Laranail\PasswordHistory\Models\PasswordHistory;
 use Simtabi\Laranail\AuthKit\Providers\AuthKitServiceProvider;
-use Simtabi\Laranail\PasswordHistory\Contracts\PasswordHistoryStore;
-use Simtabi\Laranail\PasswordHistory\Providers\PasswordHistoryServiceProvider;
+use Simtabi\Laranail\Password\Providers\PasswordServiceProvider;
+use Simtabi\Laranail\Password\Domain\Contracts\HistoryRepository;
+use Simtabi\Laranail\Password\Domain\ValueObjects\HashedPassword;
+use Simtabi\Laranail\AuthKit\Tests\Support\BrokenHistoryRepository;
+use Simtabi\Laranail\Password\Eloquent\Models\PasswordHistoryEntry;
 
 /**
- * `passwords.history`: refuse a password the account has used before, through laranail/password-history.
+ * `passwords.history`: refuse a password the account has used before, through laranail/password.
  *
  * Off by default, so the first case is that nothing changes until it is switched on.
  */
@@ -30,7 +33,7 @@ trait PasswordHistoryEnvironment
             FortifyServiceProvider::class,
             SanctumServiceProvider::class,
             AuthKitServiceProvider::class,
-            PasswordHistoryServiceProvider::class,
+            PasswordServiceProvider::class,
         ];
     }
 
@@ -39,7 +42,7 @@ trait PasswordHistoryEnvironment
         parent::defineEnvironment($app);
 
         $app['config']->set('laranail.authkit.api.enabled', true);
-        $app['config']->set('laranail.password-history.keep', 5);
+        $app['config']->set('laranail.password.policy.keep', 5);
         $app['config']->set('session.driver', 'database');
     }
 }
@@ -64,7 +67,7 @@ function historyReset(Authenticatable $user, string $next): void
 
 function historyRows(): int
 {
-    return PasswordHistory::query()->count();
+    return PasswordHistoryEntry::query()->count();
 }
 
 beforeEach(function (): void {
@@ -131,7 +134,7 @@ it('refuses a remembered password at a reset, and remembers the one the reset re
 
 it('lets a password through again once it falls out of the remembered window', function (): void {
     historyOn();
-    config()->set('laranail.password-history.keep', 1);
+    config()->set('laranail.password.policy.keep', 1);
 
     historyReset($this->user, TestCredentials::password('second'));
     historyReset($this->user->fresh(), TestCredentials::password('third'));
@@ -182,25 +185,7 @@ it('remembers no password the holder never chose', function (): void {
 
 it('refuses the change when the history cannot be read', function (): void {
     historyOn();
-    app()->instance(PasswordHistoryStore::class, new class implements PasswordHistoryStore
-    {
-        public function recent(Authenticatable $user, int $keep): iterable
-        {
-            throw new RuntimeException('history store down');
-        }
-
-        public function record(Authenticatable $user, string $hash): void {}
-
-        public function prune(Authenticatable $user, int $keep): int
-        {
-            return 0;
-        }
-
-        public function forget(Authenticatable $user): int
-        {
-            return 0;
-        }
-    });
+    app()->instance(HistoryRepository::class, BrokenHistoryRepository::onRead());
 
     expect(fn () => historyReset($this->user, TestCredentials::password('second')))
         ->toThrow(fn (ValidationException $e) => expect($e->errors())->toHaveKey('password'));
@@ -210,28 +195,7 @@ it('refuses the change when the history cannot be read', function (): void {
 
 it('keeps the old password when the history cannot be written', function (): void {
     historyOn();
-    app()->instance(PasswordHistoryStore::class, new class implements PasswordHistoryStore
-    {
-        public function recent(Authenticatable $user, int $keep): iterable
-        {
-            return [];
-        }
-
-        public function record(Authenticatable $user, string $hash): void
-        {
-            throw new RuntimeException('history store down');
-        }
-
-        public function prune(Authenticatable $user, int $keep): int
-        {
-            return 0;
-        }
-
-        public function forget(Authenticatable $user): int
-        {
-            return 0;
-        }
-    });
+    app()->instance(HistoryRepository::class, BrokenHistoryRepository::onWrite());
 
     expect(fn () => historyReset($this->user, TestCredentials::password('second')))
         ->toThrow(RuntimeException::class, 'history store down');
@@ -241,28 +205,7 @@ it('keeps the old password when the history cannot be written', function (): voi
 
 it('keeps the old password when a change cannot be remembered', function (): void {
     historyOn();
-    app()->instance(PasswordHistoryStore::class, new class implements PasswordHistoryStore
-    {
-        public function recent(Authenticatable $user, int $keep): iterable
-        {
-            return [];
-        }
-
-        public function record(Authenticatable $user, string $hash): void
-        {
-            throw new RuntimeException('history store down');
-        }
-
-        public function prune(Authenticatable $user, int $keep): int
-        {
-            return 0;
-        }
-
-        public function forget(Authenticatable $user): int
-        {
-            return 0;
-        }
-    });
+    app()->instance(HistoryRepository::class, BrokenHistoryRepository::onWrite());
 
     $this->withoutExceptionHandling();
 
@@ -273,12 +216,12 @@ it('keeps the old password when a change cannot be remembered', function (): voi
     expect(Hash::check(TestCredentials::password('first'), $this->user->fresh()->password))->toBeTrue();
 });
 
-it('says so when history is switched on without laranail/password-history', function (): void {
+it('says so when history is switched on without laranail/password', function (): void {
     historyOn();
-    app()->offsetUnset(PasswordHistoryStore::class);
+    app()->offsetUnset(HistoryRepository::class);
 
     expect(fn () => historyReset($this->user, TestCredentials::password('second')))
-        ->toThrow(RuntimeException::class, 'laranail/password-history');
+        ->toThrow(RuntimeException::class, 'laranail/password');
 });
 
 it('forgets the registrant\'s history when the address\'s owner claims the account', function (): void {
@@ -289,12 +232,16 @@ it('forgets the registrant\'s history when the address\'s owner claims the accou
         'email'    => 'kofi@example.com',
         'password' => TestCredentials::password('first'),
     ]);
-    app(PasswordHistoryStore::class)->record($squatter, Hash::make(TestCredentials::password('second')));
+    app(HistoryRepository::class)->record(
+        $squatter,
+        HashedPassword::of(Hash::make(TestCredentials::password('second'))),
+        Keep::of(5),
+    );
 
     // The owner happens to choose what the registrant once used: that history is not the owner's.
     historyReset($squatter, TestCredentials::password('second'));
 
-    $remembered = PasswordHistory::query()->pluck('hash');
+    $remembered = PasswordHistoryEntry::query()->pluck('password');
 
     expect(Hash::check(TestCredentials::password('second'), $squatter->fresh()->password))->toBeTrue()
         ->and($remembered->contains(fn (string $hash): bool => Hash::check(TestCredentials::password('second'), $hash)))->toBeFalse()
