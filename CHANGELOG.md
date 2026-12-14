@@ -120,7 +120,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   installed, instead of `password_set_at` and `password_change_required_at` on the application's
   users table. Nothing is added to that table. **The package needs 0.2.0 or later**, the first release
   that ships the state row, and its migration must be run: see `docs/upgrading.md`. The development
-  constraint is `^0.2.0@rc` until `v0.2.0` is tagged.
+  constraint is `^0.2.0`.
 - **Without the package nothing stores either fact**: `chosen()` answers null, no account reads as
   flagged, and `flag()` throws, saying what to install. The two columns are no longer read (see Removed
   below), so an account recorded or flagged through them reads as neither until it is moved across.
