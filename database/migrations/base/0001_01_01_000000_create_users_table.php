@@ -23,10 +23,12 @@ use Simtabi\Laranail\Package\Tools\Attributes\Destructive;
  * them -- two nullable `text` columns and a nullable `timestamp`, in its order, after `password` --
  * so the table Fortify's own features expect is the table this creates.
  *
- * `two_factor_method` is authkit's own column and is **not** here: it belongs to the two-factor
- * migration, which adds it, finds these three already present and changes nothing else. So a base
- * installation still publishes
- * `--tag=laranail::authkit-two-factor-migrations` to enrol a factor.
+ * It also carries `two_factor_method`, authkit's own column, after those three. The service reads the
+ * column on every sign-in just as it reads `two_factor_secret`, so a table without it could not say
+ * which factor an account has enrolled. The two-factor migration still adds the column where it is
+ * absent, which is every application whose `users` table this file did not create; on a base table it
+ * finds all four present and changes nothing, so publishing
+ * `--tag=laranail::authkit-two-factor-migrations` is no longer needed to enrol a factor here.
  *
  * > **Do not also run Fortify's published two-factor migration.** Fortify publishes
  * > `2014_10_12_200000_add_two_factor_columns_to_users_table` rather than loading it, and that file
@@ -86,6 +88,20 @@ return new #[Destructive(consequence: 'laranail/authkit::guard.consequences.base
                 $table->text('two_factor_secret')->nullable();
                 $table->text('two_factor_recovery_codes')->nullable();
                 $table->timestamp('two_factor_confirmed_at')->nullable();
+
+                // authkit's own, and a string, not an enum. `$table->enum()` compiles to a CHECK
+                // constraint on PostgreSQL and SQLite and to a native ENUM on MySQL and MariaDB, so
+                // adding a method later means altering the application's own users table through
+                // three different mechanisms -- and on PostgreSQL `enum(...)->change()` does not
+                // work at all: `compileChange()` interpolates the column's type into
+                // `alter column ... type ...`, and for an enum that type string is
+                // `varchar(255) check (...)`, which is a syntax error there.
+                //
+                // 'none' is written out rather than read from the TwoFactorMethod enum: a migration
+                // is frozen history, so a case renamed or removed there must not change what this
+                // file does, nor stop it loading. That enum is still the allow-list every write
+                // goes through. The two-factor migration declares the column the same way.
+                $table->string('two_factor_method', 20)->default('none');
 
                 $table->rememberToken();
                 $table->timestamps();

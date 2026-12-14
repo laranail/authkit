@@ -7,6 +7,21 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed -- the base users table carries `two_factor_method`
+
+- The base migration (`database/migrations/base/0001_01_01_000000_create_users_table.php`) now creates
+  `two_factor_method` as `string(20)` with a default of `none`, after Fortify's three two-factor
+  columns, because the two-factor service reads it on every sign-in. It was documented as "not here",
+  and two tests pinned that; both now pin the opposite, and a third asserts the column is a short,
+  non-nullable string rather than an enum.
+- **Nothing changes for an existing application.** The base migration creates `users` only when it is
+  absent, and the two-factor migration still adds the column wherever it is missing, so it keeps
+  working on any other `users` table. On a base table it finds all four columns present and changes
+  nothing, so a new base installation no longer needs `laranail::authkit-two-factor-migrations` to
+  enrol a factor.
+- Rolling back the two-factor migration still drops the column, including from a base table; running
+  it again adds it back. See `docs/upgrading.md`.
+
 ### Added -- refuse a sign-in until the address is proven, opt-in
 
 - `login.require_verified_email` (env `AUTHKIT_LOGIN_REQUIRE_VERIFIED_EMAIL`), **off by default**,

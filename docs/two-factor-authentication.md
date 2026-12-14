@@ -41,7 +41,7 @@ php artisan migrate
 
 For an API-only Auth Kit installation, set `laranail.authkit.two_factor.enabled` to `true` in the published Auth Kit config. The preset enables this core setting when `Features::twoFactorAuthentication()` is present in the preset feature list. The installer accepts `--two-factor-authentication`.
 
-The migration adds `two_factor_method` (`none`, `totp`, `email` or `sms`, default `none`), the encrypted TOTP secret and recovery-code columns, and a confirmation timestamp. Configure `laranail.authkit.two_factor.table` if the authentication model uses a table other than `users` before running the migration.
+On a table created by the [base migration](base-user.md) the columns already exist and the migration changes nothing. Elsewhere, the migration adds `two_factor_method` (`none`, `totp`, `email` or `sms`, default `none`), the encrypted TOTP secret and recovery-code columns, and a confirmation timestamp. Configure `laranail.authkit.two_factor.table` if the authentication model uses a table other than `users` before running the migration.
 
 ## Other first factors stop at the challenge too
 

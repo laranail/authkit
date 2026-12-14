@@ -14,10 +14,12 @@ use Simtabi\Laranail\Package\Tools\Attributes\Destructive;
  *
  * Three of the four are also added by Fortify's own
  * `2014_10_12_200000_add_two_factor_columns_to_users_table`, which an application using
- * `laravel/fortify` may have published, and authkit's own base users table creates them too. The two
+ * `laravel/fortify` may have published, and authkit's own base users table creates all four. The two
  * met at `duplicate column name: two_factor_secret` and neither migration could run, so each column
  * is added only when absent. `two_factor_method` is the one column this package owns; the other
- * three are Fortify's.
+ * three are Fortify's. On a base table this file therefore changes nothing, and it still adds the
+ * column to any other `users` table, which is what keeps an application that never ran the base
+ * migration working.
  *
  * Releases before 0.2.0 created `two_factor_method` as `enum('none','totp')`, which refuses any
  * method added since. Repairing that is a different job on every driver and has nothing in common
