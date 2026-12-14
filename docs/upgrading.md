@@ -404,6 +404,19 @@ AUTHKIT_TWO_FACTOR_METHODS_EMAIL=true
 SMS additionally needs a channel, which this package does not ship — see
 [one-time codes](one-time-codes.md).
 
+## The base users table carries `two_factor_method`
+
+A `users` table created by authkit's base migration (`php artisan laranail::authkit.install-base`) now
+includes `two_factor_method` as `string(20)` with a default of `none`, after Fortify's three
+two-factor columns. **Nothing to do for an existing application**: the base migration creates a table
+only when it is absent, so a database that already has `users` is left exactly as it is, and the
+two-factor migration still adds the column to it. A new base installation no longer needs
+`laranail::authkit-two-factor-migrations` published to enrol a factor.
+
+One consequence worth knowing: rolling back the two-factor migration still drops `two_factor_method`,
+including from a base table, because that migration cannot tell who created the column. Running it
+again adds the column back. The rollback is refused outside local environments by the migration guard.
+
 ## `two_factor_method` is a string, not an enum
 
 The column the two-factor migration creates changes from `enum('none', 'totp')` to

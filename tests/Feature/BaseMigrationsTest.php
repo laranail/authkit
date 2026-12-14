@@ -168,12 +168,41 @@ it('creates the two-factor columns Fortify declares, with the types Fortify decl
 
         expect(Schema::hasColumns('users', array_keys($expected)))->toBeTrue();
 
-        // Fortify's three are here; authkit's own column is the two-factor migration's to add.
-        expect(Schema::hasColumn('users', 'two_factor_method'))->toBeFalse();
+        // Fortify's three are here, and authkit's own column beside them.
+        expect(Schema::hasColumn('users', 'two_factor_method'))->toBeTrue();
     });
 });
 
-it('composes with the two-factor migration, which then adds only authkit\'s own column', function (): void {
+it('creates two_factor_method as a short string that defaults to none, not as an enum', function (): void {
+    onScratchDatabase(function (): void {
+        foreach (baseMigrations() as $migration) {
+            $migration->up();
+        }
+
+        $column = collect(Schema::getColumns('users'))->firstWhere('name', 'two_factor_method');
+
+        // Non-vacuity: the column must be found, or every assertion below reads from null.
+        expect($column)->not->toBeNull()
+            ->and($column['nullable'])->toBeFalse()
+            ->and(strtolower((string) $column['type_name']))->not->toBe('enum')
+            ->and(strtolower((string) $column['type_name']))->toContain('char');
+
+        DB::table('users')->insert(['name' => 'Ama Mensah', 'email' => 'ama@example.com', 'password' => TestCredentials::password()]);
+        expect(DB::table('users')->value('two_factor_method'))->toBe('none');
+
+        // Every method the enum has ever had, and one it has not: a string refuses nothing here, and
+        // the enum remains the allow-list every write goes through.
+        // Written directly, not inside `expect(fn)->not->toThrow()`: Pest passes that form even when the
+        // closure throws, so a CHECK-constrained enum column would have gone unnoticed here.
+        foreach (['totp', 'email', 'sms'] as $method) {
+            DB::table('users')->update(['two_factor_method' => $method]);
+
+            expect(DB::table('users')->value('two_factor_method'))->toBe($method);
+        }
+    });
+});
+
+it('composes with the two-factor migration, which finds all four columns present and adds nothing', function (): void {
     onScratchDatabase(function (): void {
         foreach (baseMigrations() as $migration) {
             $migration->up();
@@ -190,7 +219,10 @@ it('composes with the two-factor migration, which then adds only authkit\'s own 
 
         $added = array_values(array_diff(Schema::getColumnListing('users'), $before));
 
-        expect($added)->toBe(['two_factor_method']);
+        // Non-vacuity: the two-factor migration must have run against a table that already held its
+        // own column, or "adds nothing" would be asserted over a migration that never executed.
+        expect($before)->toContain('two_factor_method')
+            ->and($added)->toBe([]);
     });
 });
 

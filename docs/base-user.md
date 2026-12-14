@@ -21,7 +21,7 @@ builds an `App\Models\User`, so the factory follows the subclass.
 ## What the base users table holds
 
 `users` is Laravel's own table plus the three two-factor columns Fortify defines, declared exactly
-as Fortify declares them and in its order:
+as Fortify declares them and in its order, and authkit's own `two_factor_method` after them:
 
 | Column | Type | Who defines it |
 |---|---|---|
@@ -29,14 +29,19 @@ as Fortify declares them and in its order:
 | `two_factor_secret` | nullable `text` | Fortify |
 | `two_factor_recovery_codes` | nullable `text` | Fortify |
 | `two_factor_confirmed_at` | nullable `timestamp` | Fortify |
+| `two_factor_method` | `string(20)`, default `none` | authkit |
 
 They are here because an authkit application needs them anyway: `two_factor_secret` is what the
 two-factor service reads on every sign-in, and without these three the base table cannot hold a
 second factor at all.
 
-`two_factor_method` is authkit's own column and is **not** here. It belongs to the two-factor
-migration, which adds it, finds Fortify's three already present and changes nothing else, so enrolling
-a factor still means publishing `laranail::authkit-two-factor-migrations`.
+`two_factor_method` is authkit's own column, and it is a string rather than an enum, so a method added
+later never needs an `ALTER` of your `users` table (on PostgreSQL an enum column cannot be changed
+that way at all). It is here because the two-factor service reads it on every sign-in, as it reads
+`two_factor_secret`. The two-factor migration still adds the column wherever it is absent, which is
+every application whose `users` table this file did not create; on the base table it finds all four
+columns present and changes nothing, so enrolling a factor no longer needs
+`laranail::authkit-two-factor-migrations` to be published first.
 
 > **Do not also run Fortify's published two-factor migration.** Fortify publishes
 > `2014_10_12_200000_add_two_factor_columns_to_users_table` rather than loading it, and that file adds
