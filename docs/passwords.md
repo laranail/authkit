@@ -163,36 +163,46 @@ The global `hash` driver is left alone, so code outside authkit's flows hashes e
 ## Whether a password was chosen
 
 An account a provider created holds a random password nobody knows, and the password column cannot
-tell it from one its holder chose. `password_set_at` can: registration, a reset and a change record
-it, and [claiming an account](pre-registered-accounts.md) clears it, because the password is then
-one nobody chose. `ChosenPasswordsInterface::chosen()` answers `true` or `false` once the column
-exists and `null` until then, so a caller keeps its old behaviour rather than guess.
+tell it from one its holder chose. The account's password state can: registration, a reset and a
+change record that the holder chose it, and [claiming an account](pre-registered-accounts.md) records
+that nobody did, because the password is then one nobody chose.
+`ChosenPasswordsInterface::chosen()` answers `true` or `false` once that is known and `null` until
+then, so a caller keeps its old behaviour rather than guess.
 
 authkit-social-login asks it before unlinking an account's last provider. A page can ask it to offer
-"Set a password" rather than "Change password". Accounts that existed before the column hold null
-until they next choose a password.
+"Set a password" rather than "Change password". Accounts that existed before it was recorded answer
+`null` until they next choose a password.
 
-The column ships with the password-change migrations:
+The state is laranail/password-history's `password_states` row, one per account, reached as
+`$user->passwordState()` once the model uses its `HasPasswordHistory` trait. Nothing is added to the
+users table:
 
 ```bash
-php artisan vendor:publish --tag=laranail::authkit-password-change-migrations
+composer require laranail/password-history
 php artisan migrate
 ```
+
+Without that package nothing stores the fact and the answer is `null`. The `password_set_at` column an
+earlier release could add is no longer read: [move what it held](upgrading.md#password-facts-live-in-the-password-state-row).
 
 ## Forcing a password change
 
 NIST SP 800-63B-4 asks for a forced change on evidence that a password is compromised. authkit flags
 the account; the flag holds it to the routes that change a password until it does.
 
-The flag is a nullable `password_change_required_at` column on the users table. It ships as a
-publish-only migration, so installing or upgrading authkit never alters that table on its own:
+The flag, and the reason it was set, live in the same `password_states` row, so installing
+laranail/password-history and running `php artisan migrate` is all it takes and the users table is
+untouched:
 
 ```bash
-php artisan vendor:publish --tag=laranail::authkit-password-change-migrations
+composer require laranail/password-history
 php artisan migrate
 ```
 
-Until it runs, no account is treated as flagged, and flagging one fails with that command.
+Until that package is installed, no account is treated as flagged, and flagging one fails with that
+instruction. The `password_change_required_at` column an earlier release could add is no longer read:
+[move what it held](upgrading.md#password-facts-live-in-the-password-state-row). A new password lifts
+the flag.
 
 **Flagging an account.** From the command line, by numeric id or by any login column:
 
@@ -268,8 +278,9 @@ What it does, and why:
 
 - **Only hashes, only chosen passwords.** The replaced hash is copied, never the password. A
   password nobody chose, such as the random one a provider or a [claim](pre-registered-accounts.md)
-  writes, is not remembered once `password_set_at` exists ([above](#whether-a-password-was-chosen)).
-  Without that column a claim's random hash may be remembered, which nobody can type.
+  writes, is not remembered once the account's origin is recorded ([above](#whether-a-password-was-chosen)).
+  An account whose origin nobody recorded has its replaced password remembered, which is the safe
+  side: a claim's random hash may be remembered, which nobody can type.
 - **Both Unicode forms.** A hash written before `normalize_unicode` was on is of the bytes as typed,
   one written after is of the normal form, so a candidate is checked in both.
 - **Fails closed.** A history that cannot be read refuses the change, and one that cannot be written
@@ -302,7 +313,7 @@ transaction, and only for chosen passwords.
 
 `changes` lists when the password changed, newest first, one entry per remembered password, and is
 `null` while history is off or when a custom store keeps no times (it implements password-history's
-`PasswordHistoryTimeline` to offer them). `chosen` is `null` until `password_set_at` exists.
+`PasswordHistoryTimeline` to offer them). `chosen` is `null` until an origin is recorded for the account.
 
 ## Scoring strength
 

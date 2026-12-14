@@ -13,6 +13,7 @@ use Simtabi\Laranail\AuthKit\Rules\PasswordNotReused;
 use Simtabi\Laranail\PasswordHistory\Rules\UnusedPassword;
 use Simtabi\Laranail\AuthKit\Contracts\ChosenPasswordsInterface;
 use Simtabi\Laranail\AuthKit\Contracts\PasswordHistoryInterface;
+use Simtabi\Laranail\PasswordHistory\Contracts\PasswordStateStore;
 use Simtabi\Laranail\AuthKit\Contracts\PasswordNormalizerInterface;
 use Simtabi\Laranail\PasswordHistory\Contracts\PasswordHistoryStore;
 use Simtabi\Laranail\PasswordHistory\Contracts\PasswordHistoryTimeline;
@@ -73,7 +74,14 @@ final readonly class PasswordHistory implements PasswordHistoryInterface
             return;
         }
 
-        $this->store()->forget($user);
+        $store = $this->store();
+        $store->forget($user);
+
+        // The state row is a second table the archive's purge does not reach, and a morph cannot
+        // cascade: the trait removes both on a deleted account, so this does too.
+        if ($store instanceof PasswordStateStore) {
+            $store->forgetState($user);
+        }
     }
 
     public function changedAt(Authenticatable $user): ?array

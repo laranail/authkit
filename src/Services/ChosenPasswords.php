@@ -4,43 +4,39 @@ declare(strict_types=1);
 
 namespace Simtabi\Laranail\AuthKit\Services;
 
-use Illuminate\Database\Eloquent\Model;
+use Illuminate\Contracts\Container\Container;
 use Illuminate\Contracts\Auth\Authenticatable;
+use Simtabi\Laranail\AuthKit\Support\PasswordStates;
+use Simtabi\Laranail\PasswordHistory\Support\PasswordOrigin;
 use Simtabi\Laranail\AuthKit\Contracts\ChosenPasswordsInterface;
 
 /**
- * `password_set_at` on the user model's table, read and written only when the column exists.
+ * Whether the holder chose the account's password, kept in laranail/password-history's per-account
+ * state row (`$user->passwordState()`).
+ *
+ * That package is suggested, not required. Without it nothing stores the fact: `record()` and
+ * `forget()` do nothing and `chosen()` answers null, which callers treat as they did before the fact
+ * was kept. The two columns an earlier release could add to the users table are no longer read or
+ * written (docs/upgrading.md says how to move what they held).
  */
 final class ChosenPasswords implements ChosenPasswordsInterface
 {
-    public const string COLUMN = 'password_set_at';
+    public function __construct(private Container $container) {}
 
     public function record(Authenticatable $user): void
     {
-        if ($user instanceof Model && $this->hasColumn($user)) {
-            $user->forceFill([self::COLUMN => $user->fromDateTime($user->freshTimestamp())])->save();
-        }
+        PasswordStates::store($this->container)?->passwordChanged($user, null, PasswordOrigin::Chosen);
     }
 
     public function forget(Authenticatable $user): void
     {
-        if ($user instanceof Model && $this->hasColumn($user) && isset($user->{self::COLUMN})) {
-            $user->forceFill([self::COLUMN => null])->save();
-        }
+        PasswordStates::store($this->container)?->passwordChanged($user, null, PasswordOrigin::Generated);
     }
 
     public function chosen(Authenticatable $user): ?bool
     {
-        if (! $user instanceof Model || ! $this->hasColumn($user)) {
-            return null;
-        }
+        $origin = PasswordStates::store($this->container)?->snapshot($user)->origin;
 
-        // `isset`, not a property read: a model that prevents access to missing attributes throws.
-        return isset($user->{self::COLUMN});
-    }
-
-    private function hasColumn(Model $user): bool
-    {
-        return $user->getConnection()->getSchemaBuilder()->hasColumn($user->getTable(), self::COLUMN);
+        return $origin instanceof PasswordOrigin ? $origin === PasswordOrigin::Chosen : null;
     }
 }

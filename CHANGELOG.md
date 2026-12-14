@@ -113,6 +113,73 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   existence check in place. Both breaks proven red: the gate restored, and the existence check
   dropped so the migration would create unconditionally.
 
+### Changed -- password facts live in laranail/password-history's state row
+
+- Whether a password was chosen, and the forced-change flag with its reason, are read and written in
+  laranail/password-history's `password_states` row (`$user->passwordState()`) when that package is
+  installed, instead of `password_set_at` and `password_change_required_at` on the application's
+  users table. Nothing is added to that table. **The package needs 0.2.0 or later**, the first release
+  that ships the state row, and its migration must be run: see `docs/upgrading.md`. The development
+  constraint is `^0.2.0@rc` until `v0.2.0` is tagged.
+- **Without the package nothing stores either fact**: `chosen()` answers null, no account reads as
+  flagged, and `flag()` throws, saying what to install. The two columns are no longer read (see Removed
+  below), so an account recorded or flagged through them reads as neither until it is moved across.
+- **Three behaviour differences**, all in an application that has the package installed. A claim now
+  clears a forced-change flag the account carried, because it purges the state row with the history and
+  then records a password nobody chose. An account whose origin nobody recorded has its replaced
+  password remembered when `passwords.history` is on. And deleting an account removes its state row.
+- `Support\PasswordStates` finds the store without naming the package where it is absent.
+  `ClaimAccount` gains a `ChosenPasswordsInterface` constructor argument, which only matters to code
+  that constructs it by hand.
+- The doctor check for the column is now a check for the state table when the package is installed.
+
+### Removed -- the password-change migration and its two columns, on the owner's instruction
+
+- `database/migrations/password-change/...add_password_columns_to_users_table.php`, the
+  `laranail::authkit-password-change-migrations` publish tag, the `password_change` guard
+  consequence, `Services\ChosenPasswords::COLUMN` and `Services\PasswordChangeRequirements::COLUMN`
+  and `::MIGRATION_TAG` are gone. `password_set_at` and `password_change_required_at` are no longer
+  read or written: laranail/password-history's state row is the only store, and without that package
+  `chosen()` answers null, no account reads as flagged and `flag()` throws. Move what the columns held
+  first: docs/upgrading.md has the snippet. The deprecation named 0.5.0 as the earliest removal; this
+  lands before it on the owner's instruction, so it is a breaking change for an application that ran
+  the migration.
+
+### Changed -- the rollback guard is a listener, and `Support\RollbackGuard` is removed
+
+- The refusal of a destructive `migrate:rollback` is laranail/package-tools' `GuardMigrations`
+  listener on `MigrationStarted`, registered by the provider, in place of a call on the first line of
+  eight `down()` methods. The migrations carry `#[Destructive(consequence: ...)]` instead, naming what
+  is at stake through `laranail/authkit::guard.consequences.*`. **Requires `laranail/package-tools`
+  `^0.1.18`.**
+- **Nothing you configured changes**: `laranail.authkit.rollback.allowed` and `AUTHKIT_ROLLBACK_ALLOWED`
+  are the same switch, and the permitted environments are the same four. They are now also a setting,
+  `laranail.authkit.rollback.environments`, kept deliberately narrower than package-tools' own default
+  (which adds `ci`, `e2e`, `sandbox`, `scratch`, `ephemeral` and more). The provider fills the list in
+  for an application whose older published config replaced the `rollback` block, because Laravel's
+  `mergeConfigFrom` is shallow and the guard would otherwise have read none and fallen back to the wider
+  list -- silently, which a red test reproduced before the fix.
+- **Two behaviour differences, both stricter.** The listener guards by where a migration lives, before
+  `down()` runs, so the two-factor upgrade (whose `down()` does nothing) and the token migration when
+  Sanctum owns the table are now refused in production as well. And the refusal reads differently:
+  it names the migration and the consequence, and is a `MigrationRefused`, which extends
+  `RuntimeException`.
+- **A migration you published before this release must be republished.** Its `down()` still calls the
+  removed class, so a rollback stops at "class not found" in every environment, which refuses it rather
+  than allowing it. The listener finds a published copy by `#[Destructive]` alone, which the published
+  migrations now carry. See `docs/upgrading.md`.
+- Five mutations were proven red: listener never registered, attribute missing, the narrow list lost,
+  the nested default not applied, and a migration calling the old guard again. The class is gone, and
+  a test fails if it or its name returns to `src`.
+
+### Removed -- `Support\RollbackGuard`
+
+- `Support\RollbackGuard::assertPermitted()`, `::permitted()` and `::DEFAULT_ENVIRONMENTS`, on the
+  owner's instruction. It was unreleased: it came in with the guard above and never shipped in a tag, and
+  nothing in the family called it (measured 2026-12-12 over the laranail and simtabi packages, with a
+  positive control and a negative one). **Action on upgrade**: republish any migration you published
+  from an earlier release, as above.
+
 ### Added -- a rollback that destroys authentication data asks first
 
 - `Support\RollbackGuard` refuses `php artisan migrate:rollback` of authkit's own migrations outside

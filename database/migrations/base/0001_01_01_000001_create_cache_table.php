@@ -5,7 +5,7 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Database\Migrations\Migration;
-use Simtabi\Laranail\AuthKit\Support\RollbackGuard;
+use Simtabi\Laranail\Package\Tools\Attributes\Destructive;
 
 /**
  * The database cache store's tables, as Laravel's application skeleton creates them.
@@ -14,7 +14,7 @@ use Simtabi\Laranail\AuthKit\Support\RollbackGuard;
  * application on `CACHE_STORE=database` needs these. Publish-only, under the skeleton's own file
  * name, and each table is created only when absent; see the users migration beside it.
  */
-return new class extends Migration
+return new #[Destructive(consequence: 'laranail/authkit::guard.consequences.base_cache')] class extends Migration
 {
     public function up(): void
     {
@@ -37,8 +37,6 @@ return new class extends Migration
 
     public function down(): void
     {
-        RollbackGuard::assertPermitted('drop the cache tables');
-
         Schema::dropIfExists('cache_locks');
         Schema::dropIfExists('cache');
     }

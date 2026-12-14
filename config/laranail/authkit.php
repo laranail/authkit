@@ -23,8 +23,14 @@ return [
     // tokens and passkeys, and -- for the base migrations -- the users table itself. The schema comes
     // back on the next migrate; the rows do not. Rollback is allowed without this in the local,
     // development, dev and testing environments, where rebuilding the schema is the normal workflow.
+    //
+    // `environments` is that list, and it is deliberately the narrow four rather than laranail/package-tools'
+    // own wider default (`ci`, `e2e`, `sandbox`, `scratch`, `ephemeral` and more): this package's rows are
+    // accounts, credentials and enrolled factors, and a shared sandbox is not where they are disposable.
+    // Add a name to widen it. Not env-backed: a list in an environment file is parsed by nobody.
     'rollback' => [
-        'allowed' => (bool) env(key: 'AUTHKIT_ROLLBACK_ALLOWED', default: false),
+        'allowed'      => (bool) env(key: 'AUTHKIT_ROLLBACK_ALLOWED', default: false),
+        'environments' => ['local', 'development', 'dev', 'testing'],
     ],
 
     'base_migrations' => [
@@ -324,7 +330,7 @@ return [
     |
     | `require_change_when_breached` flags an account for a forced password change when a password
     | that just signed in is found in Have I Been Pwned, while `check_breached` is on. The flag needs
-    | the `laranail::authkit-password-change-migrations` column; docs/passwords.md has the why.
+    | laranail/password-history's state row; docs/passwords.md has the why.
     |
     | `history` refuses a password the account has used before, its current one included, and
     | remembers each one it replaces. It needs laranail/password-history, which keeps the hashes and

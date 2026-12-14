@@ -22,7 +22,7 @@
         "laravel/framework": "^13.0",
         "laravel/passkeys": "^0.3",
         "laravel/sanctum": "^4.0",
-        "laranail/package-tools": "^0.1.13"
+        "laranail/package-tools": "^0.1.18"
     },
     "conflict": {
         "spomky-labs/cbor-php": "<3.4.3",
@@ -30,7 +30,7 @@
         "web-auth/webauthn-lib": "<5.3.18"
     },
     "require-dev": {
-        "laranail/password-history": "^0.1.1",
+        "laranail/password-history": "^0.2.0@rc",
         "laranail/password-tools": "^0.1",
         "larastan/larastan": "^3.0",
         "laravel/pint": "^1.30",

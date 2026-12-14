@@ -262,6 +262,9 @@ it('removes the lockout record when its account is deleted', function (): void {
 });
 
 it('shares the physical account lock when a model alias changes its authentication identifier column', function (): void {
+    // retryAfter() counts whole seconds from now(), so a second ticking over between the three failures
+    // and the read gives 119, not 120. It did, once, on PostgreSQL's leg in CI. Time does not move here.
+    $this->freezeTime();
     $lockout = app(AccountLockout::class);
     for ($i = 0; $i < 3; $i++) {
         $lockout->recordFailure($this->user, 'web');

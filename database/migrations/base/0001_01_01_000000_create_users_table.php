@@ -5,7 +5,7 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Database\Migrations\Migration;
-use Simtabi\Laranail\AuthKit\Support\RollbackGuard;
+use Simtabi\Laranail\Package\Tools\Attributes\Destructive;
 
 /**
  * The users, password-reset and sessions tables, as Laravel's application skeleton creates them.
@@ -51,7 +51,7 @@ use Simtabi\Laranail\AuthKit\Support\RollbackGuard;
  * The other columns authkit's features add (a forced password change, when a username was last
  * chosen) come from their own migrations, on top of this one.
  */
-return new class extends Migration
+return new #[Destructive(consequence: 'laranail/authkit::guard.consequences.base_users')] class extends Migration
 {
     public function up(): void
     {
@@ -114,8 +114,6 @@ return new class extends Migration
 
     public function down(): void
     {
-        RollbackGuard::assertPermitted('drop the users, password-reset and sessions tables');
-
         Schema::dropIfExists('sessions');
         Schema::dropIfExists('password_reset_tokens');
         Schema::dropIfExists('users');

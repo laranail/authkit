@@ -11,9 +11,9 @@ function authKitMigrationFiles(): array
     $files = glob(dirname(__DIR__, 2) . '/database/migrations/*/*.php');
 
     // Assert the size of what was inspected: a glob that stops matching must fail, not report clean.
-    // 9 files in 7 directories, measured 2026-12-11 with `ls database/migrations/*/*.php`.
-    expect($files)->toHaveCount(9)
-        ->and(glob(dirname(__DIR__, 2) . '/database/migrations/*', GLOB_ONLYDIR))->toHaveCount(7);
+    // 8 files in 6 directories, measured 2026-12-12 with `ls database/migrations/*/*.php`.
+    expect($files)->toHaveCount(8)
+        ->and(glob(dirname(__DIR__, 2) . '/database/migrations/*', GLOB_ONLYDIR))->toHaveCount(6);
 
     return $files;
 }
@@ -84,7 +84,7 @@ it('gives every migration a down()', function (): void {
     }
 });
 
-it('guards every rollback that destroys something', function (): void {
+it('marks every rollback that destroys something, so the guard reaches a published copy', function (): void {
     $destructive = [];
     $unguarded = [];
 
@@ -99,16 +99,25 @@ it('guards every rollback that destroys something', function (): void {
 
         $destructive[] = basename($file);
 
-        if (! str_contains($code, 'RollbackGuard::assertPermitted(')) {
+        // The guard is a listener (laranail/package-tools' GuardMigrations) that finds the migration by where it
+        // lives, and finds a copy the application published only by this attribute. A destructive migration
+        // without it is guarded in the package and silently unguarded the moment it is published.
+        if (! preg_match("/new #\\[Destructive\\(consequence: 'laranail\\/authkit::guard\\.consequences\\.[a-z_]+'\\)\\] class extends Migration/", $code)) {
             // Named rather than asserted one by one, so a failure lists every file at once. A
             // message passed to toContain() would be read as a second needle, not as a message.
             $unguarded[] = basename($file);
         }
+
+        // A migration calls no guard of its own any more; the deprecated class exists for copies published
+        // before 0.4.0, which are the application's files and are not edited here.
+        if (str_contains($code, 'RollbackGuard')) {
+            $unguarded[] = basename($file) . ' still names RollbackGuard';
+        }
     }
 
-    // Non-vacuity: 8 of the 9 migrations destroy something on rollback. The ninth is the two-factor
+    // Non-vacuity: 7 of the 8 migrations destroy something on rollback. The eighth is the two-factor
     // upgrade, whose down() does nothing, so a pattern that stopped matching must fail here.
-    expect($destructive)->toHaveCount(8)
+    expect($destructive)->toHaveCount(7)
         ->and($unguarded)->toBe([]);
 });
 
@@ -158,13 +167,14 @@ it('keeps authkit\'s own enums and services out of frozen migrations', function 
         preg_match_all('/use Simtabi\\\\Laranail\\\\AuthKit\\\\([A-Za-z\\\\]+);/', (string) file_get_contents($file), $matches);
 
         foreach ($matches[1] as $imported) {
-            // The two seams a migration may use, both small and deliberately stable.
-            if (! in_array($imported, ['Support\\UserModelResolver', 'Support\\RollbackGuard'], true)) {
+            // The one seam a migration may use, small and deliberately stable. The guard is no longer a seam:
+            // it is a listener, and the attribute that names a consequence comes from laranail/package-tools.
+            if (! in_array($imported, ['Support\\UserModelResolver'], true)) {
                 $offenders[] = basename($file) . ' imports ' . $imported;
             }
         }
     }
 
-    expect($inspected)->toBe(9)
+    expect($inspected)->toBe(8)
         ->and($offenders)->toBe([]);
 });

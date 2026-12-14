@@ -3,38 +3,56 @@
 declare(strict_types=1);
 
 use Workbench\App\Models\User;
-use Illuminate\Auth\GenericUser;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Route;
-use Illuminate\Support\Facades\Schema;
-use Illuminate\Database\Eloquent\Model;
+use Laravel\Fortify\FortifyServiceProvider;
+use Laravel\Sanctum\SanctumServiceProvider;
 use Simtabi\Laranail\AuthKit\Actions\ResetUserPassword;
 use Simtabi\Laranail\AuthKit\Actions\UpdateUserPassword;
 use Simtabi\Laranail\AuthKit\Events\PasswordChangeRequired;
 use Simtabi\Laranail\Package\Tools\Testing\TestCredentials;
 use Simtabi\Laranail\AuthKit\Providers\AuthKitServiceProvider;
+use Simtabi\Laranail\PasswordHistory\Support\PasswordSnapshot;
+use Simtabi\Laranail\PasswordHistory\Contracts\PasswordStateStore;
+use Simtabi\Laranail\PasswordHistory\Contracts\PasswordHistoryStore;
 use Simtabi\Laranail\AuthKit\Contracts\PasswordChangeRequirementsInterface;
+use Simtabi\Laranail\PasswordHistory\Providers\PasswordHistoryServiceProvider;
 
 /**
- * Forcing a password change on evidence of compromise: the publish-only column, the command, the
- * middleware, the flag lifting on a new password, and the optional breach trigger at sign-in.
+ * Forcing a password change on evidence of compromise: the command, the middleware, the flag lifting
+ * on a new password, and the optional breach trigger at sign-in, with the flag kept in
+ * laranail/password-history's state row. PasswordStateAbsentTest covers the package being missing.
  */
 trait PasswordChangeEnvironment
 {
+    protected function getPackageProviders($app): array
+    {
+        return [
+            FortifyServiceProvider::class,
+            SanctumServiceProvider::class,
+            AuthKitServiceProvider::class,
+            PasswordHistoryServiceProvider::class,
+        ];
+    }
+
     protected function defineEnvironment($app): void
     {
         parent::defineEnvironment($app);
 
         $app['config']->set('laranail.authkit.api.enabled', true);
+        $app['config']->set('session.driver', 'database');
     }
 }
 
 uses(PasswordChangeEnvironment::class);
 
-function passwordChangeMigration(): object
+function flagSnapshot(User $user): PasswordSnapshot
 {
-    return require dirname(__DIR__, 2) . '/database/migrations/password-change/2026_12_10_000000_add_password_columns_to_users_table.php';
+    $store = app(PasswordHistoryStore::class);
+    expect($store)->toBeInstanceOf(PasswordStateStore::class);
+
+    return $store->snapshot($user);
 }
 
 function passwordChanges(): PasswordChangeRequirementsInterface
@@ -67,34 +85,7 @@ function passwordChangeRoutes(bool $withScreen = true, string $prefix = ''): voi
 }
 
 beforeEach(function (): void {
-    passwordChangeMigration()->up();
-    expect(Schema::hasColumn('users', 'password_change_required_at'))->toBeTrue();
-
     $this->user = User::factory()->create(['password' => Hash::make(TestCredentials::password())]);
-});
-
-afterEach(function (): void {
-    passwordChangeMigration()->down();
-});
-
-it('adds both password columns, and adds only the one an earlier release already published', function (): void {
-    expect(Schema::hasColumn('users', 'password_change_required_at'))->toBeTrue()
-        ->and(Schema::hasColumn('users', 'password_set_at'))->toBeTrue();
-
-    // An application that ran 0.2.1's migration holds the first column and not the second.
-    Schema::table('users', fn ($table) => $table->dropColumn('password_set_at'));
-    expect(Schema::hasColumn('users', 'password_set_at'))->toBeFalse();
-
-    passwordChangeMigration()->up();
-    expect(Schema::hasColumn('users', 'password_set_at'))->toBeTrue();
-
-    // Run again with both present: nothing to add, nothing thrown.
-    passwordChangeMigration()->up();
-    expect(Schema::hasColumn('users', 'password_change_required_at'))->toBeTrue();
-
-    passwordChangeMigration()->down();
-    expect(Schema::hasColumn('users', 'password_change_required_at'))->toBeFalse()
-        ->and(Schema::hasColumn('users', 'password_set_at'))->toBeFalse();
 });
 
 it('flags an account from the command, announces it once and keeps the first time', function (): void {
@@ -104,7 +95,7 @@ it('flags an account from the command, announces it once and keeps the first tim
         ->expectsOutputToContain('must change its password')
         ->assertExitCode(0);
 
-    $first = $this->user->fresh()->password_change_required_at;
+    $first = flagSnapshot($this->user)->changeRequiredAt;
     expect($first)->not->toBeNull()
         ->and(passwordChanges()->isRequired($this->user->fresh()))->toBeTrue();
     Event::assertDispatched(PasswordChangeRequired::class, fn (PasswordChangeRequired $event): bool => $event->userType === User::class
@@ -118,7 +109,7 @@ it('flags an account from the command, announces it once and keeps the first tim
         ->expectsOutputToContain('already')
         ->assertExitCode(0);
 
-    expect($this->user->fresh()->password_change_required_at)->toEqual($first);
+    expect(flagSnapshot($this->user)->changeRequiredAt)->toEqual($first);
     Event::assertDispatchedTimes(PasswordChangeRequired::class, 1);
 });
 
@@ -130,15 +121,7 @@ it('refuses an account it cannot find, and a blank reason', function (): void {
     $this->artisan('laranail::authkit.require-password-change', ['user' => $this->user->email, 'reason' => ' '])
         ->assertExitCode(1);
 
-    expect($this->user->fresh()->password_change_required_at)->toBeNull();
-});
-
-it('names the migration to publish when the column is missing', function (): void {
-    passwordChangeMigration()->down();
-
-    $this->artisan('laranail::authkit.require-password-change', ['user' => $this->user->email, 'reason' => 'leak'])
-        ->expectsOutputToContain('laranail::authkit-password-change-migrations')
-        ->assertExitCode(1);
+    expect(flagSnapshot($this->user)->changeRequired())->toBeFalse();
 });
 
 it('lets an account that is not flagged, and a guest, through', function (): void {
@@ -200,30 +183,9 @@ it('lifts the flag when the password is updated or reset', function (string $how
         ? app(ResetUserPassword::class)->reset($this->user, $input)
         : app(UpdateUserPassword::class)->update($this->user, [...$input, 'current_password' => TestCredentials::password()]);
 
-    expect($this->user->fresh()->password_change_required_at)->toBeNull();
+    expect(flagSnapshot($this->user)->changeRequired())->toBeFalse();
     $this->get('dashboard')->assertOk();
 })->with(['reset', 'update']);
-
-it('treats every account as unflagged while the column is missing', function (): void {
-    passwordChangeMigration()->down();
-    passwordChangeRoutes();
-    $user = $this->user->fresh();
-
-    Model::preventAccessingMissingAttributes();
-
-    try {
-        expect(passwordChanges()->isRequired($user))->toBeFalse()
-            ->and(passwordChanges()->isRequired(new GenericUser(['id' => 1])))->toBeFalse();
-
-        passwordChanges()->clear($user);
-
-        $this->actingAs($user)->get('dashboard')->assertOk();
-    } finally {
-        Model::preventAccessingMissingAttributes(false);
-    }
-
-    expect(fn () => passwordChanges()->flag($user, 'leak'))->toThrow(RuntimeException::class, 'laranail::authkit-password-change-migrations');
-});
 
 /** Have I Been Pwned's range answer saying the account's password has been seen 42 times. */
 function breachedRangeBody(): string

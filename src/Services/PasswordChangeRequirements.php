@@ -9,22 +9,27 @@ use SensitiveParameter;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Contracts\Events\Dispatcher;
+use Illuminate\Contracts\Container\Container;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Simtabi\Laranail\AuthKit\Enums\PolicySetting;
+use Simtabi\Laranail\AuthKit\Support\PasswordStates;
 use Illuminate\Contracts\Validation\UncompromisedVerifier;
 use Simtabi\Laranail\AuthKit\Events\PasswordChangeRequired;
 use Simtabi\Laranail\AuthKit\Contracts\AuthKitSettingsInterface;
 use Simtabi\Laranail\AuthKit\Contracts\PasswordChangeRequirementsInterface;
 
+/**
+ * The forced-change flag, kept in laranail/password-history's per-account state row
+ * (`$user->passwordState()`).
+ *
+ * That package is suggested, not required. Without it nothing stores the flag: no account is treated
+ * as flagged, and `flag()` throws, saying what to install. The `password_change_required_at` column
+ * an earlier release could add to the users table is no longer read or written (docs/upgrading.md).
+ */
 final class PasswordChangeRequirements implements PasswordChangeRequirementsInterface
 {
-    /** The users-table column the publish-only migration adds. */
-    public const string COLUMN = 'password_change_required_at';
-
-    /** The publish tag that adds it, named in every error that needs it. */
-    public const string MIGRATION_TAG = 'laranail::authkit-password-change-migrations';
-
     public function __construct(
+        private Container $container,
         private Repository $config,
         private Dispatcher $events,
         private AuthKitSettingsInterface $settings,
@@ -33,19 +38,17 @@ final class PasswordChangeRequirements implements PasswordChangeRequirementsInte
 
     public function flag(Authenticatable $user, string $reason): bool
     {
-        if (! $user instanceof Model || ! $this->hasColumn($user)) {
-            throw new RuntimeException(sprintf(
-                'The account cannot be flagged: its table has no %s column. Publish and run the migration: php artisan vendor:publish --tag=%s && php artisan migrate',
-                self::COLUMN,
-                self::MIGRATION_TAG,
-            ));
+        $states = PasswordStates::store($this->container);
+
+        if ($states === null) {
+            throw new RuntimeException('The account cannot be flagged: nothing stores the flag. Install laranail/password-history and run php artisan migrate.');
         }
 
-        if ($this->isRequired($user)) {
+        if ($states->snapshot($user)->changeRequired()) {
             return false;
         }
 
-        $user->forceFill([self::COLUMN => $user->fromDateTime($user->freshTimestamp())])->save();
+        $states->requireChange($user, $reason);
 
         $this->events->dispatch(new PasswordChangeRequired($user::class, (string) $user->getAuthIdentifier(), $reason));
 
@@ -54,17 +57,16 @@ final class PasswordChangeRequirements implements PasswordChangeRequirementsInte
 
     public function clear(Authenticatable $user): void
     {
-        if ($user instanceof Model && $this->isRequired($user)) {
-            $user->forceFill([self::COLUMN => null])->save();
+        $states = PasswordStates::store($this->container);
+
+        if ($states?->snapshot($user)->changeRequired() === true) {
+            $states->clearChangeRequirement($user);
         }
     }
 
     public function isRequired(Authenticatable $user): bool
     {
-        // `isset` and not a property read: an Eloquent model that prevents access to missing
-        // attributes would throw on a column the application never added, and a `GenericUser`
-        // warns. Both answer `isset` without either.
-        return isset($user->{self::COLUMN});
+        return PasswordStates::store($this->container)?->snapshot($user)->changeRequired() === true;
     }
 
     public function flagIfBreached(Authenticatable $user, #[SensitiveParameter] string $password): bool
@@ -73,7 +75,7 @@ final class PasswordChangeRequirements implements PasswordChangeRequirementsInte
             || ! $this->settings->boolean(PolicySetting::PasswordsCheckBreached, default: true)
             || ! $user instanceof Model
             || $this->isRequired($user)
-            || ! $this->hasColumn($user)) {
+            || PasswordStates::store($this->container) === null) {
             return false;
         }
 
@@ -84,10 +86,5 @@ final class PasswordChangeRequirements implements PasswordChangeRequirementsInte
         }
 
         return $this->flag($user, 'breached');
-    }
-
-    private function hasColumn(Model $user): bool
-    {
-        return $user->getConnection()->getSchemaBuilder()->hasColumn($user->getTable(), self::COLUMN);
     }
 }

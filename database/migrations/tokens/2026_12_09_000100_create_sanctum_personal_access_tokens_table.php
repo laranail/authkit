@@ -5,7 +5,7 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Database\Migrations\Migration;
-use Simtabi\Laranail\AuthKit\Support\RollbackGuard;
+use Simtabi\Laranail\Package\Tools\Attributes\Destructive;
 
 /*
  * Sanctum's token table, for an application that never published Sanctum's own migration.
@@ -25,7 +25,7 @@ use Simtabi\Laranail\AuthKit\Support\RollbackGuard;
  * direction is one empty table in an application that never issues a Sanctum token, which `down()`
  * removes.
  */
-return new class extends Migration
+return new #[Destructive(consequence: 'laranail/authkit::guard.consequences.tokens')] class extends Migration
 {
     public function up(): void
     {
@@ -58,8 +58,6 @@ return new class extends Migration
         if ($this->sanctumMigrationHasRun()) {
             return;
         }
-
-        RollbackGuard::assertPermitted('drop the personal access token table');
 
         Schema::dropIfExists('personal_access_tokens');
     }
