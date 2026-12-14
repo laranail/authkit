@@ -60,8 +60,8 @@ laranail/password-history's `password_states` row, one per account, instead of t
 users table. **The columns are no longer read or written, and the migration that added them is gone.**
 
 - **Install laranail/password-history**: `composer require laranail/password-history`, then `php
-  artisan migrate`, which creates `password_states`. The package needs the release that ships it,
-  which is later than 0.1.1. It stays a suggestion, not a requirement: without it nothing stores
+  artisan migrate`, which creates `password_states`. The package needs 0.2.0 or later, the first
+  release that ships it. It stays a suggestion, not a requirement: without it nothing stores
   either fact, `chosen()` answers null, no account reads as flagged, and flagging one fails saying
   what to install.
 - **The migration and its tag are removed**: `database/migrations/password-change/...add_password_columns_to_users_table.php`

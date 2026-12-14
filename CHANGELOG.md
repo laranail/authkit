@@ -118,17 +118,16 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Whether a password was chosen, and the forced-change flag with its reason, are read and written in
   laranail/password-history's `password_states` row (`$user->passwordState()`) when that package is
   installed, instead of `password_set_at` and `password_change_required_at` on the application's
-  users table. Nothing is added to that table. **The package needs the release that ships the state
-  row, which is later than 0.1.1**, and its migration must be run: see `docs/upgrading.md`.
-- **Nothing is removed.** Without the package the two columns work exactly as before. With it, an
-  account flagged or recorded through a column keeps that: the flag is read from the column as well
-  as the row, `chosen()` falls back to `password_set_at` while the row records no origin, and a new
-  password lifts a flag held in either.
+  users table. Nothing is added to that table. **The package needs 0.2.0 or later**, the first release
+  that ships the state row, and its migration must be run: see `docs/upgrading.md`. The development
+  constraint is `^0.2.0@rc` until `v0.2.0` is tagged.
+- **Without the package nothing stores either fact**: `chosen()` answers null, no account reads as
+  flagged, and `flag()` throws, saying what to install. The two columns are no longer read (see Removed
+  below), so an account recorded or flagged through them reads as neither until it is moved across.
 - **Three behaviour differences**, all in an application that has the package installed. A claim now
   clears a forced-change flag the account carried, because it purges the state row with the history and
   then records a password nobody chose. An account whose origin nobody recorded has its replaced
-  password remembered when `passwords.history` is on, where a present-but-empty column said it was not
-  chosen and skipped it. And deleting an account removes its state row.
+  password remembered when `passwords.history` is on. And deleting an account removes its state row.
 - `Support\PasswordStates` finds the store without naming the package where it is absent.
   `ClaimAccount` gains a `ChosenPasswordsInterface` constructor argument, which only matters to code
   that constructs it by hand.
