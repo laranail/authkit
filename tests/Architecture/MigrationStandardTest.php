@@ -11,9 +11,9 @@ function authKitMigrationFiles(): array
     $files = glob(dirname(__DIR__, 2) . '/database/migrations/*/*.php');
 
     // Assert the size of what was inspected: a glob that stops matching must fail, not report clean.
-    // 9 files in 7 directories, measured 2026-12-11 with `ls database/migrations/*/*.php`.
-    expect($files)->toHaveCount(9)
-        ->and(glob(dirname(__DIR__, 2) . '/database/migrations/*', GLOB_ONLYDIR))->toHaveCount(7);
+    // 8 files in 6 directories, measured 2026-12-12 with `ls database/migrations/*/*.php`.
+    expect($files)->toHaveCount(8)
+        ->and(glob(dirname(__DIR__, 2) . '/database/migrations/*', GLOB_ONLYDIR))->toHaveCount(6);
 
     return $files;
 }
@@ -115,9 +115,9 @@ it('marks every rollback that destroys something, so the guard reaches a publish
         }
     }
 
-    // Non-vacuity: 8 of the 9 migrations destroy something on rollback. The ninth is the two-factor
+    // Non-vacuity: 7 of the 8 migrations destroy something on rollback. The eighth is the two-factor
     // upgrade, whose down() does nothing, so a pattern that stopped matching must fail here.
-    expect($destructive)->toHaveCount(8)
+    expect($destructive)->toHaveCount(7)
         ->and($unguarded)->toBe([]);
 });
 
@@ -175,6 +175,6 @@ it('keeps authkit\'s own enums and services out of frozen migrations', function 
         }
     }
 
-    expect($inspected)->toBe(9)
+    expect($inspected)->toBe(8)
         ->and($offenders)->toBe([]);
 });

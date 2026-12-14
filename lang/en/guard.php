@@ -12,7 +12,6 @@ return [
         'base_cache'      => 'this drops the cache tables',
         'base_jobs'       => 'this drops the queue tables',
         'two_factor'      => 'this drops the two-factor columns, which hold every enrolled secret and recovery code',
-        'password_change' => 'this drops the password-change columns, which record when each password was set and which accounts must change it',
         'username_change' => 'this drops the column recording when each username was set',
         'tokens'          => 'this drops the personal access token table, which holds every issued API token',
         'tables'          => 'this drops the tables authkit owns, which hold lockouts, login records, session records, passkeys, one-time codes and username history',

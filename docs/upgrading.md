@@ -8,7 +8,8 @@ Breaking changes, and what to do about them. Versions not listed here need no ac
 to 0.1.x.
 
 **From 0.3.0 to the next release**, read
-[The rollback guard is a listener](#the-rollback-guard-is-a-listener).
+[The rollback guard is a listener](#the-rollback-guard-is-a-listener) and
+[Password facts live in the password state row](#password-facts-live-in-the-password-state-row).
 
 **From 0.2.2 to the next release**, read
 [A registration policy and disabled accounts](#a-registration-policy-and-disabled-accounts).
@@ -51,6 +52,49 @@ switch, and the same four environments are permitted.
   authkit does not. Add the ones you rebuild to `laranail.authkit.rollback.environments`. An
   application whose published config predates that key keeps the four, because the provider fills
   the list in.
+
+## Password facts live in the password state row
+
+Whether an account's password was chosen, and whether a change is forced, are now kept in
+laranail/password-history's `password_states` row, one per account, instead of two columns on the
+users table. **The columns are no longer read or written, and the migration that added them is gone.**
+
+- **Install laranail/password-history**: `composer require laranail/password-history`, then `php
+  artisan migrate`, which creates `password_states`. The package needs 0.2.0 or later, the first
+  release that ships it. It stays a suggestion, not a requirement: without it nothing stores
+  either fact, `chosen()` answers null, no account reads as flagged, and flagging one fails saying
+  what to install.
+- **The migration and its tag are removed**: `database/migrations/password-change/...add_password_columns_to_users_table.php`
+  and `laranail::authkit-password-change-migrations`. One you already published and ran stays in your
+  `database/migrations`, and its columns stay on your users table, but nothing reads them. Move what
+  they held across before you upgrade, and drop the columns yourself afterwards; nothing here drops them:
+
+  ```php
+  User::query()->whereNotNull('password_set_at')->orWhereNotNull('password_change_required_at')
+      ->eachById(function (User $user): void {
+          $user->passwordState()->updateOrCreate([], [
+              'set_at'             => $user->password_set_at,
+              'origin'             => $user->password_set_at !== null ? 'chosen' : null,
+              'change_required_at' => $user->password_change_required_at,
+          ]);
+      });
+  ```
+
+  `passwordState()` needs the `HasPasswordHistory` trait on the model. Write `origin` as `chosen` only
+  where `password_set_at` is set, which is exactly what that column recorded. An account you do not
+  move reads as never recorded and unflagged, so move flagged accounts first.
+- **A claim now clears a forced-change flag.** Claiming an account purges what is remembered about its
+  password, which now includes the state row, and then records the password the claim wrote as one
+  nobody chose. Before, a flag the account carried survived a claim. It cannot be satisfied by the
+  password it was about, which no longer exists.
+- **An account whose origin nobody recorded has its replaced password remembered** when
+  `passwords.history` is on, where an empty column said it was not. Remembering a
+  password nobody can type does no harm; not remembering one somebody did would.
+- **Deleting an account removes its state row**, beside the history it already removed.
+- **Run the migration before the first request that registers or changes a password.** Once the
+  package is installed those requests write the state row, and a missing table is an error, not a
+  silent skip. `php artisan laranail::authkit.doctor` checks the table when
+  `passwords.require_change_when_breached` is on.
 
 ## A registration policy and disabled accounts
 

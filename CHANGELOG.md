@@ -113,6 +113,38 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   existence check in place. Both breaks proven red: the gate restored, and the existence check
   dropped so the migration would create unconditionally.
 
+### Changed -- password facts live in laranail/password-history's state row
+
+- Whether a password was chosen, and the forced-change flag with its reason, are read and written in
+  laranail/password-history's `password_states` row (`$user->passwordState()`) when that package is
+  installed, instead of `password_set_at` and `password_change_required_at` on the application's
+  users table. Nothing is added to that table. **The package needs 0.2.0 or later**, the first release
+  that ships the state row, and its migration must be run: see `docs/upgrading.md`. The development
+  constraint is `^0.2.0@rc` until `v0.2.0` is tagged.
+- **Without the package nothing stores either fact**: `chosen()` answers null, no account reads as
+  flagged, and `flag()` throws, saying what to install. The two columns are no longer read (see Removed
+  below), so an account recorded or flagged through them reads as neither until it is moved across.
+- **Three behaviour differences**, all in an application that has the package installed. A claim now
+  clears a forced-change flag the account carried, because it purges the state row with the history and
+  then records a password nobody chose. An account whose origin nobody recorded has its replaced
+  password remembered when `passwords.history` is on. And deleting an account removes its state row.
+- `Support\PasswordStates` finds the store without naming the package where it is absent.
+  `ClaimAccount` gains a `ChosenPasswordsInterface` constructor argument, which only matters to code
+  that constructs it by hand.
+- The doctor check for the column is now a check for the state table when the package is installed.
+
+### Removed -- the password-change migration and its two columns, on the owner's instruction
+
+- `database/migrations/password-change/...add_password_columns_to_users_table.php`, the
+  `laranail::authkit-password-change-migrations` publish tag, the `password_change` guard
+  consequence, `Services\ChosenPasswords::COLUMN` and `Services\PasswordChangeRequirements::COLUMN`
+  and `::MIGRATION_TAG` are gone. `password_set_at` and `password_change_required_at` are no longer
+  read or written: laranail/password-history's state row is the only store, and without that package
+  `chosen()` answers null, no account reads as flagged and `flag()` throws. Move what the columns held
+  first: docs/upgrading.md has the snippet. The deprecation named 0.5.0 as the earliest removal; this
+  lands before it on the owner's instruction, so it is a breaking change for an application that ran
+  the migration.
+
 ### Changed -- the rollback guard is a listener, and `Support\RollbackGuard` is removed
 
 - The refusal of a destructive `migrate:rollback` is laranail/package-tools' `GuardMigrations`

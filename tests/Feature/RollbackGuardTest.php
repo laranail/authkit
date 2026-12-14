@@ -36,9 +36,9 @@ function destructiveMigrations(): array
         }
     }
 
-    // Non-vacuity, and a ceiling: 8 of the 9 migrations destroy something on rollback. The ninth
+    // Non-vacuity, and a ceiling: 7 of the 8 migrations destroy something on rollback. The eighth
     // is the two-factor upgrade, whose down() does nothing at all.
-    expect($found)->toHaveCount(8);
+    expect($found)->toHaveCount(7);
 
     return $found;
 }

@@ -11,8 +11,7 @@ use Illuminate\Contracts\Auth\Authenticatable;
  *
  * An account a provider created holds a random password nobody knows; the password column cannot
  * tell it from a chosen one. authkit-social-login asks this before unlinking an account's last
- * provider. Kept in `password_set_at`, which an application adds by publishing the password-change
- * migrations.
+ * provider. Kept in laranail/password-history's per-account state row.
  */
 interface ChosenPasswordsInterface
 {
@@ -23,8 +22,9 @@ interface ChosenPasswordsInterface
     public function forget(Authenticatable $user): void;
 
     /**
-     * True or false once `password_set_at` exists; null while the application has not added it, so
-     * a caller can keep the behaviour it had before rather than guess.
+     * True or false once the state row records an origin; null while nothing does (the package is
+     * absent, or the account's password was never recorded), so a caller can keep the behaviour it
+     * had before rather than guess.
      */
     public function chosen(Authenticatable $user): ?bool;
 }

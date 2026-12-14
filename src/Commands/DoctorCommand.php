@@ -43,7 +43,7 @@ final class DoctorCommand extends Command
             $this->checkApi($config, $db, $model);
             $this->checkPasskeys($config, $db, $model);
             $this->checkTwoFactor($config, $db);
-            $this->checkPasswordChangeColumn($config, $db, $model);
+            $this->checkPasswordChangeStorage($config, $db);
         }
 
         $this->checkUnicodeNormalization($config);
@@ -161,21 +161,22 @@ final class DoctorCommand extends Command
         }
     }
 
-    private function checkPasswordChangeColumn(Repository $config, ConnectionResolverInterface $db, Model $model): void
+    private function checkPasswordChangeStorage(Repository $config, ConnectionResolverInterface $db): void
     {
         if (! (bool) $config->get('laranail.authkit.passwords.require_change_when_breached', false)) {
             return;
         }
 
-        $schema = $this->schema($db, $model->getConnectionName());
-        $column = \Simtabi\Laranail\AuthKit\Services\PasswordChangeRequirements::COLUMN;
+        // The state row laranail/password-history keeps, which is where the flag lives when it is installed.
+        if (\Simtabi\Laranail\AuthKit\Support\PasswordStates::store($this->laravel) !== null) {
+            $state = new \Simtabi\Laranail\PasswordHistory\Models\PasswordState;
 
-        $this->check('Password-change column', $schema !== null && $schema->hasColumn($model->getTable(), $column), sprintf(
-            '[%s] lacks %s, so a breached password flags no one. Run php artisan vendor:publish --tag=%s, then php artisan migrate.',
-            $model->getTable(),
-            $column,
-            \Simtabi\Laranail\AuthKit\Services\PasswordChangeRequirements::MIGRATION_TAG,
-        ));
+            $this->checkTable($db, $state->getConnectionName(), $state->getTable(), 'Password state table', 'Run php artisan migrate.');
+
+            return;
+        }
+
+        $this->check('Password-change storage', false, 'Nothing stores the flag, so a breached password flags no one. Install laranail/password-history and run php artisan migrate.');
     }
 
     private function checkConfiguredTable(Repository $config, ConnectionResolverInterface $db, string $key, string $label): void

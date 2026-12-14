@@ -330,7 +330,7 @@ return [
     |
     | `require_change_when_breached` flags an account for a forced password change when a password
     | that just signed in is found in Have I Been Pwned, while `check_breached` is on. The flag needs
-    | the `laranail::authkit-password-change-migrations` column; docs/passwords.md has the why.
+    | laranail/password-history's state row; docs/passwords.md has the why.
     |
     | `history` refuses a password the account has used before, its current one included, and
     | remembers each one it replaces. It needs laranail/password-history, which keeps the hashes and
