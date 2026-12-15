@@ -7,6 +7,25 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- `laranail/password` resolves through a VCS repository, as every other `laranail/*`
+  dependency here does. It was a `path` repository pointing at `../password`, a sibling
+  checkout that exists on one machine: with Packagist excluded for `laranail/*` and no VCS
+  entry, CI had no source for the package at all and `composer update` could not satisfy the
+  `require-dev` constraint. It resolved locally and nowhere else.
+
+### Changed
+
+- `laranail/password-tools` and `laranail/password-history` are replaced by the single
+  `laranail/password`. Both switches (`AUTHKIT_PASSWORD_STRENGTH`, `AUTHKIT_PASSWORD_HISTORY`) and
+  authkit's own interfaces are unchanged. `keep` now defaults to 0, so an application relying on
+  the old default of 5 must set `laranail.password.policy.keep`; see
+  [docs/upgrading.md](docs/upgrading.md#one-password-package-replaces-two).
+- Both password rules are resolved from the container rather than constructed, so they read the
+  shared `PasswordPolicy` that the package's generators read. `UnusedPassword` is told its subject
+  explicitly and refuses rather than passing when it has none.
+
 ### Changed -- the base users table carries `two_factor_method`
 
 - The base migration (`database/migrations/base/0001_01_01_000000_create_users_table.php`) now creates
@@ -128,10 +147,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   existence check in place. Both breaks proven red: the gate restored, and the existence check
   dropped so the migration would create unconditionally.
 
-### Changed -- password facts live in laranail/password-history's state row
+### Changed -- password facts live in laranail/password's state row
 
 - Whether a password was chosen, and the forced-change flag with its reason, are read and written in
-  laranail/password-history's `password_states` row (`$user->passwordState()`) when that package is
+  laranail/password's `password_states` row (`$user->passwordState()`) when that package is
   installed, instead of `password_set_at` and `password_change_required_at` on the application's
   users table. Nothing is added to that table. **The package needs 0.2.0 or later**, the first release
   that ships the state row, and its migration must be run: see `docs/upgrading.md`. The development
@@ -154,7 +173,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `laranail::authkit-password-change-migrations` publish tag, the `password_change` guard
   consequence, `Services\ChosenPasswords::COLUMN` and `Services\PasswordChangeRequirements::COLUMN`
   and `::MIGRATION_TAG` are gone. `password_set_at` and `password_change_required_at` are no longer
-  read or written: laranail/password-history's state row is the only store, and without that package
+  read or written: laranail/password's state row is the only store, and without that package
   `chosen()` answers null, no account reads as flagged and `flag()` throws. Move what the columns held
   first: docs/upgrading.md has the snippet. The deprecation named 0.5.0 as the earliest removal; this
   lands before it on the owner's instruction, so it is a breaking change for an application that ran
@@ -415,16 +434,16 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - `passwords.history` (`AUTHKIT_PASSWORD_HISTORY`, default off) refuses a new password that matches
   the account's current one or one it remembered, at a change and at a reset, and remembers each
-  password a change or a reset replaces, through the suggested laranail/password-history. The hash
+  password a change or a reset replaces, through the suggested laranail/password. The hash
   is remembered in the transaction that writes the new password; a password nobody chose (a
   provider's or a claim's) is not remembered; a candidate is checked in both Unicode forms; and a
   history that cannot be read refuses the change. Deleting or claiming an account forgets it. See
   [passwords](docs/passwords.md#refusing-a-password-used-before).
 - `GET /api/auth/user/password` answers `chosen`, `change_required` and, with history on, `changes`:
-  when the password changed, newest first, never a hash. The times need laranail/password-history
+  when the password changed, newest first, never a hash. The times need laranail/password
   0.1.1 or later, whose store implements `PasswordHistoryTimeline`.
 - `passwords.strength` (`AUTHKIT_PASSWORD_STRENGTH`, default off) adds the suggested
-  laranail/password-tools' zxcvbn score to the password rules, against the form's email, name and
+  laranail/password' zxcvbn score to the password rules, against the form's email, name and
   login fields. `AuthKit::passwordRequirements()` reports it as `scores_strength`.
 - `Contracts\PasswordHistoryInterface`, bound to `Services\PasswordHistory`, and
   `Rules\PasswordNotReused`.

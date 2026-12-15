@@ -11,21 +11,20 @@ use Laravel\Fortify\FortifyServiceProvider;
 use Laravel\Sanctum\SanctumServiceProvider;
 use Simtabi\Laranail\AuthKit\Actions\ResetUserPassword;
 use Simtabi\Laranail\AuthKit\Actions\UpdateUserPassword;
-use Simtabi\Laranail\PasswordHistory\Models\PasswordState;
 use Simtabi\Laranail\AuthKit\Contracts\DeleteUserInterface;
 use Simtabi\Laranail\AuthKit\Events\PasswordChangeRequired;
 use Simtabi\Laranail\Package\Tools\Testing\TestCredentials;
-use Simtabi\Laranail\PasswordHistory\Models\PasswordHistory;
-use Simtabi\Laranail\PasswordHistory\Support\PasswordOrigin;
 use Simtabi\Laranail\AuthKit\Providers\AuthKitServiceProvider;
+use Simtabi\Laranail\Password\Domain\Contracts\StateRepository;
 use Simtabi\Laranail\AuthKit\Contracts\ChosenPasswordsInterface;
-use Simtabi\Laranail\PasswordHistory\Contracts\PasswordStateStore;
-use Simtabi\Laranail\PasswordHistory\Contracts\PasswordHistoryStore;
+use Simtabi\Laranail\Password\Providers\PasswordServiceProvider;
+use Simtabi\Laranail\Password\Domain\ValueObjects\PasswordOrigin;
+use Simtabi\Laranail\Password\Eloquent\Models\PasswordStateRecord;
+use Simtabi\Laranail\Password\Eloquent\Models\PasswordHistoryEntry;
 use Simtabi\Laranail\AuthKit\Contracts\PasswordChangeRequirementsInterface;
-use Simtabi\Laranail\PasswordHistory\Providers\PasswordHistoryServiceProvider;
 
 /**
- * The forced-change flag and the chosen-password fact, kept in laranail/password-history's per-account
+ * The forced-change flag and the chosen-password fact, kept in laranail/password's per-account
  * state row instead of two columns on the application's own users table.
  *
  * Nothing here adds a column: the first case says so, so a later change that reintroduces one fails
@@ -40,7 +39,7 @@ trait PasswordStateEnvironment
             FortifyServiceProvider::class,
             SanctumServiceProvider::class,
             AuthKitServiceProvider::class,
-            PasswordHistoryServiceProvider::class,
+            PasswordServiceProvider::class,
         ];
     }
 
@@ -49,18 +48,21 @@ trait PasswordStateEnvironment
         parent::defineEnvironment($app);
 
         $app['config']->set('laranail.authkit.api.enabled', true);
+        // laranail/password keeps NOTHING by default (keep: 0), where the package it replaces
+        // kept 5. An application that wants an archive has to ask for one, so the suite does too.
+        $app['config']->set('laranail.password.policy.keep', 5);
         $app['config']->set('session.driver', 'database');
     }
 }
 
 uses(PasswordStateEnvironment::class);
 
-function passwordStates(): PasswordStateStore
+function passwordStates(): StateRepository
 {
-    $store = app(PasswordHistoryStore::class);
-    expect($store)->toBeInstanceOf(PasswordStateStore::class);
-
-    return $store;
+    // Its own binding now, not a capability of the archive repository. The assertion that
+    // used to stand here -- that the history store was also a state store -- is false in
+    // laranail/password, where they are two bindings with two implementations.
+    return app(StateRepository::class);
 }
 
 beforeEach(function (): void {
@@ -72,18 +74,18 @@ it('keeps both facts without adding a column to the users table', function (): v
         ->and(Schema::hasColumn('users', 'password_set_at'))->toBeFalse();
 
     app(ChosenPasswordsInterface::class)->record($this->user);
-    $chosen = PasswordState::query()->where('user_id', $this->user->getKey())->firstOrFail();
+    $chosen = PasswordStateRecord::query()->where('user_id', $this->user->getKey())->firstOrFail();
 
-    expect($chosen->getAttribute('origin'))->toBe('chosen')->and($chosen->getAttribute('set_at'))->not->toBeNull();
+    expect($chosen->getAttribute('origin'))->toBe(PasswordOrigin::Chosen)->and($chosen->getAttribute('set_at'))->not->toBeNull();
 
     app(PasswordChangeRequirementsInterface::class)->flag($this->user, 'leak');
-    $flagged = PasswordState::query()->where('user_id', $this->user->getKey())->firstOrFail();
+    $flagged = PasswordStateRecord::query()->where('user_id', $this->user->getKey())->firstOrFail();
 
     // One row for the account, holding both facts.
-    expect(PasswordState::query()->count())->toBe(1)
+    expect(PasswordStateRecord::query()->count())->toBe(1)
         ->and($flagged->getAttribute('change_required_at'))->not->toBeNull()
         ->and($flagged->getAttribute('change_required_reason'))->toBe('leak')
-        ->and($flagged->getAttribute('origin'))->toBe('chosen')
+        ->and($flagged->getAttribute('origin'))->toBe(PasswordOrigin::Chosen)
         ->and(Schema::hasColumn('users', 'password_change_required_at'))->toBeFalse();
 });
 
@@ -171,19 +173,19 @@ it('remembers the replaced password of an account whose origin nobody recorded',
     app(ResetUserPassword::class)->reset($this->user, ['password' => TestCredentials::password('second'), 'password_confirmation' => TestCredentials::password('second')]);
 
     // The factory's password is on record: no account is assumed to hold a password nobody chose.
-    expect(PasswordHistory::query()->count())->toBe(1);
+    expect(PasswordHistoryEntry::query()->count())->toBe(1);
 });
 
 it('remembers no password the system generated', function (): void {
     config()->set('laranail.authkit.passwords.history', true);
-    passwordStates()->passwordChanged($this->user, null, PasswordOrigin::Generated);
+    passwordStates()->passwordChanged($this->user, PasswordOrigin::Generated);
 
     app(ResetUserPassword::class)->reset($this->user->fresh(), ['password' => TestCredentials::password('second'), 'password_confirmation' => TestCredentials::password('second')]);
-    expect(PasswordHistory::query()->count())->toBe(0);
+    expect(PasswordHistoryEntry::query()->count())->toBe(0);
 
     // The holder chose 'second', so replacing it is remembered.
     app(ResetUserPassword::class)->reset($this->user->fresh(), ['password' => TestCredentials::password('third'), 'password_confirmation' => TestCredentials::password('third')]);
-    expect(PasswordHistory::query()->count())->toBe(1);
+    expect(PasswordHistoryEntry::query()->count())->toBe(1);
 });
 
 it('removes the state row with the account, beside the history it already removed', function (): void {
@@ -191,11 +193,11 @@ it('removes the state row with the account, beside the history it already remove
     app(ResetUserPassword::class)->reset($this->user, ['password' => TestCredentials::password('second'), 'password_confirmation' => TestCredentials::password('second')]);
     app(PasswordChangeRequirementsInterface::class)->flag($this->user->fresh(), 'leak');
 
-    expect(PasswordState::query()->count())->toBe(1)->and(PasswordHistory::query()->count())->toBe(1);
+    expect(PasswordStateRecord::query()->count())->toBe(1)->and(PasswordHistoryEntry::query()->count())->toBe(1);
 
     app(DeleteUserInterface::class)->execute($this->user->fresh(), TestCredentials::password('second'));
 
-    expect(PasswordState::query()->count())->toBe(0)->and(PasswordHistory::query()->count())->toBe(0);
+    expect(PasswordStateRecord::query()->count())->toBe(0)->and(PasswordHistoryEntry::query()->count())->toBe(0);
 });
 
 it('clears a flag the account carried when it is claimed, because the password it was about is gone', function (): void {

@@ -8,8 +8,9 @@ Breaking changes, and what to do about them. Versions not listed here need no ac
 to 0.1.x.
 
 **From 0.3.0 to the next release**, read
-[The rollback guard is a listener](#the-rollback-guard-is-a-listener) and
-[Password facts live in the password state row](#password-facts-live-in-the-password-state-row).
+[The rollback guard is a listener](#the-rollback-guard-is-a-listener),
+[Password facts live in the password state row](#password-facts-live-in-the-password-state-row) and
+[One password package replaces two](#one-password-package-replaces-two).
 
 **From 0.2.2 to the next release**, read
 [A registration policy and disabled accounts](#a-registration-policy-and-disabled-accounts).
@@ -56,10 +57,10 @@ switch, and the same four environments are permitted.
 ## Password facts live in the password state row
 
 Whether an account's password was chosen, and whether a change is forced, are now kept in
-laranail/password-history's `password_states` row, one per account, instead of two columns on the
+laranail/password's `password_states` row, one per account, instead of two columns on the
 users table. **The columns are no longer read or written, and the migration that added them is gone.**
 
-- **Install laranail/password-history**: `composer require laranail/password-history`, then `php
+- **Install laranail/password**: `composer require laranail/password`, then `php
   artisan migrate`, which creates `password_states`. The package needs 0.2.0 or later, the first
   release that ships it. It stays a suggestion, not a requirement: without it nothing stores
   either fact, `chosen()` answers null, no account reads as flagged, and flagging one fails saying
@@ -95,6 +96,72 @@ users table. **The columns are no longer read or written, and the migration that
   package is installed those requests write the state row, and a missing table is an error, not a
   silent skip. `php artisan laranail::authkit.doctor` checks the table when
   `passwords.require_change_when_breached` is on.
+
+## One password package replaces two
+
+`laranail/password-tools` and `laranail/password-history` are replaced by one package,
+`laranail/password`. Both switches work as before — `AUTHKIT_PASSWORD_STRENGTH` and
+`AUTHKIT_PASSWORD_HISTORY` — and authkit's own interfaces are unchanged, so an application that
+only sets those env keys has nothing to do beyond the install.
+
+```diff
+-composer require laranail/password-tools laranail/password-history
++composer require laranail/password
+```
+
+Replace the two VCS repository entries with one, and publish and migrate again: the tables are
+renamed, so the new migrations create new ones.
+
+```bash
+php artisan vendor:publish --tag=laranail::password-config
+php artisan migrate
+```
+
+### What actually changes for a consumer
+
+**`keep` defaults to 0, where it used to be 5.** This is the one that will catch an application
+silently: with no `keep`, the archive is written but the reuse check reads nothing, so
+`AUTHKIT_PASSWORD_HISTORY=true` on its own refuses no password at all. Set it:
+
+```php
+// config/laranail/password.php
+'policy' => [
+    'keep' => env('LARANAIL_PASSWORD_KEEP', 5),
+],
+```
+
+**The config key is `laranail.password.policy.keep`, not `laranail.password.keep`.** The policy
+values are nested under `policy`; `minimum_score`, `minimum_length`, `keep` and `maximum_age_days`
+all live there. A read at the old flat path returns null and the package runs on its default.
+
+**The strength floor's env key is `LARANAIL_PASSWORD_MINIMUM_SCORE`**, not
+`LARANAIL_PASSWORD_TOOLS_MIN_SCORE`.
+
+**The tables are `laranail_password_history` and `laranail_password_states`**, replacing
+`password_histories` and `password_states`. An application that queried them directly, or wrote its
+own store, follows the rename table in
+[laranail/password's own upgrade notes](https://github.com/laranail/password/blob/main/docs/upgrading.md),
+which lists every one of the 31 public classes.
+
+**`origin` is cast to an enum.** `$state->origin` is a `PasswordOrigin`, not the string `'chosen'`.
+Code comparing it to a string stops matching — silently, because a string is never equal to an enum
+rather than being an error.
+
+**The state repository is its own binding.** It used to be a capability of the history store,
+discovered with `instanceof`; `StateRepository::class` is now bound separately. An `instanceof`
+check against the history repository answers false forever, so a mechanical rename of that check
+makes every state read return null while reporting the package as absent.
+
+**The model observer is gone.** `PasswordChangeObserver` is removed, not deprecated. authkit never
+used it — it records each change itself, inside the transaction that writes the new password — so
+this affects only an application that registered it directly. Record the change explicitly instead.
+
+### What does not change
+
+The failure behaviour is the same, and deliberately so: a history that cannot be **read** refuses
+the change with a message on the field (`on_store_error=fail`, the default), and one that cannot be
+**written** leaves the old password in place, because the hash is remembered in the transaction
+that writes the new one. `degrade` is still the opt-out.
 
 ## A registration policy and disabled accounts
 

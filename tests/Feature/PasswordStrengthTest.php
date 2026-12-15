@@ -5,14 +5,14 @@ declare(strict_types=1);
 use Laravel\Fortify\FortifyServiceProvider;
 use Laravel\Sanctum\SanctumServiceProvider;
 use Simtabi\Laranail\AuthKit\Support\AuthKit;
-use Simtabi\Laranail\PasswordTools\Rules\StrongPassword;
+use Simtabi\Laranail\Password\Rules\StrongPassword;
 use Simtabi\Laranail\Package\Tools\Testing\TestCredentials;
-use Simtabi\Laranail\PasswordTools\Contracts\PasswordScorer;
 use Simtabi\Laranail\AuthKit\Providers\AuthKitServiceProvider;
-use Simtabi\Laranail\PasswordTools\Providers\PasswordToolsServiceProvider;
+use Simtabi\Laranail\Password\Domain\Contracts\PasswordScorer;
+use Simtabi\Laranail\Password\Providers\PasswordServiceProvider;
 
 /**
- * `passwords.strength`: laranail/password-tools' zxcvbn score added to the password rules.
+ * `passwords.strength`: laranail/password's zxcvbn score added to the password rules.
  */
 trait PasswordStrengthEnvironment
 {
@@ -22,7 +22,7 @@ trait PasswordStrengthEnvironment
             FortifyServiceProvider::class,
             SanctumServiceProvider::class,
             AuthKitServiceProvider::class,
-            PasswordToolsServiceProvider::class,
+            PasswordServiceProvider::class,
         ];
     }
 }
@@ -69,9 +69,9 @@ it('scores under the application policy too', function (): void {
         ->and(AuthKit::passwordRequirements()['scores_strength'])->toBeTrue();
 });
 
-it('says so when strength is switched on without laranail/password-tools', function (): void {
+it('says so when strength is switched on without laranail/password', function (): void {
     config(['laranail.authkit.passwords.strength' => true]);
     app()->offsetUnset(PasswordScorer::class);
 
-    expect(fn () => AuthKit::passwordRules())->toThrow(RuntimeException::class, 'laranail/password-tools');
+    expect(fn () => AuthKit::passwordRules())->toThrow(RuntimeException::class, 'laranail/password');
 });

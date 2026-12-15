@@ -6,7 +6,7 @@ use Workbench\App\Models\User;
 use Illuminate\Support\Facades\Schema;
 use Simtabi\Laranail\AuthKit\Contracts\ChosenPasswordsInterface;
 
-// Without laranail/password-history nothing stores whether the holder chose the password, so the
+// Without laranail/password nothing stores whether the holder chose the password, so the
 // answer is unknown rather than a guess. With it, PasswordStateTest covers the recorded cases. This
 // file runs without that package's provider.
 

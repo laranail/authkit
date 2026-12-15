@@ -13,16 +13,15 @@ use Simtabi\Laranail\AuthKit\Actions\UpdateUserPassword;
 use Simtabi\Laranail\AuthKit\Events\PasswordChangeRequired;
 use Simtabi\Laranail\Package\Tools\Testing\TestCredentials;
 use Simtabi\Laranail\AuthKit\Providers\AuthKitServiceProvider;
-use Simtabi\Laranail\PasswordHistory\Support\PasswordSnapshot;
-use Simtabi\Laranail\PasswordHistory\Contracts\PasswordStateStore;
-use Simtabi\Laranail\PasswordHistory\Contracts\PasswordHistoryStore;
+use Simtabi\Laranail\Password\Domain\Contracts\StateRepository;
+use Simtabi\Laranail\Password\Providers\PasswordServiceProvider;
+use Simtabi\Laranail\Password\Domain\ValueObjects\PasswordSnapshot;
 use Simtabi\Laranail\AuthKit\Contracts\PasswordChangeRequirementsInterface;
-use Simtabi\Laranail\PasswordHistory\Providers\PasswordHistoryServiceProvider;
 
 /**
  * Forcing a password change on evidence of compromise: the command, the middleware, the flag lifting
  * on a new password, and the optional breach trigger at sign-in, with the flag kept in
- * laranail/password-history's state row. PasswordStateAbsentTest covers the package being missing.
+ * laranail/password's state row. PasswordStateAbsentTest covers the package being missing.
  */
 trait PasswordChangeEnvironment
 {
@@ -32,7 +31,7 @@ trait PasswordChangeEnvironment
             FortifyServiceProvider::class,
             SanctumServiceProvider::class,
             AuthKitServiceProvider::class,
-            PasswordHistoryServiceProvider::class,
+            PasswordServiceProvider::class,
         ];
     }
 
@@ -49,10 +48,9 @@ uses(PasswordChangeEnvironment::class);
 
 function flagSnapshot(User $user): PasswordSnapshot
 {
-    $store = app(PasswordHistoryStore::class);
-    expect($store)->toBeInstanceOf(PasswordStateStore::class);
-
-    return $store->snapshot($user);
+    // The state repository is its own binding in laranail/password, not a capability the
+    // archive repository may also implement.
+    return app(StateRepository::class)->snapshot($user);
 }
 
 function passwordChanges(): PasswordChangeRequirementsInterface
