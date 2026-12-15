@@ -7,6 +7,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- `laranail/password` resolves through a VCS repository, as every other `laranail/*`
+  dependency here does. It was a `path` repository pointing at `../password`, a sibling
+  checkout that exists on one machine: with Packagist excluded for `laranail/*` and no VCS
+  entry, CI had no source for the package at all and `composer update` could not satisfy the
+  `require-dev` constraint. It resolved locally and nowhere else.
+
 ### Changed
 
 - `laranail/password-tools` and `laranail/password-history` are replaced by the single

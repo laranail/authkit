@@ -67,13 +67,8 @@
     },
     "repositories": [
         {
-            "type": "path",
-            "url": "../password",
-            "options": {
-                "versions": {
-                    "laranail/password": "0.1.0"
-                }
-            }
+            "type": "vcs",
+            "url": "https://github.com/laranail/password.git"
         },
         {
             "type": "vcs",
