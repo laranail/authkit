@@ -68,8 +68,8 @@ The storing, hashing, attempt counting and consuming are `laranail/otp`'s `Codes
 
 `Simtabi\Laranail\AuthKit\Services\OneTimeCodes` is `final`, autowired, and holds no state: it
 takes Laravel's configuration repository and reads each setting at call time. It is not bound
-behind a contract, and that is deliberate — see [Architecture](architecture.md). There is no facade
-and no container string.
+behind a contract, and that is deliberate — see [Architecture](architecture.md). authkit adds no
+facade and no container string of its own; the ones that exist come from `laranail/otp`.
 
 | Method | Returns |
 |---|---|

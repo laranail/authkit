@@ -7,6 +7,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Upgrade notes
+
+- `docs/upgrading.md` gains "One-time passwords run on `laranail/otp`": the Composer repository line, otp's three
+  extra tables, what is now registered, and the two behaviour differences. The old "Coming from `laranail/otp`"
+  section is marked superseded and kept.
+- `docs/installation.md` and the README list otp's repository, and the tables list otp's three.
+
 ### Fixed -- two-factor values written by Fortify's own actions
 
 - `two_factor_secret` and `two_factor_recovery_codes` written with `encrypt()` (which serialises the string) read

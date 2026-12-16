@@ -7,6 +7,10 @@ Breaking changes, and what to do about them. Versions not listed here need no ac
 [Explicit service dependencies](#explicit-service-dependencies) and the move of social login, belong
 to 0.1.x.
 
+**From 0.4.0 to the next release**, read
+[One-time passwords run on `laranail/otp`](#one-time-passwords-run-on-laranailotp). It needs one
+Composer line and changes no route, column, setting or response.
+
 **From 0.3.0 to the next release**, read
 [The rollback guard is a listener](#the-rollback-guard-is-a-listener),
 [Password facts live in the password state row](#password-facts-live-in-the-password-state-row) and
@@ -22,6 +26,42 @@ to 0.1.x.
 [Constructors gain password collaborators](#constructors-gain-password-collaborators) applies, and
 only to an application that extends or constructs those classes itself. Both new password features
 are off by default.
+
+## One-time passwords run on `laranail/otp`
+
+`laranail/authkit` requires `laranail/otp ^0.2` again, and `Services\OneTimeCodes` forwards to otp's
+`Codes\CodeStore` for storing, hashing, attempt counting and consuming. Nothing you call changes: the
+methods, the `authkit_one_time_codes` table, the `laranail.authkit.one_time_codes.*` settings, the error
+messages and the stored hashes are as they were, and a row written by 0.4.0 still validates.
+
+1. **Declare the repository.** Composer ignores a dependency's own `repositories`, and the family
+   resolves `laranail/*` from git rather than Packagist, so the application's `composer.json` gains
+   the otp entry beside the ones it already has:
+
+   ```json
+   { "type": "vcs", "url": "https://github.com/laranail/otp.git" }
+   ```
+
+2. **Run `php artisan migrate`.** otp's own migrations now load too, and create `otps`, `otp_secrets`
+   and `otp_recovery_codes`. authkit does not use them; set `OTP_SECRETS_MIGRATE=false` and
+   `OTP_RECOVERY_MIGRATE=false` to skip the last two. The `otps` table is created regardless.
+3. **Know what else is now registered.** otp's `Otp` facade, the `laranail.otp` container binding,
+   `laranail.otp.*` configuration, its `laranail::otp.*` commands and the `laranail-otp-*` middleware
+   aliases exist because the package is installed. authkit still ships no `Otp` facade of its own.
+
+Two behaviours differ, both from otp's store:
+
+- A code typed in an alphabet with no lower case is read case-insensitively, and Crockford's `O`, `I`
+  and `L` read as `0`, `1` and `1`. 0.4.0 compared them exactly.
+- An unknown identifier now costs one extra query, so it takes as long as a wrong guess.
+
+Separately, `two_factor_secret` and `two_factor_recovery_codes` written by one of Fortify's own actions
+(which serialise the string before encrypting) were read as a wrong secret and an empty code list. They
+now read correctly, so an account enabled through Fortify keeps its secret and codes.
+
+What did not move: the send limits, the channel registry, the delivery events, TOTP verification, recovery
+codes and the code-field rules stay in authkit, on purpose. Their cache keys, event classes and messages are
+public in effect, and otp's equivalents differ in shape.
 
 ## The rollback guard is a listener
 
@@ -527,6 +567,11 @@ column would disable a factor an account had enrolled, which is authentication s
 migration's to destroy.
 
 ## Coming from `laranail/otp`
+
+> **Superseded for 0.5.** `laranail/otp` is a dependency again, so its facade, binding and configuration
+> exist whenever authkit is installed; see
+> [One-time passwords run on `laranail/otp`](#one-time-passwords-run-on-laranailotp). What follows
+> describes the 0.2.0 move and its table of old and new names, which still holds for authkit's own classes.
 
 `laranail/otp` is withdrawn, and its code store ships here. There is **no** compatibility package
 and no forwarding alias: the bare `Otp` facade and the `otp` container key are not recreated,

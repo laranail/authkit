@@ -15,12 +15,13 @@ when you want its browser UI.
 ## Point Composer at the repositories
 
 Add these entries to the application's `composer.json`, merging with existing entries. Composer
-ignores a dependency's repositories. AuthKit needs only `laranail/package-tools` from the Laranail
-family; console, captcha and database tools are not core requirements.
+ignores a dependency's repositories. AuthKit needs `laranail/package-tools` and `laranail/otp` from the
+Laranail family; console, captcha and database tools are not core requirements.
 
 ```json
 "repositories": [
     {"type": "vcs", "url": "https://github.com/laranail/authkit.git"},
+    {"type": "vcs", "url": "https://github.com/laranail/otp.git"},
     {"type": "vcs", "url": "https://github.com/laranail/package-tools.git"},
     {"type": "composer", "url": "https://repo.packagist.org", "exclude": ["laranail/*"]},
     {"packagist.org": false}
@@ -62,6 +63,7 @@ is one empty table in an application that never issues a Sanctum token. See
 | --- | --- |
 | `authkit_account_lockouts` | [Account lockout](account-lockout.md), on by default |
 | `authkit_one_time_codes` | [One-time codes](one-time-codes.md): emailed or texted second factors and passwordless sign-in |
+| `otps`, `otp_secrets`, `otp_recovery_codes` | created by `laranail/otp`, which authkit requires; authkit does not use them, and `OTP_SECRETS_MIGRATE=false` and `OTP_RECOVERY_MIGRATE=false` skip the last two |
 | `passkeys` | [Passkeys](passkeys.md) |
 | `authkit_login_attempts` | [Suspicious login detection](suspicious-login.md) |
 | `authkit_session_states` | [Session lock, lifetime and limits](sessions.md), off until configured |
