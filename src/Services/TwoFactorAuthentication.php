@@ -338,8 +338,14 @@ final class TwoFactorAuthentication implements TwoFactorAuthenticationInterface
             return [];
         }
 
+        $plain = $this->decrypt($stored);
+
+        if ($plain === null) {
+            return [];
+        }
+
         try {
-            $codes = json_decode($this->encrypter->decryptString($stored), true, flags: JSON_THROW_ON_ERROR);
+            $codes = json_decode($plain, true, flags: JSON_THROW_ON_ERROR);
         } catch (Throwable) {
             return [];
         }
@@ -481,7 +487,17 @@ final class TwoFactorAuthentication implements TwoFactorAuthenticationInterface
     private function decrypt(string $secret): ?string
     {
         try {
-            return $this->encrypter->decryptString($secret);
+            $plain = $this->encrypter->decryptString($secret);
+
+            // Fortify's own actions write with encrypt(), which serialises the string first, and
+            // decryptString() hands that serialised text back untouched: `s:32:"...";`.
+            if (preg_match('/^s:\d+:"/', $plain) === 1) {
+                $unserialized = @unserialize($plain, ['allowed_classes' => false]);
+
+                return is_string($unserialized) ? $unserialized : null;
+            }
+
+            return $plain;
         } catch (Throwable) {
             // Back-compat: secrets written with encrypt() rather than encryptString().
             try {

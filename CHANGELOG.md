@@ -7,6 +7,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed -- two-factor values written by Fortify's own actions
+
+- `two_factor_secret` and `two_factor_recovery_codes` written with `encrypt()` (which serialises the string) read
+  as a wrong secret and an empty code list, because `decryptString()` returns the serialised text untouched.
+  `TwoFactorAuthentication` now unwraps it, so an account enabled through a Fortify action keeps working.
+
 ### Changed -- one-time codes run on `laranail/otp`'s store
 
 - `Services\OneTimeCodes` forwards `generate()`, `validate()` and `forget()` to otp's `CodeStore`, over
