@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace Simtabi\Laranail\AuthKit\Services;
 
 use NoDiscard;
-use RuntimeException;
 use SensitiveParameter;
 use InvalidArgumentException;
-use Illuminate\Support\Carbon;
+use Simtabi\Laranail\Otp\Codes\Settings;
+use Simtabi\Laranail\Otp\Codes\CodeStore;
 use Illuminate\Contracts\Config\Repository;
 use Simtabi\Laranail\AuthKit\Models\OneTimeCode;
 use Simtabi\Laranail\AuthKit\Contracts\OneTimeCodesInterface;
@@ -27,7 +27,18 @@ use Simtabi\Laranail\AuthKit\Contracts\OneTimeCodesInterface;
  */
 final class OneTimeCodes implements OneTimeCodesInterface
 {
-    public function __construct(private Repository $config) {}
+    /**
+     * The mechanism is laranail/otp's `CodeStore`, run over authkit's own model and table and fed
+     * authkit's own settings, so authkit's configuration, table and stored hashes are unchanged.
+     * What stays here is what is authkit's: where the settings come from, the validation rules,
+     * and the table check `forget()` makes before a delete.
+     */
+    private CodeStore $store;
+
+    public function __construct(private Repository $config)
+    {
+        $this->store = new CodeStore(settings: fn (): Settings => $this->settings(), model: OneTimeCode::class);
+    }
 
     /**
      * Issue a new code for the identifier, cancelling any code it already holds.
@@ -37,17 +48,9 @@ final class OneTimeCodes implements OneTimeCodesInterface
      */
     public function generate(string $identifier): OneTimeCode
     {
-        $token = $this->createRandomToken();
+        $code = $this->store->generate(identifier: $identifier);
 
-        OneTimeCode::query()->where(column: 'identifier', operator: '=', value: $identifier)->delete();
-
-        $code = OneTimeCode::create(attributes: [
-            'identifier' => $identifier,
-            'token'      => $this->hash(identifier: $identifier, token: $token),
-            'expires_at' => Carbon::now()->addMinutes(value: $this->validity()),
-        ]);
-
-        $code->setRawAttributes(attributes: ['token' => $token] + $code->getAttributes(), sync: true);
+        assert($code instanceof OneTimeCode);
 
         return $code;
     }
@@ -63,40 +66,7 @@ final class OneTimeCodes implements OneTimeCodesInterface
     #[NoDiscard('a verification result that is not acted on lets the request through')]
     public function validate(string $identifier, #[SensitiveParameter] string $token): bool
     {
-        // A code read off a phone is typed as "123 456" or "123-456"; the separators are not part
-        // of it. Stripped before the reservation, so a spaced right code is still right.
-        $token = $this->withoutSeparators($token);
-
-        // Read once, so a setting changed between the two comparisons cannot let a code through
-        // that the reservation had already counted as over budget.
-        $maxAttempts = $this->maxAttempts();
-
-        $reserved = OneTimeCode::query()
-            ->active()
-            ->where(column: 'identifier', operator: '=', value: $identifier)
-            ->where(column: 'attempts', operator: '<', value: $maxAttempts)
-            ->increment(column: 'attempts');
-
-        if ($reserved === 0) {
-            $this->deleteExhausted(identifier: $identifier, maxAttempts: $maxAttempts);
-
-            return false;
-        }
-
-        $consumed = OneTimeCode::query()
-            ->active()
-            ->where(column: 'identifier', operator: '=', value: $identifier)
-            ->where(column: 'token', operator: '=', value: $this->hash(identifier: $identifier, token: $token))
-            ->where(column: 'attempts', operator: '<=', value: $maxAttempts)
-            ->delete();
-
-        if ($consumed > 0) {
-            return true;
-        }
-
-        $this->deleteExhausted(identifier: $identifier, maxAttempts: $maxAttempts);
-
-        return false;
+        return $this->store->validate(identifier: $identifier, token: $token);
     }
 
     /**
@@ -144,40 +114,14 @@ final class OneTimeCodes implements OneTimeCodesInterface
             return;
         }
 
-        OneTimeCode::query()->where(column: 'identifier', operator: '=', value: $identifier)->delete();
+        $this->store->forget(identifier: $identifier);
     }
 
-    private function deleteExhausted(string $identifier, int $maxAttempts): void
-    {
-        OneTimeCode::query()
-            ->where(column: 'identifier', operator: '=', value: $identifier)
-            ->where(column: 'attempts', operator: '>=', value: $maxAttempts)
-            ->delete();
-    }
-
-    private function hash(string $identifier, #[SensitiveParameter] string $token): string
+    private function settings(): Settings
     {
         $key = (string) $this->config->get('app.key');
 
-        if ($key === '') {
-            throw new RuntimeException(message: 'The application key [app.key] is not set; one-time codes cannot be stored safely.');
-        }
-
-        return hash_hmac(algo: 'sha256', data: $identifier . "\0" . $token, key: $key);
-    }
-
-    private function createRandomToken(): string
-    {
-        $characters = mb_str_split(string: $this->characters());
-        $last = count(value: $characters) - 1;
-        $length = $this->length();
-        $token = '';
-
-        for ($i = 0; $i < $length; $i++) {
-            $token .= $characters[random_int(min: 0, max: $last)];
-        }
-
-        return $token;
+        return new Settings(length: $this->length(), validity: $this->validity(), characters: $this->characters(), maxAttempts: $this->maxAttempts(), key: $key);
     }
 
     /**
@@ -189,13 +133,6 @@ final class OneTimeCodes implements OneTimeCodesInterface
         $alphabet = $this->characters();
 
         return (preg_match('/\s/u', $alphabet) === 1 ? '' : '\s') . (str_contains($alphabet, '-') ? '' : '\-');
-    }
-
-    private function withoutSeparators(#[SensitiveParameter] string $token): string
-    {
-        $separators = $this->separatorClass();
-
-        return $separators === '' ? $token : (preg_replace('/[' . $separators . ']+/u', '', $token) ?? $token);
     }
 
     private function length(): int

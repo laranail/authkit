@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Simtabi\Laranail\AuthKit\Models;
 
-use Illuminate\Database\Eloquent\Model;
+use Simtabi\Laranail\Otp\Models\Otp;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Prunable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
@@ -13,9 +13,11 @@ use Simtabi\Laranail\AuthKit\Database\Factories\OneTimeCodeFactory;
 
 /**
  * One issued code. `token` holds a keyed hash, never the code the user was sent.
+ *
+ * A `laranail/otp` model kept in authkit's own table: `Services\OneTimeCodes` runs otp's code store over it.
  */
 #[Hidden(['token'])]
-class OneTimeCode extends Model
+class OneTimeCode extends Otp
 {
     /** @use HasFactory<OneTimeCodeFactory> */
     use HasFactory;
@@ -50,16 +52,6 @@ class OneTimeCode extends Model
     {
         // @facade-call-exempt: Eloquent constructs models directly; resolved per call, never retained.
         return $this->connection ?? config(key: 'laranail.authkit.one_time_codes.connection');
-    }
-
-    /**
-     * @param Builder<self> $builder
-     *
-     * @return Builder<self>
-     */
-    public function scopeActive(Builder $builder): Builder
-    {
-        return $builder->where(column: 'expires_at', operator: '>=', value: now());
     }
 
     /**

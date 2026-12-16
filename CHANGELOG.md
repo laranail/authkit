@@ -7,6 +7,47 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Upgrade notes
+
+- `docs/upgrading.md` gains "One-time passwords run on `laranail/otp`": the Composer repository line, otp's three
+  extra tables, what is now registered, and the two behaviour differences. The old "Coming from `laranail/otp`"
+  section is marked superseded and kept.
+- `docs/installation.md` and the README list otp's repository, and the tables list otp's three.
+
+### Fixed -- a TOTP code could be replayed while Fortify's cache failed
+
+- Fortify's provider wraps its replay-cache read and write in `rescue()`, so when that cache failed it verified
+  without recording the step and the same code passed again for the rest of its window. `TwoFactorAuthentication`
+  now records each accepted code itself with the atomic `add()` and no `rescue()`, for as long as the provider's
+  window, and refuses a code it has already recorded. A cache failure on that write surfaces as an exception on the
+  challenge, which reads as unavailable and not as a wrong code. Behaviour with a healthy cache is unchanged.
+- `extra.branch-alias` is `0.5.x-dev` (it read `0.3.x-dev` after 0.4.0).
+
+### Fixed -- two-factor values written by Fortify's own actions
+
+- `two_factor_secret` and `two_factor_recovery_codes` written with `encrypt()` (which serialises the string) read
+  as a wrong secret and an empty code list, because `decryptString()` returns the serialised text untouched.
+  `TwoFactorAuthentication` now unwraps it, so an account enabled through a Fortify action keeps working.
+
+### Changed -- one-time codes run on `laranail/otp`'s store
+
+- `Services\OneTimeCodes` forwards `generate()`, `validate()` and `forget()` to otp's `CodeStore`, over
+  `Models\OneTimeCode` (now an `Otp` subclass) in `authkit_one_time_codes` and fed by
+  `laranail.authkit.one_time_codes.*`. Public methods, table, settings, error messages and stored hashes are
+  unchanged; a row written by 0.4.0 validates.
+- A code typed in an alphabet with no lower case is now read case-insensitively, and Crockford `O`, `I`, `L` read
+  as `0`, `1`, `1`; an unknown identifier costs one extra decoy query. Both come from otp's store.
+- `OneTimeCodeFactory` extends otp's factory; the `OneTimeCode::scopeActive()` override went because the inherited
+  one is identical.
+
+### Changed -- depends on `laranail/otp`
+
+- `laranail/otp ^0.2` is now required, with its repository declared, and its service provider boots beside
+  authkit's. Nothing is delegated yet: authkit's codes still use `authkit_one_time_codes` and
+  `laranail.authkit.one_time_codes`, and every route, response and column is unchanged.
+- `tests/Feature/NamingConventionTest.php` no longer asserts that `laranail.otp`, `otp` and the `Otp` alias are
+  unbound, because they now come from `laranail/otp`; it still asserts authkit ships no shim file of its own.
+
 ## [0.4.0] - 2026-12-15
 
 ### Changed -- `laravel/framework` floor raised to 13.46

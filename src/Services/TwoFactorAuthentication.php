@@ -338,8 +338,14 @@ final class TwoFactorAuthentication implements TwoFactorAuthenticationInterface
             return [];
         }
 
+        $plain = $this->decrypt($stored);
+
+        if ($plain === null) {
+            return [];
+        }
+
         try {
-            $codes = json_decode($this->encrypter->decryptString($stored), true, flags: JSON_THROW_ON_ERROR);
+            $codes = json_decode($plain, true, flags: JSON_THROW_ON_ERROR);
         } catch (Throwable) {
             return [];
         }
@@ -469,8 +475,40 @@ final class TwoFactorAuthentication implements TwoFactorAuthenticationInterface
     {
         $secret = $this->decrypt((string) $this->value($user, 'two_factor_secret'));
 
+        if ($secret === null) {
+            return false;
+        }
+
         // Authenticator apps show "123 456"; the separator is not part of the code.
-        return $secret !== null && $this->provider->verify($secret, preg_replace('/[\s\-]+/', '', $code) ?? $code);
+        $code = preg_replace('/[\s\-]+/', '', $code) ?? $code;
+
+        if (! $this->provider->verify($secret, $code)) {
+            return false;
+        }
+
+        return $this->claimCode($secret, $code);
+    }
+
+    /**
+     * Records that this code was used, and refuses it when it already was.
+     *
+     * Fortify's provider keeps the newest accepted step in the cache, but wraps that read and that
+     * write in `rescue()`: when the cache fails it verifies without recording anything, so a code
+     * stays replayable for the rest of its window. This is a second, independent record, written with
+     * the atomic `add()` and with no `rescue()`, so a failure here is an exception on the challenge
+     * (unavailable) and never a verification that quietly skipped its replay check. It lives as long
+     * as the provider's window, which is the longest a code can still verify.
+     */
+    private function claimCode(string $secret, string $code): bool
+    {
+        $window = $this->config->get('fortify-options.two-factor-authentication.window');
+        $window = is_int($window) ? $window : 1;
+
+        return $this->cache->add(
+            'authkit:two-factor:used:' . hash_hmac('sha256', $secret . '|' . $code, (string) $this->config->get('app.key')),
+            true,
+            ($window * 2 + 1) * 30,
+        );
     }
 
     /**
@@ -481,7 +519,17 @@ final class TwoFactorAuthentication implements TwoFactorAuthenticationInterface
     private function decrypt(string $secret): ?string
     {
         try {
-            return $this->encrypter->decryptString($secret);
+            $plain = $this->encrypter->decryptString($secret);
+
+            // Fortify's own actions write with encrypt(), which serialises the string first, and
+            // decryptString() hands that serialised text back untouched: `s:32:"...";`.
+            if (preg_match('/^s:\d+:"/', $plain) === 1) {
+                $unserialized = @unserialize($plain, ['allowed_classes' => false]);
+
+                return is_string($unserialized) ? $unserialized : null;
+            }
+
+            return $plain;
         } catch (Throwable) {
             // Back-compat: secrets written with encrypt() rather than encryptString().
             try {

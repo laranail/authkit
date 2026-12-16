@@ -140,3 +140,22 @@ it('tells the reader about every migration the provider publishes', function ():
         expect($installation)->toContain($tag);
     }
 });
+
+it('lists every laranail package it requires as a repository in the install blocks', function (): void {
+    $root = dirname(__DIR__, 2);
+    $required = array_values(array_filter(
+        array_keys(json_decode((string) file_get_contents($root . '/composer.json'), true)['require']),
+        static fn (string $name): bool => str_starts_with($name, 'laranail/'),
+    ));
+
+    // Non-vacuity: the manifest must name at least package-tools and otp.
+    expect(count($required))->toBeGreaterThanOrEqual(2);
+
+    foreach (['README.md', 'docs/installation.md'] as $file) {
+        $text = (string) file_get_contents($root . '/' . $file);
+
+        foreach ($required as $name) {
+            expect($text)->toContain('https://github.com/' . $name . '.git');
+        }
+    }
+});

@@ -13,12 +13,6 @@ parameters:
 			path: src/Actions/CreateNewUser.php
 
 		-
-			message: '#^Access to an undefined property Simtabi\\Laranail\\AuthKit\\Models\\OneTimeCode\:\:\$token\.$#'
-			identifier: property.notFound
-			count: 1
-			path: src/Actions/SendTwoFactorCode.php
-
-		-
 			message: '#^Parameter \$user of method Simtabi\\Laranail\\AuthKit\\Contracts\\LoginUserInterface\:\:execute\(\) expects Illuminate\\Contracts\\Auth\\Authenticatable, Illuminate\\Contracts\\Auth\\Authenticatable\|null given\.$#'
 			identifier: argument.type
 			count: 1

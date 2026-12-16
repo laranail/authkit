@@ -19,6 +19,7 @@ the whole transitive closure:
 ```json
 "repositories": [
     {"type": "vcs", "url": "https://github.com/laranail/authkit.git"},
+    {"type": "vcs", "url": "https://github.com/laranail/otp.git"},
     {"type": "vcs", "url": "https://github.com/laranail/package-tools.git"},
     {"type": "composer", "url": "https://repo.packagist.org", "exclude": ["laranail/*"]},
     {"packagist.org": false}

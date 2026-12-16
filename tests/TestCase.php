@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Http;
 use Laravel\Fortify\FortifyServiceProvider;
 use Laravel\Sanctum\SanctumServiceProvider;
 use Orchestra\Testbench\TestCase as BaseTestCase;
+use Simtabi\Laranail\Otp\Providers\OtpServiceProvider;
 use Simtabi\Laranail\AuthKit\Providers\AuthKitServiceProvider;
 
 abstract class TestCase extends BaseTestCase
@@ -41,6 +42,7 @@ abstract class TestCase extends BaseTestCase
             FortifyServiceProvider::class,
             SanctumServiceProvider::class,
             AuthKitServiceProvider::class,
+            OtpServiceProvider::class,
         ];
     }
 

@@ -6,12 +6,9 @@ namespace Simtabi\Laranail\AuthKit\Database\Factories;
 
 use Illuminate\Support\Str;
 use Simtabi\Laranail\AuthKit\Models\OneTimeCode;
-use Illuminate\Database\Eloquent\Factories\Factory;
+use Simtabi\Laranail\Otp\Database\Factories\OtpFactory;
 
-/**
- * @extends Factory<OneTimeCode>
- */
-class OneTimeCodeFactory extends Factory
+class OneTimeCodeFactory extends OtpFactory
 {
     protected $model = OneTimeCode::class;
 
