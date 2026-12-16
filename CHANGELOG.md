@@ -7,6 +7,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed -- depends on `laranail/otp`
+
+- `laranail/otp ^0.2` is now required, with its repository declared, and its service provider boots beside
+  authkit's. Nothing is delegated yet: authkit's codes still use `authkit_one_time_codes` and
+  `laranail.authkit.one_time_codes`, and every route, response and column is unchanged.
+- `tests/Feature/NamingConventionTest.php` no longer asserts that `laranail.otp`, `otp` and the `Otp` alias are
+  unbound, because they now come from `laranail/otp`; it still asserts authkit ships no shim file of its own.
+
 ## [0.4.0] - 2026-12-15
 
 ### Changed -- `laravel/framework` floor raised to 13.46

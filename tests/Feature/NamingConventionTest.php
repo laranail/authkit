@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Route;
-use Illuminate\Foundation\AliasLoader;
 use Illuminate\Support\ServiceProvider;
 use Simtabi\Laranail\AuthKit\Services\OneTimeCodes;
 use Simtabi\Laranail\AuthKit\Providers\AuthKitServiceProvider;
@@ -40,18 +39,16 @@ it('registers no bare top-level configuration key', function (): void {
 });
 
 /**
- * laranail/otp is withdrawn, not forwarded. The owner's decision, 2026-12-08: no compatibility
- * package, and the bare `Otp` facade alias and `otp` container key are not recreated here --
- * either would hand back exactly the collision a vendor-scoped name exists to prevent.
+ * laranail/otp was withdrawn on 2026-12-08 and is a dependency again from 0.5 (the owner asked for
+ * authkit to depend on it, 2026-12-16). What stays true is that authkit itself ships no otp shim:
+ * no facade, no alias and no container key of its own. The bindings that now exist at runtime are
+ * the otp package's, and they must come from its provider.
  */
-it('ships no laranail/otp compatibility shim', function (): void {
+it('ships no laranail/otp compatibility shim of its own', function (): void {
     expect(config('laranail.authkit.one_time_codes'))->toBeArray()
-        ->and(config('laranail.otp'))->toBeNull()
-        ->and(app()->bound('laranail.otp'))->toBeFalse()
-        ->and(app()->bound('otp'))->toBeFalse()
-        ->and(array_key_exists('Otp', AliasLoader::getInstance()->getAliases()))->toBeFalse()
         ->and(file_exists(dirname(__DIR__, 2) . '/src/Facades/Otp.php'))->toBeFalse()
-        ->and(app(OneTimeCodes::class))->toBeInstanceOf(OneTimeCodes::class);
+        ->and(app(OneTimeCodes::class))->toBeInstanceOf(OneTimeCodes::class)
+        ->and(app('laranail.otp'))->toBeInstanceOf(Simtabi\Laranail\Otp\Services\OtpService::class);
 });
 
 it('registers the two-factor middleware under the vendor-scoped alias', function (): void {
