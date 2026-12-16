@@ -199,7 +199,7 @@ The middle one is not redundant. Issuing a code deletes the previous row, which 
 attempt counter — so without a budget that lives outside the code row, five wrong guesses, a resend
 and five more is unbounded. The route limiter is per-address and does not bound it either.
 
-TOTP verification delegates to Fortify's provider, which applies its configured verification window and replay cache. Keep the application encryption key secure and stable because it protects stored TOTP and recovery secrets.
+TOTP verification delegates to Fortify's provider, which applies its configured verification window and replay cache. authkit also records every accepted code itself, for the length of that window, with an atomic write that is not wrapped in `rescue()`: Fortify's own record is skipped when its cache fails, and this one turns that failure into an exception on the challenge instead of a replayable code. Keep the application encryption key secure and stable because it protects stored TOTP and recovery secrets.
 
 ---
 

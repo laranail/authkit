@@ -14,6 +14,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   section is marked superseded and kept.
 - `docs/installation.md` and the README list otp's repository, and the tables list otp's three.
 
+### Fixed -- a TOTP code could be replayed while Fortify's cache failed
+
+- Fortify's provider wraps its replay-cache read and write in `rescue()`, so when that cache failed it verified
+  without recording the step and the same code passed again for the rest of its window. `TwoFactorAuthentication`
+  now records each accepted code itself with the atomic `add()` and no `rescue()`, for as long as the provider's
+  window, and refuses a code it has already recorded. A cache failure on that write surfaces as an exception on the
+  challenge, which reads as unavailable and not as a wrong code. Behaviour with a healthy cache is unchanged.
+- `extra.branch-alias` is `0.5.x-dev` (it read `0.3.x-dev` after 0.4.0).
+
 ### Fixed -- two-factor values written by Fortify's own actions
 
 - `two_factor_secret` and `two_factor_recovery_codes` written with `encrypt()` (which serialises the string) read
