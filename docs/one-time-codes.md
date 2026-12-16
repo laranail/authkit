@@ -60,6 +60,10 @@ passes and `12 345` does not.
 Use them where the code's length is known; an edge that has not yet resolved which method it is
 checking cannot know it, and should bound the input instead.
 
+## How it is built
+
+The storing, hashing, attempt counting and consuming are `laranail/otp`'s `Codes\CodeStore`, which `OneTimeCodes` runs over authkit's own `OneTimeCode` model (an `Otp` model kept in `authkit_one_time_codes`) with authkit's own settings. The stored form is the 0.4.0 form, so a row written before the upgrade is still accepted. Because the store is otp's, a code typed in an alphabet with no lower case is read case-insensitively and Crockford's look-alikes resolve; 0.4.0 compared those exactly.
+
 ## The service
 
 `Simtabi\Laranail\AuthKit\Services\OneTimeCodes` is `final`, autowired, and holds no state: it

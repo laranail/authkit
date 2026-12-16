@@ -7,6 +7,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed -- one-time codes run on `laranail/otp`'s store
+
+- `Services\OneTimeCodes` forwards `generate()`, `validate()` and `forget()` to otp's `CodeStore`, over
+  `Models\OneTimeCode` (now an `Otp` subclass) in `authkit_one_time_codes` and fed by
+  `laranail.authkit.one_time_codes.*`. Public methods, table, settings, error messages and stored hashes are
+  unchanged; a row written by 0.4.0 validates.
+- A code typed in an alphabet with no lower case is now read case-insensitively, and Crockford `O`, `I`, `L` read
+  as `0`, `1`, `1`; an unknown identifier costs one extra decoy query. Both come from otp's store.
+- `OneTimeCodeFactory` extends otp's factory; the `OneTimeCode::scopeActive()` override went because the inherited
+  one is identical.
+
 ### Changed -- depends on `laranail/otp`
 
 - `laranail/otp ^0.2` is now required, with its repository declared, and its service provider boots beside
