@@ -7,6 +7,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-16
+
 ### Upgrade notes
 
 - `docs/upgrading.md` gains "One-time passwords run on `laranail/otp`": the Composer repository line, otp's three
@@ -1436,7 +1438,8 @@ See [pre-registered accounts](docs/pre-registered-accounts.md).
   API surface under `laranail.authkit.api`; and Fortify's user-creation, profile, password and
   reset actions bound to AuthKit's own.
 
-[Unreleased]: https://github.com/laranail/authkit/compare/v0.2.2...HEAD
+[Unreleased]: https://github.com/laranail/authkit/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/laranail/authkit/compare/v0.4.0...v0.5.0
 [0.2.2]: https://github.com/laranail/authkit/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/laranail/authkit/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/laranail/authkit/compare/v0.1.3...v0.2.0
