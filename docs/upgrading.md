@@ -29,7 +29,7 @@ are off by default.
 
 ## One-time passwords run on `laranail/otp`
 
-`laranail/authkit` requires `laranail/otp ^0.2` again (`^0.2 || ^0.3` since 0.5.1), and `Services\OneTimeCodes` forwards to otp's
+`laranail/authkit` requires `laranail/otp ^0.2` again (`^0.2 || ^0.3` since 0.5.1, `^0.2 || ^0.3 || ^0.4` since 0.5.2), and `Services\OneTimeCodes` forwards to otp's
 `Codes\CodeStore` for storing, hashing, attempt counting and consuming. Nothing you call changes: the
 methods, the `authkit_one_time_codes` table, the `laranail.authkit.one_time_codes.*` settings, the error
 messages and the stored hashes are as they were, and a row written by 0.4.0 still validates.

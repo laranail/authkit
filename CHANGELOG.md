@@ -7,6 +7,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.5.2] - 2026-12-17
+
+### Changed
+
+- `laranail/otp` is now `^0.2 || ^0.3 || ^0.4`. otp 0.4 adds alphanumeric codes of any length and new input looks, none of which touch the `CodeStore` authkit uses; the suite passes on 0.4.0 (841 tests). With this, the AuthKit preset's setup modal gets otp's large boxes on a fresh install.
+
 ## [0.5.1] - 2026-12-17
 
 ### Changed
@@ -1444,7 +1450,8 @@ See [pre-registered accounts](docs/pre-registered-accounts.md).
   API surface under `laranail.authkit.api`; and Fortify's user-creation, profile, password and
   reset actions bound to AuthKit's own.
 
-[Unreleased]: https://github.com/laranail/authkit/compare/v0.5.1...HEAD
+[Unreleased]: https://github.com/laranail/authkit/compare/v0.5.2...HEAD
+[0.5.2]: https://github.com/laranail/authkit/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/laranail/authkit/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/laranail/authkit/compare/v0.4.0...v0.5.0
 [0.2.2]: https://github.com/laranail/authkit/compare/v0.2.1...v0.2.2
