@@ -26,7 +26,7 @@ The routes are registered when `laranail.authkit.api.enabled` is true; their def
 | `PUT /api/auth/user/password`                    | Password updates   | configured token guards               | Uses AuthKit's password-update action.                                                |
 | `GET /api/auth/user/password` | Password updates | configured token guards | Whether the holder chose the password, whether a change is required, and with `passwords.history` on, when it changed. See [passwords](passwords.md#when-the-password-changed). |
 | `DELETE /api/auth/user` | Account deletion | configured token guards, current password, [throttled](#throttles) | `204`; deletes the authenticated account and cleans up authentication data. See [account deletion](account-deletion.md). |
-| `PUT /api/auth/user/profile-information`         | Profile management | configured token guards               | Uses AuthKit's profile-update action.                                                 |
+| `PUT /api/auth/user/profile-information`         | Profile management | configured token guards, fresh password confirmation, [throttled](#throttles) | Uses AuthKit's profile-update action, which starts a verified email change when the address differs. |
 | `GET /api/auth/user/username` | Profile management | configured token guards | The current handle, when it may next change, and with `usernames.history` on, when it changed. Never the earlier handles. See [usernames](usernames.md#reading-the-status). |
 
 ### Account, tokens and sessions
@@ -120,8 +120,11 @@ clearing.
 ### Verified email change
 
 The profile feature also exposes pending email request, status, verification and cancellation
-endpoints. The active address stays unchanged until the new address is verified. See
-[profile management](profile-management.md) for paths, payloads and frontend mail-link integration.
+endpoints. The active address stays unchanged until the new address is verified. Starting or
+verifying a change, and updating profile information, need a fresh [password confirmation](#password-confirmation);
+confirmation revokes all tokens, clears the account's other browser sessions and clears the remember
+token. See [profile management](profile-management.md) for paths, payloads, revocation details and
+frontend mail-link integration.
 
 ### Two-factor endpoints
 

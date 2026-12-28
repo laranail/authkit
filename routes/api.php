@@ -214,9 +214,11 @@ Route::prefix(AuthKit::apiPrefix())
         if (AuthKit::hasFeature('update-profile-information')) {
             Route::middleware([...AuthKit::accountMiddleware(), 'throttle:laranail-authkit-email-change'])->group(function (): void {
                 Route::get('/user/email-change', [Api\EmailChangeController::class, 'show'])->name('user-email-change.show');
-                Route::post('/user/email-change', [Api\EmailChangeController::class, 'store'])->name('user-email-change.store');
-                Route::match(['get', 'post'], '/user/email-change/verify', [Api\EmailChangeController::class, 'verify'])->name('user-email-change.verify');
-                Route::delete('/user/email-change', [Api\EmailChangeController::class, 'destroy'])->name('user-email-change.destroy');
+                Route::middleware(Simtabi\Laranail\AuthKit\Providers\AuthKitServiceProvider::PASSWORD_CONFIRMED_MIDDLEWARE)->group(function (): void {
+                    Route::post('/user/email-change', [Api\EmailChangeController::class, 'store'])->name('user-email-change.store');
+                    Route::match(['get', 'post'], '/user/email-change/verify', [Api\EmailChangeController::class, 'verify'])->name('user-email-change.verify');
+                    Route::delete('/user/email-change', [Api\EmailChangeController::class, 'destroy'])->name('user-email-change.destroy');
+                });
             });
 
             // Deliberately the *same* key as the email-change routes above, not a copy-paste.
@@ -225,7 +227,11 @@ Route::prefix(AuthKit::apiPrefix())
             // here and then spend it again there. `tests/Architecture/RouteThrottleTest.php`
             // carries this as its one declared key share, with this reason.
             Route::put('/user/profile-information', [Api\UpdateProfileInformationController::class, 'update'])
-                ->middleware([...AuthKit::accountMiddleware(), 'throttle:laranail-authkit-email-change'])
+                ->middleware([
+                    ...AuthKit::accountMiddleware(),
+                    'throttle:laranail-authkit-email-change',
+                    Simtabi\Laranail\AuthKit\Providers\AuthKitServiceProvider::PASSWORD_CONFIRMED_MIDDLEWARE,
+                ])
                 ->name('user-profile-information.update');
 
             // The handle, when it may next change and when it changed before, for an account page.
