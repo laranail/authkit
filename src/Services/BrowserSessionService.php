@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace Simtabi\Laranail\AuthKit\Services;
 
+use stdClass;
 use Illuminate\Support\Collection;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Contracts\Auth\Authenticatable;
+use Simtabi\Laranail\AuthKit\Support\SessionOwner;
 use Illuminate\Contracts\Config\Repository as Config;
 use Simtabi\Laranail\AuthKit\Contracts\BrowserSessionsInterface;
 
@@ -21,6 +23,10 @@ use Simtabi\Laranail\AuthKit\Contracts\BrowserSessionsInterface;
  * cannot see your sessions" are very different answers to give someone checking their account
  * security.
  *
+ * The `sessions` table keys rows only by numeric `user_id`, so every query here narrows candidates
+ * through `SessionOwner` before reading or deleting them. Two authenticatable populations sharing a
+ * primary key value therefore never see or remove each other's browser sessions.
+ *
  * This sits between the actions and the database on purpose: the table name, the driver check and
  * the current-device comparison are infrastructure details, and an action that reached for them
  * directly would have to be rewritten by anyone storing sessions elsewhere.
@@ -30,6 +36,7 @@ class BrowserSessionService implements BrowserSessionsInterface
     public function __construct(
         private readonly DatabaseManager $db,
         private readonly Config $config,
+        private readonly SessionOwner $owners,
     ) {}
 
     /** Whether sessions are stored somewhere this service can actually read. */
@@ -72,13 +79,19 @@ class BrowserSessionService implements BrowserSessionsInterface
             return 0;
         }
 
-        $query = $this->query()->where('user_id', $user->getAuthIdentifier());
+        $ids = $this->ownedRows($user)
+            ->pluck('id')
+            ->map(static fn (mixed $id): string => (string) $id)
+            ->reject(fn (string $id): bool => $currentSessionId !== null && $id === $currentSessionId)
+            ->values()
+            ->all();
 
-        if ($currentSessionId !== null) {
-            $query->where('id', '!=', $currentSessionId);
-        }
-
-        return $query->delete();
+        return $ids === []
+            ? 0
+            : $this->query()
+                ->where('user_id', $user->getAuthIdentifier())
+                ->whereIn('id', $ids)
+                ->delete();
     }
 
     /**
@@ -97,15 +110,19 @@ class BrowserSessionService implements BrowserSessionsInterface
 
         // Matched in PHP rather than in SQL: the handle is a keyed digest, so the table cannot be
         // searched by it. An account holds a handful of sessions, which is what makes this cheap.
-        $ids = $this->query()
-            ->where('user_id', $user->getAuthIdentifier())
+        $ids = $this->ownedRows($user)
             ->pluck('id')
             ->map(static fn (mixed $id): string => (string) $id)
             ->filter(fn (string $id): bool => $id !== $currentSessionId && isset($wanted[$this->handle($id)]))
             ->values()
             ->all();
 
-        return $ids === [] ? 0 : $this->query()->where('user_id', $user->getAuthIdentifier())->whereIn('id', $ids)->delete();
+        return $ids === []
+            ? 0
+            : $this->query()
+                ->where('user_id', $user->getAuthIdentifier())
+                ->whereIn('id', $ids)
+                ->delete();
     }
 
     public function deleteOldestFor(Authenticatable $user, int $keep): int
@@ -115,14 +132,41 @@ class BrowserSessionService implements BrowserSessionsInterface
         }
 
         // Sliced here rather than with OFFSET, which some drivers accept only beside a LIMIT.
-        $oldest = array_slice($this->query()
-            ->where('user_id', $user->getAuthIdentifier())
-            ->orderByDesc('last_activity')
-            ->orderByDesc('id')
-            ->pluck('id')
-            ->all(), max(0, $keep));
+        $oldest = array_slice(
+            $this->ownedRows($user, orderById: true)
+                ->pluck('id')
+                ->map(static fn (mixed $id): string => (string) $id)
+                ->all(),
+            max(0, $keep),
+        );
 
-        return $oldest === [] ? 0 : $this->query()->whereIn('id', $oldest)->delete();
+        return $oldest === []
+            ? 0
+            : $this->query()
+                ->where('user_id', $user->getAuthIdentifier())
+                ->whereIn('id', $oldest)
+                ->delete();
+    }
+
+    /**
+     * Candidate rows for the numeric user id, narrowed to the user's owner population.
+     *
+     * @return Collection<int, stdClass>
+     */
+    private function ownedRows(Authenticatable $user, bool $orderById = false): Collection
+    {
+        $query = $this->query()
+            ->where('user_id', $user->getAuthIdentifier())
+            ->orderByDesc('last_activity');
+
+        if ($orderById) {
+            $query->orderByDesc('id');
+        }
+
+        return $query
+            ->get()
+            ->filter(fn (stdClass $session): bool => $this->owners->owns($user, $session))
+            ->values();
     }
 
     /**
@@ -135,18 +179,20 @@ class BrowserSessionService implements BrowserSessionsInterface
      */
     private function rowsFor(Authenticatable $user, ?string $currentSessionId): array
     {
-        return $this->query()
-            ->where('user_id', $user->getAuthIdentifier())
-            ->orderByDesc('last_activity')
-            ->get()
-            ->map(fn (object $session): object => (object) [
-                'id'                => (string) $session->id,
-                'handle'            => $this->handle((string) $session->id),
-                'ip_address'        => isset($session->ip_address) ? (string) $session->ip_address : null,
-                'user_agent'        => isset($session->user_agent) ? (string) $session->user_agent : null,
-                'last_activity'     => (int) $session->last_activity,
-                'is_current_device' => $currentSessionId !== null && $session->id === $currentSessionId,
-            ])
+        return $this->ownedRows($user)
+            ->map(function (stdClass $session) use ($currentSessionId): object {
+                $row = (array) $session;
+                $id = (string) ($row['id'] ?? '');
+
+                return (object) [
+                    'id'                => $id,
+                    'handle'            => $this->handle($id),
+                    'ip_address'        => isset($row['ip_address']) ? (string) $row['ip_address'] : null,
+                    'user_agent'        => isset($row['user_agent']) ? (string) $row['user_agent'] : null,
+                    'last_activity'     => (int) ($row['last_activity'] ?? 0),
+                    'is_current_device' => $currentSessionId !== null && $id === $currentSessionId,
+                ];
+            })
             ->values()
             ->all();
     }

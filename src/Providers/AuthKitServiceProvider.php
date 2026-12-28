@@ -278,9 +278,13 @@ class AuthKitServiceProvider extends PackageServiceProvider
         // A browser sign-in makes room under `sessions.max_per_account` by ending the account's
         // least recently active browsers. Tokens are capped where they are issued.
         $this->app->make(EventDispatcher::class)->listen(\Illuminate\Auth\Events\Login::class, function (\Illuminate\Auth\Events\Login $event): void {
+            $request = $this->app->make(\Illuminate\Http\Request::class);
             $sessions = $this->app->make(Contracts\SessionStatesInterface::class);
             // A browser's lock and lifetime start afresh at every sign-in.
-            $sessions->signedIn($this->app->make(\Illuminate\Http\Request::class));
+            $sessions->signedIn($request);
+            // Name the owner population in the session payload, so browser-session queries distinguish
+            // models/guards sharing a numeric id without changing the framework's sessions schema.
+            $this->app->make(\Simtabi\Laranail\AuthKit\Support\SessionOwner::class)->remember($request, $event->user, $event->guard);
             $sessions->enforceBrowserSessionCap($event->user);
         });
 
