@@ -7,6 +7,10 @@ Breaking changes, and what to do about them. Versions not listed here need no ac
 [Explicit service dependencies](#explicit-service-dependencies) and the move of social login, belong
 to 0.1.x.
 
+**From 0.5.2 to the next release**, read
+[Unknown identifiers count toward a decoy lockout](#unknown-identifiers-count-toward-a-decoy-lockout).
+It closes an account-enumeration oracle and adds two methods to `AccountLockoutInterface`.
+
 **From 0.4.0 to the next release**, read
 [One-time passwords run on `laranail/otp`](#one-time-passwords-run-on-laranailotp). It needs one
 Composer line and changes no route, column, setting or response.
@@ -26,6 +30,30 @@ Composer line and changes no route, column, setting or response.
 [Constructors gain password collaborators](#constructors-gain-password-collaborators) applies, and
 only to an application that extends or constructs those classes itself. Both new password features
 are off by default.
+
+## Unknown identifiers count toward a decoy lockout
+
+With account lockout enabled, password sign-in now records failures for identifiers that resolve no
+account under a decoy counter in the same lockout table. Previously a known account crossed the
+threshold with a `locked`/`429` response while an unknown identifier always answered `failed`/`422`,
+so the response revealed whether an account existed. A decoy uses the same threshold, duration,
+transaction and storage, and its key is an HMAC-SHA256 digest of the guard and the lowercased,
+trimmed identifier using `app.key`; the table still stores no raw submitted identifier. A decoy
+emits no `AccountLocked` or `AccountUnlocked` event. `AuthenticationFailed` still fires with reason
+`locked` once the decoy reaches its threshold, matching a known account.
+
+- **`AccountLockoutInterface` gains two methods**:
+  `retryAfterUnknownIdentifier(string $identifier, string $guard): int` and
+  `recordUnknownIdentifierFailure(string $identifier, string $guard): int`. A custom
+  implementation of the interface must add both; a decorator must add both as forwards to `$inner`,
+  as it does every other method. `Services\AccountLockout` implements them.
+- **Unknown identifiers now create lockout rows.** They are inert decoy rows: they never resolve to
+  an account, cannot be cleared by a password reset, and are orphaned if `app.key` rotates. A
+  deployment that inspects the lockout table for real account counters should account for them.
+- **A response is still observable for an account someone else already locked.** That account
+  answers `locked` on its first attempt while an untouched unknown identifier answers `failed`.
+  Triggering the threshold yourself no longer distinguishes the two. See
+  [Account lockout](account-lockout.md) for this and the targeted-lockout tradeoff.
 
 ## One-time passwords run on `laranail/otp`
 

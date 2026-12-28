@@ -143,6 +143,12 @@ class AttemptEmailPasswordLogin implements AttemptEmailPasswordLoginInterface
      * a username that happens to equal another account's address does not lock its owner out.
      * Lock checks precede password hashing, and failures are recorded only when no candidate
      * can authenticate.
+     *
+     * An identifier that resolves no account is counted under a decoy lockout keyed on a digest
+     * of the submitted identifier and guard, with the same threshold, duration and storage as a
+     * real account. Without it, the threshold attempt would answer `locked`/429 for a known
+     * account and `failed`/422 for an unknown one, an account-enumeration oracle. No risk record
+     * or account event is written for a decoy: there is no account.
      */
     private function retrieve(UserProvider $provider, string $identifier, string $password, string $guard, ?string $ip, ?string $userAgent): AuthResult
     {
@@ -179,6 +185,17 @@ class AttemptEmailPasswordLogin implements AttemptEmailPasswordLoginInterface
                 }
                 $retryAfter = max($retryAfter, $remaining);
             }
+        }
+
+        if ($candidates === []) {
+            $remaining = $this->lockout->retryAfterUnknownIdentifier($identifier, $guard);
+            if ($remaining > 0) {
+                return AuthResult::locked($remaining);
+            }
+
+            $retryAfter = $this->lockout->recordUnknownIdentifierFailure($identifier, $guard);
+
+            return $retryAfter > 0 ? AuthResult::locked($retryAfter) : AuthResult::failed();
         }
 
         if ($retryAfter > 0) {

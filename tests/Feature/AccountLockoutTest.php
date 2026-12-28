@@ -163,11 +163,110 @@ it('does not lock another account or another model population with an identical 
         ->and(lockoutAttempt($other->email, $this->password)->isPassed())->toBeTrue();
 });
 
-it('does not persist attacker supplied identifiers that resolve no account', function (): void {
-    for ($i = 0; $i < 4; $i++) {
-        expect(lockoutAttempt('absent@example.test', TestCredentials::password('incorrect'))->status)->toBe(AuthStatus::Failed);
+it('does not store the submitted identifier when it resolves no account', function (): void {
+    $wrong = TestCredentials::password('incorrect');
+    for ($i = 0; $i < 3; $i++) {
+        expect(lockoutAttempt('absent@example.test', $wrong)->status)->toBe($i < 2 ? AuthStatus::Failed : AuthStatus::Locked);
     }
-    expect(DB::table('authkit_account_lockouts')->count())->toBe(0);
+    expect(lockoutAttempt('absent@example.test', $wrong)->status)->toBe(AuthStatus::Locked);
+
+    $row = DB::table('authkit_account_lockouts')->sole();
+    expect($row->failed_attempts)->toBe(3)
+        ->and($row->account_key)->toHaveLength(64)
+        ->and($row->account_key)->not->toBe(hash('sha256', 'absent@example.test'))
+        ->and(DB::table('authkit_account_lockouts')->get()->toJson())->not->toContain('absent@example.test');
+});
+
+it('gives known and unknown identifiers the same threshold outcome', function (): void {
+    $this->freezeSecond();
+    $wrong = TestCredentials::password('incorrect');
+
+    foreach ([[$this->user->email, '198.51.100.10'], ['absent@example.test', '198.51.100.20']] as [$identifier, $ip]) {
+        for ($i = 0; $i < 2; $i++) {
+            $result = lockoutAttempt($identifier, $wrong, $ip);
+            expect($result->status)->toBe(AuthStatus::Failed);
+        }
+
+        $result = lockoutAttempt($identifier, $wrong, $ip);
+        expect($result->status)->toBe(AuthStatus::Locked)
+            ->and($result->retryAfterSeconds)->toBe(120)
+            ->and(lockoutAttempt($identifier, TestCredentials::password('anything'), '198.51.100.99')->status)->toBe(AuthStatus::Locked);
+    }
+});
+
+it('tracks unknown identifiers separately and persists their decoy across other addresses and cache flushes', function (): void {
+    $wrong = TestCredentials::password('incorrect');
+    for ($i = 0; $i < 3; $i++) {
+        lockoutAttempt('absent@example.test', $wrong, '198.51.100.' . ($i + 1));
+    }
+
+    Cache::flush();
+    expect(lockoutAttempt('absent@example.test', $wrong, '198.51.100.9')->status)->toBe(AuthStatus::Locked)
+        ->and(lockoutAttempt('other-absent@example.test', $wrong, '198.51.100.9')->status)->toBe(AuthStatus::Failed);
+});
+
+it('dispatches no account lockout events for an unknown identifier decoy', function (): void {
+    Event::fake([AccountLocked::class, AccountUnlocked::class]);
+    $wrong = TestCredentials::password('incorrect');
+    for ($i = 0; $i < 4; $i++) {
+        lockoutAttempt('absent@example.test', $wrong);
+    }
+
+    Event::assertNotDispatched(AccountLocked::class);
+    Event::assertNotDispatched(AccountUnlocked::class);
+    expect(app(AccountLockout::class)->retryAfterUnknownIdentifier('absent@example.test', 'web'))->toBe(120);
+});
+
+it('answers known and unknown identifiers identically on JSON login at the threshold', function (string $surface): void {
+    $this->freezeSecond();
+    $path = $surface === 'api' ? '/api/auth/login' : '/lockout-web-login';
+    $wrong = TestCredentials::password('incorrect');
+    $responses = [];
+
+    foreach ([['known', $this->user->email, '203.0.113.10'], ['unknown', 'absent@example.test', '203.0.113.20']] as [$label, $identifier, $ip]) {
+        for ($i = 0; $i < 2; $i++) {
+            $this->withServerVariables(['REMOTE_ADDR' => $ip])
+                ->postJson($path, ['email' => $identifier, 'password' => $wrong])
+                ->assertStatus(422);
+        }
+        $responses[$label] = $this->withServerVariables(['REMOTE_ADDR' => $ip])
+            ->postJson($path, ['email' => $identifier, 'password' => $wrong]);
+    }
+
+    $known = $responses['known'];
+    $unknown = $responses['unknown'];
+
+    $known->assertStatus(429)->assertJsonPath('status', 'locked')->assertJsonPath('data.retry_after', 120)->assertHeader('Retry-After', '120');
+    expect($unknown->status())->toBe(429)
+        ->and($unknown->json())->toBe($known->json())
+        ->and($unknown->headers->get('Retry-After'))->toBe($known->headers->get('Retry-After'))
+        ->and($unknown->headers->get('Cache-Control'))->toBe($known->headers->get('Cache-Control'))
+        ->and(array_keys($unknown->headers->all()))->toBe(array_keys($known->headers->all()));
+})->with(['api', 'web']);
+
+it('answers known and unknown identifiers identically on a browser form submission at the threshold', function (): void {
+    $this->freezeSecond();
+    $wrong = TestCredentials::password('incorrect');
+    $responses = [];
+
+    foreach ([['known', $this->user->email, '203.0.113.30'], ['unknown', 'absent@example.test', '203.0.113.40']] as [$label, $identifier, $ip]) {
+        for ($i = 0; $i < 2; $i++) {
+            $this->withServerVariables(['REMOTE_ADDR' => $ip])
+                ->post('/lockout-web-login', ['email' => $identifier, 'password' => $wrong])
+                ->assertRedirect();
+        }
+        $responses[$label] = $this->withServerVariables(['REMOTE_ADDR' => $ip])
+            ->post('/lockout-web-login', ['email' => $identifier, 'password' => $wrong]);
+    }
+
+    $known = $responses['known'];
+    $unknown = $responses['unknown'];
+
+    $known->assertStatus(429)->assertHeader('Retry-After', '120');
+    expect($unknown->status())->toBe(429)
+        ->and($unknown->getContent())->toBe($known->getContent())
+        ->and($unknown->headers->get('Retry-After'))->toBe($known->headers->get('Retry-After'));
+    $this->assertGuest();
 });
 
 it('blocks both browser and API credential login with retry information', function (string $surface): void {
@@ -247,6 +346,7 @@ it('performs no lockout storage queries when disabled', function (): void {
     });
     for ($i = 0; $i < 4; $i++) {
         lockoutAttempt($this->user->email, TestCredentials::password('incorrect'));
+        expect(lockoutAttempt('absent@example.test', TestCredentials::password('incorrect'))->status)->toBe(AuthStatus::Failed);
     }
     expect(lockoutAttempt($this->user->email, $this->password)->isPassed())->toBeTrue()
         ->and(implode(' ', $queries))->not->toContain('authkit_account_lockouts');
