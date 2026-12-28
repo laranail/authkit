@@ -349,9 +349,11 @@ Off by default: NIST SP 800-63B-4 asks for length and a blocklist, not a score.
 A reset is how someone takes an account back. With `end_sessions_on_reset` on, which is the default,
 the reset revokes every API token and deletes the account's rows from the sessions table, so a
 browser an intruder signed in from is signed out. Without the database session driver there are no
-rows to delete. The cleared remember token still stops "remember me" cookies, but an open session
-lasts until it expires. Add Laravel's `auth.session` middleware to end those sessions on their next
-request.
+rows to delete, so the package's `web` middleware stack checks the password hash stored in every
+signed-in session guard and ends any session whose hash no longer matches the account. The cleared
+remember token stops "remember me" cookies too. A password change does the same for every browser
+except the one that made the change, including a change made over a bearer token or on a guard other
+than the default.
 
 ---
 

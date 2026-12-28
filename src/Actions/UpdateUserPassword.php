@@ -7,6 +7,7 @@ namespace Simtabi\Laranail\AuthKit\Actions;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Laravel\Fortify\Contracts\UpdatesUserPasswords;
+use Simtabi\Laranail\AuthKit\Support\SessionGuards;
 use Simtabi\Laranail\AuthKit\Contracts\AccountLockoutInterface;
 use Simtabi\Laranail\AuthKit\Contracts\UserValidationInterface;
 use Simtabi\Laranail\AuthKit\Contracts\BrowserSessionsInterface;
@@ -28,6 +29,7 @@ class UpdateUserPassword implements UpdatesUserPasswords
         private \Simtabi\Laranail\AuthKit\Contracts\PasswordChangeRequirementsInterface $passwordChanges,
         private \Simtabi\Laranail\AuthKit\Contracts\ChosenPasswordsInterface $chosenPasswords,
         private \Simtabi\Laranail\AuthKit\Contracts\PasswordHistoryInterface $history,
+        private SessionGuards $sessionGuards,
     ) {}
 
     /**
@@ -79,10 +81,37 @@ class UpdateUserPassword implements UpdatesUserPasswords
 
         $this->issuers->revokeAll($user);
 
-        $guardInstance = $this->auth->guard($guard);
+        // Rotate the remembered password hash on every browser guard signed in as this account,
+        // not only the request's active guard. On a token-authenticated API request the active
+        // guard is a token guard with no logoutOtherDevices(), yet a browser guard may still hold
+        // a session on this request; on a web request with more than one guard the active guard
+        // may be neither `web` nor the one whose session is being changed.
+        $currentSessionId = $this->request->hasSession() ? $this->request->session()->getId() : null;
 
-        if ($guardInstance->id() === $user->getAuthIdentifier() && method_exists($guardInstance, 'logoutOtherDevices')) {
-            $guardInstance->logoutOtherDevices($password);
+        foreach ($this->sessionGuards->all() as $name => $sessionGuard) {
+            $sessionGuardUser = $sessionGuard->user();
+
+            if ($sessionGuardUser === null || $sessionGuardUser->getAuthIdentifier() !== $user->getAuthIdentifier()) {
+                continue;
+            }
+
+            // A guard can hold a model instance loaded before the password write. Hand it the
+            // updated one so logoutOtherDevices() checks the replacement password, not the old
+            // hash still in memory.
+            if ($sessionGuardUser !== $user) {
+                $sessionGuard->setUser($user);
+            }
+
+            $sessionGuard->logoutOtherDevices($password);
+
+            // That guard proved the new password for this request, so its own browser session
+            // keeps the hash just written rather than being signed out on its next request.
+            if ($currentSessionId !== null) {
+                $this->request->session()->put(
+                    'password_hash_' . $name,
+                    $sessionGuard->hashPasswordForCookie((string) $user->getAuthPassword()),
+                );
+            }
         }
 
         // logoutOtherDevices() only rotates the remembered password hash, which stops the other
@@ -92,7 +121,7 @@ class UpdateUserPassword implements UpdatesUserPasswords
         // well, where there is no session guard to call and no current session to keep.
         $this->sessions->deleteOthersFor(
             user: $user,
-            currentSessionId: $this->request->hasSession() ? $this->request->session()->getId() : null,
+            currentSessionId: $currentSessionId,
         );
 
         // A signed-in holder who proves the current password binds a new one, which lifts a lock
