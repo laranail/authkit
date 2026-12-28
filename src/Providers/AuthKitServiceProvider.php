@@ -133,6 +133,14 @@ class AuthKitServiceProvider extends PackageServiceProvider
 
         Passkeys::usePasskeyModel(Passkey::class);
 
+        // Fortify mounts the browser passkey routes against the vendor controller class directly.
+        // Binding that class to Auth Kit's subclass preserves the route actions while authorizing
+        // deletion against the passkey's full polymorphic owner instead of its numeric id alone.
+        $this->app->bind(
+            \Laravel\Passkeys\Http\Controllers\PasskeyRegistrationController::class,
+            \Simtabi\Laranail\AuthKit\Http\Controllers\PasskeyRegistrationController::class,
+        );
+
         $this->app->singleton(Services\Turnstile::class, function (): Services\Turnstile {
             return new Services\Turnstile(
                 url: (string) config(key: 'laranail.authkit.turnstile.url'),
