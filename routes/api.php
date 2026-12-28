@@ -61,13 +61,23 @@ Route::prefix(AuthKit::apiPrefix())
 
         if (AuthKit::twoFactorEnabled()) {
             Route::middleware([AuthKit::apiTokenMiddleware(), AuthKit::activeMiddleware(), AuthKit::unlockedMiddleware(), 'throttle:laranail-authkit-two-factor-management'])->group(function (): void {
-                Route::get('/user/two-factor', [Api\TwoFactorManagementController::class, 'show'])->name('user-two-factor.show');
-                Route::post('/user/two-factor', [Api\TwoFactorManagementController::class, 'begin'])->name('user-two-factor.begin');
-                Route::post('/user/two-factor/confirm', [Api\TwoFactorManagementController::class, 'confirm'])->name('user-two-factor.confirm');
-                Route::post('/user/two-factor/disable', [Api\TwoFactorManagementController::class, 'disable'])->name('user-two-factor.disable');
-                Route::post('/user/two-factor/recovery-codes', [Api\TwoFactorManagementController::class, 'regenerateRecoveryCodes'])->name('user-two-factor.recovery-codes');
+                Route::get('/user/two-factor', [Api\TwoFactorManagementController::class, 'show'])
+                    ->middleware(AuthKit::tokenAbilityMiddleware('user:read'))
+                    ->name('user-two-factor.show');
+                Route::post('/user/two-factor', [Api\TwoFactorManagementController::class, 'begin'])
+                    ->middleware(AuthKit::tokenAbilityMiddleware('user:update-profile'))
+                    ->name('user-two-factor.begin');
+                Route::post('/user/two-factor/confirm', [Api\TwoFactorManagementController::class, 'confirm'])
+                    ->middleware(AuthKit::tokenAbilityMiddleware('user:update-profile'))
+                    ->name('user-two-factor.confirm');
+                Route::post('/user/two-factor/disable', [Api\TwoFactorManagementController::class, 'disable'])
+                    ->middleware(AuthKit::tokenAbilityMiddleware('user:update-profile'))
+                    ->name('user-two-factor.disable');
+                Route::post('/user/two-factor/recovery-codes', [Api\TwoFactorManagementController::class, 'regenerateRecoveryCodes'])
+                    ->middleware(AuthKit::tokenAbilityMiddleware('user:update-profile'))
+                    ->name('user-two-factor.recovery-codes');
                 Route::post('/user/two-factor/code', [Api\TwoFactorManagementController::class, 'sendCode'])
-                    ->middleware('throttle:laranail-authkit-one-time-code-send')
+                    ->middleware([AuthKit::tokenAbilityMiddleware('user:update-profile'), 'throttle:laranail-authkit-one-time-code-send'])
                     ->name('user-two-factor.send-code');
             });
         }
@@ -87,36 +97,47 @@ Route::prefix(AuthKit::apiPrefix())
         // The signed-in account, presented as every other endpoint presents it. Behind the token
         // guard alone, not the two-factor gate: a client that must still enrol needs to read it.
         Route::get('/user', [Api\UserController::class, 'show'])
-            ->middleware([AuthKit::apiTokenMiddleware(), AuthKit::activeMiddleware()])
+            ->middleware([AuthKit::apiTokenMiddleware(), AuthKit::activeMiddleware(), AuthKit::tokenAbilityMiddleware('user:read')])
             ->name('user.show');
 
         Route::middleware([AuthKit::apiTokenMiddleware(), AuthKit::activeMiddleware(), AuthKit::unlockedMiddleware(), 'throttle:laranail-authkit-password-confirmation'])->group(function (): void {
-            Route::get('/user/confirm-password', [Api\ConfirmPasswordController::class, 'show'])->name('user-confirm-password.show');
-            Route::post('/user/confirm-password', [Api\ConfirmPasswordController::class, 'store'])->name('user-confirm-password.store');
+            Route::get('/user/confirm-password', [Api\ConfirmPasswordController::class, 'show'])
+                ->middleware(AuthKit::tokenAbilityMiddleware('user:read'))
+                ->name('user-confirm-password.show');
+            Route::post('/user/confirm-password', [Api\ConfirmPasswordController::class, 'store'])
+                ->middleware(AuthKit::tokenAbilityMiddleware('user:update-password'))
+                ->name('user-confirm-password.store');
             Route::post('/user/confirm-password/code', [Api\ConfirmPasswordController::class, 'sendCode'])
-                ->middleware('throttle:laranail-authkit-one-time-code-send')
+                ->middleware([AuthKit::tokenAbilityMiddleware('user:update-password'), 'throttle:laranail-authkit-one-time-code-send'])
                 ->name('user-confirm-password.code');
         });
 
         // Sanctum's tokens only: another driver keeps its tokens elsewhere and manages them itself.
         if (AuthKit::tokenDriver() === 'sanctum') {
             Route::middleware([...AuthKit::accountMiddleware(), 'throttle:laranail-authkit-token-management'])->group(function (): void {
-                Route::get('/user/tokens', [Api\TokenController::class, 'index'])->name('user-tokens.index');
+                Route::get('/user/tokens', [Api\TokenController::class, 'index'])
+                    ->middleware(AuthKit::tokenAbilityMiddleware('user:read'))
+                    ->name('user-tokens.index');
                 // Declared before `{token}`, which is numeric only, so `others` never reads as an id.
                 Route::delete('/user/tokens/others', [Api\TokenController::class, 'destroyOthers'])
-                    ->middleware(Simtabi\Laranail\AuthKit\Providers\AuthKitServiceProvider::PASSWORD_CONFIRMED_MIDDLEWARE)
+                    ->middleware([AuthKit::tokenAbilityMiddleware('user:update-password'), Simtabi\Laranail\AuthKit\Providers\AuthKitServiceProvider::PASSWORD_CONFIRMED_MIDDLEWARE])
                     ->name('user-tokens.destroy-others');
                 Route::delete('/user/tokens/{token}', [Api\TokenController::class, 'destroy'])
                     ->whereNumber('token')
+                    ->middleware(AuthKit::tokenAbilityMiddleware('user:update-password'))
                     ->name('user-tokens.destroy');
             });
         }
 
         Route::middleware([...AuthKit::accountMiddleware(), 'throttle:laranail-authkit-session-management'])->group(function (): void {
-            Route::get('/user/sessions', [Api\BrowserSessionController::class, 'index'])->name('user-sessions.index');
-            Route::delete('/user/sessions/others', [Api\BrowserSessionController::class, 'destroyOthers'])->name('user-sessions.destroy-others');
+            Route::get('/user/sessions', [Api\BrowserSessionController::class, 'index'])
+                ->middleware(AuthKit::tokenAbilityMiddleware('user:read'))
+                ->name('user-sessions.index');
+            Route::delete('/user/sessions/others', [Api\BrowserSessionController::class, 'destroyOthers'])
+                ->middleware(AuthKit::tokenAbilityMiddleware('user:update-password'))
+                ->name('user-sessions.destroy-others');
             Route::delete('/user/sessions', [Api\BrowserSessionController::class, 'destroy'])
-                ->middleware(Simtabi\Laranail\AuthKit\Providers\AuthKitServiceProvider::PASSWORD_CONFIRMED_MIDDLEWARE)
+                ->middleware([AuthKit::tokenAbilityMiddleware('user:update-password'), Simtabi\Laranail\AuthKit\Providers\AuthKitServiceProvider::PASSWORD_CONFIRMED_MIDDLEWARE])
                 ->name('user-sessions.destroy');
         });
 
@@ -129,19 +150,22 @@ Route::prefix(AuthKit::apiPrefix())
             });
 
             Route::middleware([...AuthKit::accountMiddleware(), 'throttle:laranail-authkit-passkey-management'])->group(function (): void {
-                Route::get('/user/passkeys', [Api\PasskeyController::class, 'index'])->name('user-passkeys.index');
+                Route::get('/user/passkeys', [Api\PasskeyController::class, 'index'])
+                    ->middleware(AuthKit::tokenAbilityMiddleware('user:read'))
+                    ->name('user-passkeys.index');
                 Route::post('/user/passkeys/options', [Api\PasskeyController::class, 'options'])
-                    ->middleware(Simtabi\Laranail\AuthKit\Providers\AuthKitServiceProvider::PASSWORD_CONFIRMED_MIDDLEWARE)
+                    ->middleware([AuthKit::tokenAbilityMiddleware('user:update-password'), Simtabi\Laranail\AuthKit\Providers\AuthKitServiceProvider::PASSWORD_CONFIRMED_MIDDLEWARE])
                     ->name('user-passkeys.options');
                 Route::post('/user/passkeys', [Api\PasskeyController::class, 'store'])
-                    ->middleware(Simtabi\Laranail\AuthKit\Providers\AuthKitServiceProvider::PASSWORD_CONFIRMED_MIDDLEWARE)
+                    ->middleware([AuthKit::tokenAbilityMiddleware('user:update-password'), Simtabi\Laranail\AuthKit\Providers\AuthKitServiceProvider::PASSWORD_CONFIRMED_MIDDLEWARE])
                     ->name('user-passkeys.store');
                 Route::patch('/user/passkeys/{passkey}', [Api\PasskeyController::class, 'update'])
                     ->whereNumber('passkey')
+                    ->middleware(AuthKit::tokenAbilityMiddleware('user:update-password'))
                     ->name('user-passkeys.update');
                 Route::delete('/user/passkeys/{passkey}', [Api\PasskeyController::class, 'destroy'])
                     ->whereNumber('passkey')
-                    ->middleware(Simtabi\Laranail\AuthKit\Providers\AuthKitServiceProvider::PASSWORD_CONFIRMED_MIDDLEWARE)
+                    ->middleware([AuthKit::tokenAbilityMiddleware('user:update-password'), Simtabi\Laranail\AuthKit\Providers\AuthKitServiceProvider::PASSWORD_CONFIRMED_MIDDLEWARE])
                     ->name('user-passkeys.destroy');
             });
         }
@@ -149,17 +173,23 @@ Route::prefix(AuthKit::apiPrefix())
         // Lock without signing out. Not behind the unlocked middleware: a locked client must be
         // able to ask whether it is locked, and to unlock.
         Route::middleware([AuthKit::apiTokenMiddleware(), 'throttle:laranail-authkit-session-lock'])->group(function (): void {
-            Route::get('/user/lock', [Api\SessionLockController::class, 'show'])->name('user-lock.show');
-            Route::post('/user/lock', [Api\SessionLockController::class, 'store'])->name('user-lock.store');
-            Route::post('/user/unlock', [Api\SessionLockController::class, 'unlock'])->name('user-lock.unlock');
+            Route::get('/user/lock', [Api\SessionLockController::class, 'show'])
+                ->middleware(AuthKit::tokenAbilityMiddleware('user:read'))
+                ->name('user-lock.show');
+            Route::post('/user/lock', [Api\SessionLockController::class, 'store'])
+                ->middleware(AuthKit::tokenAbilityMiddleware('user:update-password'))
+                ->name('user-lock.store');
+            Route::post('/user/unlock', [Api\SessionLockController::class, 'unlock'])
+                ->middleware(AuthKit::tokenAbilityMiddleware('user:update-password'))
+                ->name('user-lock.unlock');
             // A locked client cannot reach the confirmation routes, so it asks for its code here.
             Route::post('/user/unlock/code', [Api\ConfirmPasswordController::class, 'sendCode'])
-                ->middleware('throttle:laranail-authkit-one-time-code-send')
+                ->middleware([AuthKit::tokenAbilityMiddleware('user:update-password'), 'throttle:laranail-authkit-one-time-code-send'])
                 ->name('user-lock.code');
         });
 
         Route::post('/logout', Api\LogoutController::class)
-            ->middleware(AuthKit::apiTokenMiddleware())
+            ->middleware([AuthKit::apiTokenMiddleware(), AuthKit::tokenAbilityMiddleware('user:read')])
             ->name('logout');
 
         // CheckEmailExistsController ships with no route, exactly as it did before this move.
@@ -168,19 +198,19 @@ Route::prefix(AuthKit::apiPrefix())
 
         if (AuthKit::hasFeature('email-verification')) {
             Route::post('/email/verification-notification', [Api\EmailVerificationNotificationController::class, 'store'])
-                ->middleware([AuthKit::apiTokenMiddleware(), AuthKit::activeMiddleware(), AuthKit::unlockedMiddleware(), 'throttle:laranail-authkit-verification-send'])
+                ->middleware([AuthKit::apiTokenMiddleware(), AuthKit::activeMiddleware(), AuthKit::unlockedMiddleware(), AuthKit::tokenAbilityMiddleware('user:update-profile'), 'throttle:laranail-authkit-verification-send'])
                 ->name('verification.send');
 
             Route::post('/email/verification-code', [Api\EmailVerificationCodeController::class, 'store'])
-                ->middleware([AuthKit::apiTokenMiddleware(), AuthKit::activeMiddleware(), AuthKit::unlockedMiddleware(), 'throttle:laranail-authkit-verification-send'])
+                ->middleware([AuthKit::apiTokenMiddleware(), AuthKit::activeMiddleware(), AuthKit::unlockedMiddleware(), AuthKit::tokenAbilityMiddleware('user:update-profile'), 'throttle:laranail-authkit-verification-send'])
                 ->name('verification.code.send');
 
             Route::post('/email/verify/code', [Api\EmailVerificationCodeController::class, 'verify'])
-                ->middleware([AuthKit::apiTokenMiddleware(), AuthKit::activeMiddleware(), AuthKit::unlockedMiddleware(), 'throttle:laranail-authkit-verification-verify'])
+                ->middleware([AuthKit::apiTokenMiddleware(), AuthKit::activeMiddleware(), AuthKit::unlockedMiddleware(), AuthKit::tokenAbilityMiddleware('user:update-profile'), 'throttle:laranail-authkit-verification-verify'])
                 ->name('verification.code.verify');
 
             Route::get('/email/verify/{id}/{hash}', Api\VerifyEmailController::class)
-                ->middleware([AuthKit::apiTokenMiddleware(), AuthKit::activeMiddleware(), AuthKit::unlockedMiddleware(), 'signed', 'throttle:laranail-authkit-verification-verify'])
+                ->middleware([AuthKit::apiTokenMiddleware(), AuthKit::activeMiddleware(), AuthKit::unlockedMiddleware(), AuthKit::tokenAbilityMiddleware('user:update-profile'), 'signed', 'throttle:laranail-authkit-verification-verify'])
                 ->name('verification.verify');
         }
 
@@ -196,27 +226,35 @@ Route::prefix(AuthKit::apiPrefix())
 
         if (AuthKit::hasFeature('update-passwords')) {
             Route::put('/user/password', [Api\UpdatePasswordController::class, 'update'])
-                ->middleware(AuthKit::accountMiddleware())
+                ->middleware([...AuthKit::accountMiddleware(), AuthKit::tokenAbilityMiddleware('user:update-password')])
                 ->name('user-password.update');
 
             // When the password changed and whether a change is due, for an account page.
             Route::get('/user/password', [Api\PasswordStatusController::class, 'show'])
-                ->middleware(AuthKit::accountMiddleware())
+                ->middleware([...AuthKit::accountMiddleware(), AuthKit::tokenAbilityMiddleware('user:read')])
                 ->name('user-password.show');
         }
 
         if (AuthKit::hasFeature('delete-account')) {
             Route::delete('/user', Api\DeleteAccountController::class)
-                ->middleware([...AuthKit::accountMiddleware(), 'throttle:laranail-authkit-account-deletion'])
+                ->middleware([...AuthKit::accountMiddleware(), AuthKit::tokenAbilityMiddleware('user:update-password'), 'throttle:laranail-authkit-account-deletion'])
                 ->name('user.destroy');
         }
 
         if (AuthKit::hasFeature('update-profile-information')) {
             Route::middleware([...AuthKit::accountMiddleware(), 'throttle:laranail-authkit-email-change'])->group(function (): void {
-                Route::get('/user/email-change', [Api\EmailChangeController::class, 'show'])->name('user-email-change.show');
-                Route::post('/user/email-change', [Api\EmailChangeController::class, 'store'])->name('user-email-change.store');
-                Route::match(['get', 'post'], '/user/email-change/verify', [Api\EmailChangeController::class, 'verify'])->name('user-email-change.verify');
-                Route::delete('/user/email-change', [Api\EmailChangeController::class, 'destroy'])->name('user-email-change.destroy');
+                Route::get('/user/email-change', [Api\EmailChangeController::class, 'show'])
+                    ->middleware(AuthKit::tokenAbilityMiddleware('user:read'))
+                    ->name('user-email-change.show');
+                Route::post('/user/email-change', [Api\EmailChangeController::class, 'store'])
+                    ->middleware(AuthKit::tokenAbilityMiddleware('user:update-profile'))
+                    ->name('user-email-change.store');
+                Route::match(['get', 'post'], '/user/email-change/verify', [Api\EmailChangeController::class, 'verify'])
+                    ->middleware(AuthKit::tokenAbilityMiddleware('user:update-profile'))
+                    ->name('user-email-change.verify');
+                Route::delete('/user/email-change', [Api\EmailChangeController::class, 'destroy'])
+                    ->middleware(AuthKit::tokenAbilityMiddleware('user:update-profile'))
+                    ->name('user-email-change.destroy');
             });
 
             // Deliberately the *same* key as the email-change routes above, not a copy-paste.
@@ -225,14 +263,14 @@ Route::prefix(AuthKit::apiPrefix())
             // here and then spend it again there. `tests/Architecture/RouteThrottleTest.php`
             // carries this as its one declared key share, with this reason.
             Route::put('/user/profile-information', [Api\UpdateProfileInformationController::class, 'update'])
-                ->middleware([...AuthKit::accountMiddleware(), 'throttle:laranail-authkit-email-change'])
+                ->middleware([...AuthKit::accountMiddleware(), AuthKit::tokenAbilityMiddleware('user:update-profile'), 'throttle:laranail-authkit-email-change'])
                 ->name('user-profile-information.update');
 
             // The handle, when it may next change and when it changed before, for an account page.
             // Under the same feature as the endpoint that changes it: a page that cannot change the
             // username has nothing to do with this.
             Route::get('/user/username', [Api\UsernameStatusController::class, 'show'])
-                ->middleware(AuthKit::accountMiddleware())
+                ->middleware([...AuthKit::accountMiddleware(), AuthKit::tokenAbilityMiddleware('user:read')])
                 ->name('user-username.show');
         }
     });
