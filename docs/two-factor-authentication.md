@@ -151,7 +151,7 @@ Route::middleware(['auth', 'laranail-authkit-two-factor'])->group(function () {
 
 ## API flow
 
-When the account has confirmed TOTP enrollment, `POST /api/auth/login` returns HTTP 202 with `status: mfa_required`, a short-lived `challenge_token`, and `expires_in`. Submit that token with the user's TOTP or recovery code to `POST /api/auth/two-factor/challenge`; only a successful challenge returns a bearer token from the configured issuer (Sanctum by default). Failed attempts are throttled, and challenges expire after five minutes by default.
+When the account has confirmed TOTP enrollment, `POST /api/auth/login` returns HTTP 202 with `status: mfa_required`, a short-lived `challenge_token`, and `expires_in`. Submit that token with the user's TOTP or recovery code to `POST /api/auth/two-factor/challenge`; only a successful challenge returns a bearer token from the configured issuer (Sanctum by default). Failed attempts are throttled and count toward account lockout, a challenge is invalidated once its own attempt cap is reached, and challenges expire after five minutes by default. A successful verification clears partial lockout failures and the account verification budget.
 
 Authenticated clients can inspect `GET /api/auth/user/two-factor`, start enrollment with `POST /api/auth/user/two-factor` (send the current `password`), confirm with `POST /api/auth/user/two-factor/confirm`, disable with `POST /api/auth/user/two-factor/disable`, and replace recovery codes with `POST /api/auth/user/two-factor/recovery-codes`. Enrollment confirmation returns the recovery codes once; disable and recovery-code replacement require a current TOTP or unused recovery code.
 
@@ -187,17 +187,26 @@ gating the challenge route, a core-only install answered 202 with a challenge to
 route that did not exist. That failed closed rather than open, but it was a dead end the user could
 not escape.
 
-### Attempts are bounded three ways
+### Attempts are bounded four ways
 
 | Bound | Scope | Setting |
 |---|---|---|
 | The code's own attempt budget | One code | `one_time_codes.max_attempts` |
+| The challenge's attempt cap | One challenge token, across addresses | `two_factor.challenge_max_attempts` |
 | The account's verification budget | The account, across resends | `one_time_code.verify_max_attempts` |
 | The route limiter | The caller's address | `two_factor.challenge_attempts_per_minute` |
 
-The middle one is not redundant. Issuing a code deletes the previous row, which resets *its*
-attempt counter — so without a budget that lives outside the code row, five wrong guesses, a resend
-and five more is unbounded. The route limiter is per-address and does not bound it either.
+Failed TOTP, channel-code and recovery-code proofs are also recorded against the account's
+[lockout counter](account-lockout.md) by `TwoFactorAuthentication::verifyChallenge()`, the shared
+seam the API and browser preset both call. A success clears partial failures and the account's
+verification budget; a locked account is refused before the proof is checked. The per-challenge cap
+lives with the cached challenge, so guesses spread across IP addresses share one count and the
+token is removed as soon as the cap is reached.
+
+The account verification budget is not redundant. Issuing a code deletes the previous row, which
+resets *its* attempt counter — so without a budget that lives outside the code row, five wrong
+guesses, a resend and five more is unbounded. The route limiter is per-address and does not bound
+it either.
 
 TOTP verification delegates to Fortify's provider, which applies its configured verification window and replay cache. authkit also records every accepted code itself, for the length of that window, with an atomic write that is not wrapped in `rescue()`: Fortify's own record is skipped when its cache fails, and this one turns that failure into an exception on the challenge instead of a replayable code. Keep the application encryption key secure and stable because it protects stored TOTP and recovery secrets.
 

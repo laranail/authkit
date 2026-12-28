@@ -1,10 +1,10 @@
 # Account lockout
 
-AuthKit locks an account after repeated password failures, separately from request throttling. It
-is on by default at 100 consecutive failures, the ceiling NIST SP 800-63B-4 sets. Failures accumulate
-against the resolved account, across IP addresses, email/username aliases, and web/API login. At the
-threshold the password is disabled until it is reset or changed, as NIST requires, and correct
-credentials do not bypass the lock.
+AuthKit locks an account after repeated password or second-factor proof failures, separately from
+request throttling. It is on by default at 100 consecutive failures, the ceiling NIST SP 800-63B-4
+sets. Failures accumulate against the resolved account, across IP addresses, email/username aliases,
+and web/API login. At the threshold the password is disabled until it is reset or changed, as NIST
+requires, and correct credentials do not bypass the lock.
 
 ## Install and enable
 
@@ -46,9 +46,10 @@ and turn the policy off before rolling the schema back.
   same user through two columns counts once. A successful overlapping username/email candidate
   does not penalize another account.
 - Unknown identifiers use the existing request throttle but create no lockout rows.
-- A valid password clears partial failures when the account is not locked. Counts otherwise remain
-  until a successful sign-in, a password reset or change, or explicit clearing; request throttle
-  windows do not reset them.
+- A valid password clears partial failures when the account is not locked. A failed TOTP or recovery-code
+  challenge proof counts once against the same counter, and a successful proof clears partial failures
+  when the account is not locked. Counts otherwise remain until a successful sign-in, a password reset
+  or change, or explicit clearing; request throttle windows do not reset them.
 - Reaching the threshold returns a lockout immediately. Further attempts against an active lock
   neither extend it nor add to its count.
 - **The lock lasts until the password is bound again**, as NIST SP 800-63B-4 section 3.2.2 requires:

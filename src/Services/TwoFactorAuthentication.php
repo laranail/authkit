@@ -45,6 +45,7 @@ final class TwoFactorAuthentication implements TwoFactorAuthenticationInterface
         private \Simtabi\Laranail\AuthKit\Actions\SendTwoFactorCode $codeSender,
         private \Illuminate\Contracts\Config\Repository $config,
         private \Illuminate\Contracts\Cache\Repository $cache,
+        private \Simtabi\Laranail\AuthKit\Contracts\AccountLockoutInterface $lockout,
         \Illuminate\Contracts\Encryption\Encrypter $encrypter,
         private \Illuminate\Contracts\Events\Dispatcher $events,
     ) {
@@ -280,16 +281,26 @@ final class TwoFactorAuthentication implements TwoFactorAuthenticationInterface
      * the behaviour divides.
      */
     #[NoDiscard('a verification result that is not acted on lets the request through')]
-    public function verifyChallenge(Authenticatable $user, string $code): bool
+    public function verifyChallenge(Authenticatable $user, string $code, ?string $guard = null): bool
     {
-        return $this->withUserLock($user, fn (): bool => $this->verifyLocked($user, $code, OneTimeCodePurpose::TwoFactorChallenge));
+        return $this->verifyWithLockout(
+            $user,
+            $code,
+            OneTimeCodePurpose::TwoFactorChallenge,
+            $guard ?? (string) $this->config->get('laranail.authkit.guard', 'web'),
+        );
     }
 
     /** Consume a factor to authorize a privileged change: disabling it, or rotating recovery codes. */
     #[NoDiscard('a verification result that is not acted on lets the request through')]
     public function verifyStepUp(Authenticatable $user, string $code): bool
     {
-        return $this->withUserLock($user, fn (): bool => $this->verifyLocked($user, $code, OneTimeCodePurpose::TwoFactorStepUp));
+        return $this->verifyWithLockout(
+            $user,
+            $code,
+            OneTimeCodePurpose::TwoFactorStepUp,
+            (string) $this->config->get('laranail.authkit.guard', 'web'),
+        );
     }
 
     /**
@@ -363,6 +374,42 @@ final class TwoFactorAuthentication implements TwoFactorAuthenticationInterface
         $this->events->dispatch(new \Simtabi\Laranail\AuthKit\Events\RecoveryCodesRegenerated($user::class, (string) $user->getAuthIdentifier()));
 
         return $codes;
+    }
+
+    /**
+     * The shared proof seam: refuses a locked account, records a failed proof against the account's
+     * lockout counter, and clears partial failures on success.
+     *
+     * Recording lives here rather than only in the API controller so every caller -- including the
+     * browser preset's challenge controller -- gets the same accounting. It runs inside the user
+     * lock and only after a proof was actually attempted, so contention that times the lock out is
+     * not counted as a wrong code.
+     */
+    private function verifyWithLockout(
+        Authenticatable $user,
+        string $code,
+        OneTimeCodePurpose $purpose,
+        string $guard,
+    ): bool {
+        if (! $this->enabled($user)) {
+            return false;
+        }
+
+        $this->lockout->assertUnlocked($user, $guard);
+
+        $verified = $this->withUserLock($user, function () use ($user, $code, $purpose, $guard): bool {
+            $valid = $this->verifyLocked($user, $code, $purpose);
+
+            if ($valid) {
+                $this->lockout->recordSuccess($user, $guard);
+            } else {
+                $this->lockout->recordFailure($user, $guard);
+            }
+
+            return $valid;
+        });
+
+        return $verified === true;
     }
 
     /**

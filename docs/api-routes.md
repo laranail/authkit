@@ -140,7 +140,9 @@ behind `laranail.authkit.two_factor.enabled`:
 
 The challenge endpoint uses `laranail-authkit-two-factor-challenge` (10 a minute per address) and the
 code endpoint `laranail-authkit-one-time-code-send` (5 a minute per account); the other management
-endpoints share `laranail-authkit-two-factor-management`. See [throttles](#throttles).
+endpoints share `laranail-authkit-two-factor-management`. A failed challenge proof also counts
+toward [account lockout](account-lockout.md), and a challenge token is invalidated after
+`two_factor.challenge_max_attempts` failures. See [throttles](#throttles).
 
 ## The user in a response
 

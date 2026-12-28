@@ -122,11 +122,20 @@ interface TwoFactorAuthenticationInterface
      * code that was sent when the challenge was issued, while a step-up has to mint and send its
      * own. A boolean parameter switching that is two methods, so they are two methods now, before
      * the behaviour divides.
+     *
+     * A failed proof counts toward `AccountLockoutInterface`; a successful one clears partial
+     * failures when the account is not locked. `$guard` names the lockout guard and defaults to
+     * `laranail.authkit.guard` when omitted.
      */
     #[NoDiscard('a verification result that is not acted on lets the request through')]
-    public function verifyChallenge(Authenticatable $user, string $code): bool;
+    public function verifyChallenge(Authenticatable $user, string $code, ?string $guard = null): bool;
 
-    /** Consume a factor to authorize a privileged change: disabling it, or rotating recovery codes. */
+    /**
+     * Consume a factor to authorize a privileged change: disabling it, or rotating recovery codes.
+     *
+     * The same failure accounting applies as at a login challenge: a failed proof counts toward
+     * the account's lockout counter and a successful one clears partial failures.
+     */
     #[NoDiscard('a verification result that is not acted on lets the request through')]
     public function verifyStepUp(Authenticatable $user, string $code): bool;
 

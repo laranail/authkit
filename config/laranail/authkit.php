@@ -365,9 +365,14 @@ return [
          * `passwords.min_length_with_second_factor`. Which level an application needs is its own
          * risk decision; docs/standards.md maps each setting to AAL1 and AAL2.
          */
-        'required'                      => (bool) env('AUTHKIT_TWO_FACTOR_REQUIRED', false),
-        'table'                         => env('AUTHKIT_TWO_FACTOR_TABLE', 'users'),
-        'challenge_expiration_minutes'  => (int) env('AUTHKIT_TWO_FACTOR_CHALLENGE_EXPIRATION_MINUTES', 5),
+        'required'                     => (bool) env('AUTHKIT_TWO_FACTOR_REQUIRED', false),
+        'table'                        => env('AUTHKIT_TWO_FACTOR_TABLE', 'users'),
+        'challenge_expiration_minutes' => (int) env('AUTHKIT_TWO_FACTOR_CHALLENGE_EXPIRATION_MINUTES', 5),
+        // Failed codes a single challenge accepts before its token is invalidated. Counted on the
+        // challenge itself, so guesses spread across addresses share one allowance; separate from
+        // the account verification budget below and from account lockout, both of which also count
+        // these failures.
+        'challenge_max_attempts'        => (int) env('AUTHKIT_TWO_FACTOR_CHALLENGE_MAX_ATTEMPTS', 5),
         'challenge_attempts_per_minute' => (int) env('AUTHKIT_TWO_FACTOR_CHALLENGE_ATTEMPTS_PER_MINUTE', 10),
 
         /*
