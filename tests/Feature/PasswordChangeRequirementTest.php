@@ -10,6 +10,7 @@ use Laravel\Fortify\FortifyServiceProvider;
 use Laravel\Sanctum\SanctumServiceProvider;
 use Simtabi\Laranail\AuthKit\Actions\ResetUserPassword;
 use Simtabi\Laranail\AuthKit\Actions\UpdateUserPassword;
+use Simtabi\Laranail\AuthKit\Tests\Support\FortifyRoutes;
 use Simtabi\Laranail\AuthKit\Events\PasswordChangeRequired;
 use Simtabi\Laranail\Package\Tools\Testing\TestCredentials;
 use Simtabi\Laranail\AuthKit\Providers\AuthKitServiceProvider;
@@ -216,6 +217,7 @@ it('flags a breached password at sign-in only when asked to', function (array $c
 ]);
 
 it('flags a breached password at Fortify\'s own sign-in too', function (): void {
+    FortifyRoutes::mount();
     config()->set('laranail.authkit.passwords.require_change_when_breached', true);
     $this->pwnedRangeBody = breachedRangeBody();
 

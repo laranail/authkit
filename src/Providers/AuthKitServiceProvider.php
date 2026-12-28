@@ -124,11 +124,12 @@ class AuthKitServiceProvider extends PackageServiceProvider
         $this->keepRollbackEnvironments();
 
         // At register time, not boot. Fortify reads fortify.features and fortify.views in its own
-        // boot() and mounts its routes there and then, so configuring them from a boot() made the
-        // application's route set depend on which provider booted first -- and discovery orders
-        // laranail/authkit before laravel/fortify, the opposite of what this suite used to test.
-        // Every register() runs before every boot(), so this lands first either way. The preset
-        // relies on the same property for Fortify::ignoreRoutes().
+        // boot() and mounts its routes there unless routing is ignored, so configuring them from a
+        // boot() made the application's route set depend on which provider booted first -- and
+        // discovery orders laranail/authkit before laravel/fortify, the opposite of what this
+        // suite used to test. configureFortify() also calls Fortify::ignoreRoutes() there, before
+        // Fortify's boot() reads the flag. Every register() runs before every boot(), so both land
+        // first either way.
         $this->configureFortify();
 
         Passkeys::usePasskeyModel(Passkey::class);
@@ -644,6 +645,12 @@ class AuthKitServiceProvider extends PackageServiceProvider
         config()->set(key: 'fortify.guard', value: config(key: 'laranail.authkit.guard', default: 'web'));
         config()->set(key: 'fortify.views', value: config(key: 'laranail.authkit.fortify.views', default: false));
         config()->set(key: 'fortify.features', value: config(key: 'laranail.authkit.fortify.features', default: []));
+
+        // The core ships no web routes -- the preset owns the browser surface -- and Fortify's
+        // root routes bypass AuthKit's two-factor challenge and durable account lockout. Stop
+        // Fortify registering them here, before its boot reads the flag, as the preset does.
+        // An application that wants Fortify's browser routes can still mount them explicitly.
+        Fortify::ignoreRoutes();
 
         Fortify::createUsersUsing(callback: Actions\CreateNewUser::class);
         Fortify::updateUserProfileInformationUsing(callback: Actions\UpdateUserProfileInformation::class);

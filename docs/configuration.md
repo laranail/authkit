@@ -95,6 +95,16 @@ routes, and remove application UI that calls them. `social-login` is the shared 
 identifier used by compatible social-login releases; check that package's installed version and
 [configuration](https://github.com/laranail/authkit-social-login/blob/main/docs/configuration.md).
 
+The core calls `Fortify::ignoreRoutes()` during registration, so a core-only install mounts none of
+Fortify's browser routes at the application root -- including `POST /login`, `/logout` and
+`/user/*`. Fortify's login pipeline does not check AuthKit's two-factor challenge or account lockout.
+The browser surface belongs to `laranail/authkit-preset`, which mounts its own routes under its
+configured prefix. An application mounting its own browser surface can explicitly register Fortify's
+routes; AuthKit's password and account checks are bound into Fortify's sign-in and confirmation
+actions for those routes, but Fortify's own login pipeline still does not enforce AuthKit's TOTP
+challenge or durable account lockout. Use AuthKit's controllers or the preset where that pipeline is
+required.
+
 ## One-time codes
 
 A code the application delivers and the user types back, not TOTP. See

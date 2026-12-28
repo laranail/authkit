@@ -15,6 +15,7 @@ use Illuminate\Validation\ValidationException;
 use Simtabi\Laranail\AuthKit\Events\EmailConfirmed;
 use Simtabi\Laranail\AuthKit\Traits\AuthenticatesUsers;
 use Simtabi\Laranail\AuthKit\Notifications\ConfirmEmail;
+use Simtabi\Laranail\AuthKit\Tests\Support\FortifyRoutes;
 use Simtabi\Laranail\Package\Tools\Testing\TestCredentials;
 use Simtabi\Laranail\AuthKit\Traits\SendsPasswordResetEmails;
 
@@ -138,7 +139,9 @@ it('sends the confirmation mail with the url it was given', function (): void {
 
 it('renders the framework verification mail through the configured notification', function (): void {
     // The config key's one reader. Default: Auth Kit's own wording, applied with toMailUsing(), so
-    // the URL in the mail is still the framework's signed one.
+    // the URL in the mail is still the framework's signed one. The framework builds that URL from
+    // the application's `verification.verify` route; mounting Fortify's routes supplies one here.
+    FortifyRoutes::mount();
     expect(config('laranail.authkit.verification.notification'))->toBe(ConfirmEmail::class);
 
     Notification::fake();

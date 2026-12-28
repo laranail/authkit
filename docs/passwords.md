@@ -140,9 +140,9 @@ With it on, authkit uses NFKC:
 - **Every password authkit sets** -- at registration, reset, change, and when signing other browsers
   out -- is hashed from its NFKC form.
 - **Every password authkit checks** -- sign-in through the API, `AttemptEmailPasswordLogin` and
-  Fortify's own `POST /login`, the current-password rule, password confirmation in the browser and
-  over the API, session unlock, account deletion, two-factor enrolment and identity linking -- is
-  checked in its NFKC form first, then as received.
+  Fortify's own `POST /login` when its browser routes are explicitly mounted, the current-password
+  rule, password confirmation in the browser and over the API, session unlock, account deletion,
+  two-factor enrolment and identity linking -- is checked in its NFKC form first, then as received.
 - **A hash written before the switch** therefore still verifies. When only the form as received
   matches, the hash is rewritten from the NFKC form during that successful sign-in, through the
   guard's user provider. That is not a password change: no `PasswordUpdated` event fires, and no
@@ -243,8 +243,8 @@ password that has just signed in is looked up in Have I Been Pwned, by the first
 its SHA-1 hash as at registration, and a hit flags the account with reason `breached`. The sign-in
 itself succeeds; the flag does the rest. An unreachable service flags no one. Off by default, because
 it adds a network call to every password sign-in. It covers authkit's own sign-in and Fortify's
-`POST /login`; a sign-in through an application's `Fortify::authenticateUsing()` callback is the
-application's to check.
+`POST /login` when its browser routes are explicitly mounted; a sign-in through an application's
+`Fortify::authenticateUsing()` callback is the application's to check.
 
 ## Refusing a password used before
 

@@ -7,6 +7,9 @@ Breaking changes, and what to do about them. Versions not listed here need no ac
 [Explicit service dependencies](#explicit-service-dependencies) and the move of social login, belong
 to 0.1.x.
 
+**From 0.5.2 to the next release**, read
+[Core-only installs no longer mount Fortify's root web routes](#core-only-installs-no-longer-mount-fortifys-root-web-routes).
+
 **From 0.4.0 to the next release**, read
 [One-time passwords run on `laranail/otp`](#one-time-passwords-run-on-laranailotp). It needs one
 Composer line and changes no route, column, setting or response.
@@ -26,6 +29,19 @@ Composer line and changes no route, column, setting or response.
 [Constructors gain password collaborators](#constructors-gain-password-collaborators) applies, and
 only to an application that extends or constructs those classes itself. Both new password features
 are off by default.
+
+## Core-only installs no longer mount Fortify's root web routes
+
+`laranail/authkit` now calls `Fortify::ignoreRoutes()` during registration. A core-only install no
+longer exposes Fortify's application-root `POST /login`, `/logout`, password confirmation, profile,
+password, email-verification or passkey routes. Those routes bypassed AuthKit's TOTP challenge and
+durable account lockout. The core REST API and `laranail/authkit-preset`'s prefixed browser routes
+are unchanged.
+
+An application that relied on Fortify's root routes without the preset must mount its own browser
+routes explicitly, or adopt the preset. AuthKit's password and account checks remain bound into
+Fortify's sign-in and confirmation actions for explicitly mounted Fortify routes, but Fortify's own
+login pipeline still does not enforce AuthKit's TOTP challenge or durable account lockout.
 
 ## One-time passwords run on `laranail/otp`
 

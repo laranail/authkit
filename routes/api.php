@@ -121,8 +121,9 @@ Route::prefix(AuthKit::apiPrefix())
         });
 
         if (AuthKit::hasFeature('passkeys')) {
-            // Fortify registers the browser's passkey routes; these are the token client's. Options
-            // are a POST because they create server state: the ceremony a client completes next.
+            // The browser's passkey routes belong to the preset (or an application mounting Fortify's
+            // routes explicitly); these are the token client's. Options are a POST because they
+            // create server state: the ceremony a client completes next.
             Route::middleware('throttle:laranail-authkit-passkey-login')->group(function (): void {
                 Route::post('/passkeys/login/options', [Api\PasskeyLoginController::class, 'options'])->name('passkeys-login.options');
                 Route::post('/passkeys/login', [Api\PasskeyLoginController::class, 'store'])->name('passkeys-login.store');
