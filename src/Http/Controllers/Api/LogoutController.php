@@ -6,7 +6,6 @@ namespace Simtabi\Laranail\AuthKit\Http\Controllers\Api;
 
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
-use Simtabi\Laranail\AuthKit\Support\AuthKit;
 use Simtabi\Laranail\AuthKit\Contracts\LogoutUserInterface;
 use Simtabi\Laranail\AuthKit\Contracts\TokenIssuerRegistryInterface;
 use Simtabi\Laranail\AuthKit\Http\Controllers\AbstractLogoutController;
@@ -31,11 +30,6 @@ class LogoutController extends AbstractLogoutController
         return $this->jsonResponse(status: 'success', data: [
             'message' => __('laranail/authkit::messages.logged_out'),
         ]);
-    }
-
-    protected function guard(): string
-    {
-        return AuthKit::guard();
     }
 
     protected function loggedOut(Request $request): JsonResponse

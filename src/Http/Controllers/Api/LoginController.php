@@ -7,7 +7,6 @@ namespace Simtabi\Laranail\AuthKit\Http\Controllers\Api;
 use Throwable;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
-use Simtabi\Laranail\AuthKit\Support\AuthKit;
 use Simtabi\Laranail\AuthKit\Enums\AuthStatus;
 use Simtabi\Laranail\AuthKit\Support\AuthResult;
 use Simtabi\Laranail\AuthKit\Enums\TwoFactorMethod;
@@ -60,11 +59,6 @@ class LoginController extends AbstractAttemptEmailPasswordLoginController
         }
 
         return $response;
-    }
-
-    protected function guard(): string
-    {
-        return AuthKit::guard();
     }
 
     protected function apiPassed(AuthResult $result): JsonResponse

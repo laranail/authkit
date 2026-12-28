@@ -15,7 +15,9 @@ interface LogoutOtherBrowserSessionsInterface
      * logoutOtherDevices() does only the first, which leaves the signed-out devices still listed
      * as active.
      *
+     * @param string|null $guard the guard whose remembered sessions to rotate; defaults to the active request guard
+     *
      * @return int the number of other sessions ended
      */
-    public function execute(Authenticatable $user, ?string $currentSessionId = null): int;
+    public function execute(Authenticatable $user, ?string $currentSessionId = null, ?string $guard = null): int;
 }
