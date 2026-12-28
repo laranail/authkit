@@ -6,10 +6,11 @@ namespace Simtabi\Laranail\AuthKit\Http\Controllers\Api;
 
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Contracts\Cache\LockProvider;
 use Illuminate\Validation\ValidationException;
+use Simtabi\Laranail\AuthKit\Support\SingleUseLock;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Simtabi\Laranail\AuthKit\Support\UserModelResolver;
+use Simtabi\Laranail\AuthKit\Exceptions\SingleUseLockException;
 use Simtabi\Laranail\AuthKit\Contracts\IssueTokenForUserInterface;
 use Simtabi\Laranail\AuthKit\Contracts\OneTimeCodeLimitsInterface;
 use Simtabi\Laranail\AuthKit\Contracts\TwoFactorAuthenticationInterface;
@@ -18,6 +19,7 @@ final class TwoFactorChallengeController
 {
     public function __construct(
         private \Illuminate\Contracts\Cache\Repository $cache,
+        private SingleUseLock $singleUseLock,
         private \Simtabi\Laranail\AuthKit\Contracts\AccountLockoutInterface $lockout,
         private \Simtabi\Laranail\AuthKit\Contracts\LoginRiskAssessorInterface $risk,
         private \Simtabi\Laranail\AuthKit\Contracts\UserPresenterInterface $presenter,
@@ -82,16 +84,23 @@ final class TwoFactorChallengeController
             ])->header('Cache-Control', 'no-store');
         };
 
-        $store = $this->cache->getStore();
+        try {
+            $store = $this->singleUseLock->providerFor($this->cache);
+        } catch (SingleUseLockException) {
+            // Fail closed without a 500: no session or token is issued and the challenge is left
+            // unconsumed. The doctor reports the misconfigured cache store to the operator.
+            return response()->json([
+                'status'  => 'error',
+                'message' => __('laranail/authkit::messages.two_factor_unavailable'),
+            ], 503)->header('Cache-Control', 'no-store');
+        }
 
-        // Not every cache store can lock -- apc, session and storage cannot -- and $this->cache->lock()
-        // on one of them fails with PHP's Error: Call to undefined method (not
-        // BadMethodCallException: the store declares no lock() and Repository::__call forwards
-        // straight to it), surfacing as a 500 on the challenge.
-        // Unlocked, the challenge is still spent exactly once by the $this->cache->forget() above; only
-        // the narrow double-submit race is unguarded, the same trade IdentityLinking::spend()
-        // already makes.
-        if (! $store instanceof LockProvider) {
+        // Not every cache store can lock -- apc, session and storage cannot. By default a lockless
+        // store is refused above rather than running the read/verify/forget sequence unlocked,
+        // where two concurrent submissions could both complete one challenge. With the explicit
+        // `single_use.require_lock=false` opt-out, `providerFor()` returns null and this runs the
+        // documented unlocked fallback.
+        if ($store === null) {
             return $consume();
         }
 

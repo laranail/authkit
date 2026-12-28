@@ -9,8 +9,10 @@ use Workbench\App\Models\User;
 use Illuminate\Session\ArraySessionHandler;
 use Simtabi\Laranail\AuthKit\Services\IdentityLinking;
 use Simtabi\Laranail\AuthKit\Enums\IdentityLinkFailure;
+use Simtabi\Laranail\AuthKit\Tests\Support\LocklessStore;
 use Simtabi\Laranail\Package\Tools\Testing\TestCredentials;
 use Simtabi\Laranail\AuthKit\Exceptions\IdentityLinkException;
+use Simtabi\Laranail\AuthKit\Exceptions\SingleUseLockException;
 use Simtabi\Laranail\AuthKit\Contracts\IdentityLinkingInterface;
 
 function linkSession(?string $id = null, bool $confirmed = true): Store
@@ -165,6 +167,27 @@ it('spends the intent exactly once', function (): void {
 
     $reason = failure(fn () => linking()->consumeIntent(linkRequest($session), $token, $user, 'web', 'github'));
 
+    expect($reason)->toBe(IdentityLinkFailure::IntentInvalid);
+});
+
+it('refuses to spend a link intent when the cache store cannot lock, leaving it unspent', function (): void {
+    LocklessStore::activate('locklesslinkprobe');
+
+    $user = User::factory()->create();
+    $session = linkSession();
+    $token = linking()->issueIntent(linkRequest($session), $user, 'web', 'github');
+
+    expect(fn () => linking()->consumeIntent(linkRequest($session), $token, $user, 'web', 'github'))
+        ->toThrow(SingleUseLockException::class);
+
+    // The default refusal happened before the spend, so the explicit opt-out can still complete
+    // the same attempt once -- and a second attempt then finds it spent.
+    config()->set('laranail.authkit.single_use.require_lock', false);
+
+    $intent = linking()->consumeIntent(linkRequest($session), $token, $user, 'web', 'github');
+    expect($intent->provider)->toBe('github');
+
+    $reason = failure(fn () => linking()->consumeIntent(linkRequest($session), $token, $user, 'web', 'github'));
     expect($reason)->toBe(IdentityLinkFailure::IntentInvalid);
 });
 

@@ -9,9 +9,9 @@ use Throwable;
 use BackedEnum;
 use LogicException;
 use Laravel\Fortify\RecoveryCode;
-use Illuminate\Contracts\Cache\LockProvider;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Simtabi\Laranail\AuthKit\Enums\TwoFactorMethod;
+use Simtabi\Laranail\AuthKit\Support\SingleUseLock;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Simtabi\Laranail\AuthKit\Enums\OneTimeCodePurpose;
 use Simtabi\Laranail\AuthKit\Contracts\OneTimeCodesInterface;
@@ -45,6 +45,7 @@ final class TwoFactorAuthentication implements TwoFactorAuthenticationInterface
         private \Simtabi\Laranail\AuthKit\Actions\SendTwoFactorCode $codeSender,
         private \Illuminate\Contracts\Config\Repository $config,
         private \Illuminate\Contracts\Cache\Repository $cache,
+        private SingleUseLock $singleUseLock,
         \Illuminate\Contracts\Encryption\Encrypter $encrypter,
         private \Illuminate\Contracts\Events\Dispatcher $events,
     ) {
@@ -564,15 +565,13 @@ final class TwoFactorAuthentication implements TwoFactorAuthenticationInterface
             $user::class . ':' . (string) $user->getAuthIdentifier(),
         );
 
-        $store = $this->cache->getStore();
+        // Three of the stores Laravel ships are not LockProviders -- apc, session and storage.
+        // `SingleUseLock` fails closed for them by default rather than running this read/verify/
+        // write sequence unlocked, where two concurrent requests could both spend one recovery code
+        // or challenge. The failure names the store and the `single_use.require_lock` opt-out.
+        $store = $this->singleUseLock->providerFor($this->cache);
 
-        // Three of the stores Laravel ships are not LockProviders -- apc, session and storage --
-        // and $this->cache->lock() on one of them fails with PHP's Error: Call to undefined method,
-        // surfacing as a 500 on the challenge. Not BadMethodCallException, as this comment said
-        // until it was checked: none of those stores declares lock() or __call, and
-        // Repository::__call forwards straight to the store, so nothing translates the call into
-        // an exception type. IdentityLinking::spend() already degrades exactly this way.
-        if (! $store instanceof LockProvider) {
+        if ($store === null) {
             return $callback();
         }
 

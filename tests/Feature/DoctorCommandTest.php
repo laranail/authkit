@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Foundation\Auth\User as PlainUser;
+use Simtabi\Laranail\AuthKit\Tests\Support\LocklessStore;
 
 /** An application's user model before it has adopted anything: no Sanctum, no passkeys. */
 final class DoctorBareUser extends PlainUser
@@ -61,4 +62,24 @@ it('fails without an application key', function (): void {
     config(['app.key' => '']);
 
     $this->artisan('laranail::authkit.doctor')->expectsOutputToContain('APP_KEY is empty')->assertExitCode(1);
+});
+
+it('fails when the cache store cannot lock single-use flows', function (): void {
+    LocklessStore::activate('doctorlocklessprobe');
+
+    $this->artisan('laranail::authkit.doctor')
+        ->expectsOutputToContain('cannot provide atomic locks')
+        ->expectsOutputToContain('1 check(s) failed.')
+        ->assertExitCode(1);
+});
+
+it('warns rather than fails when the lockless fallback is explicitly enabled', function (): void {
+    LocklessStore::activate('doctorlocklessoptout');
+    config(['laranail.authkit.single_use.require_lock' => false]);
+
+    $this->artisan('laranail::authkit.doctor')
+        ->expectsOutputToContain('cannot provide atomic locks')
+        ->expectsOutputToContain('concurrent reuse is possible')
+        ->expectsOutputToContain('Every enabled feature has what it needs.')
+        ->assertExitCode(0);
 });
