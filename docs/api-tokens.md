@@ -13,6 +13,8 @@ With the default Sanctum backend, the consuming application's model must use San
 
 Tokens are scoped and time-limited by default rather than wildcard and eternal — see [API routes](api-routes.md) for the endpoints and `laranail.authkit.tokens` for AuthKit's defaults. A non-default issuer may apply its own expiry configuration.
 
+`two-factor:verified` is reserved: AuthKit strips it from requested and configured abilities unless the issuing flow passes `twoFactorVerified: true` after a completed challenge. Passing it directly or listing it in `laranail.authkit.tokens.abilities` cannot forge an MFA-verified token.
+
 ---
 
 [← Docs index](../README.md#documentation)

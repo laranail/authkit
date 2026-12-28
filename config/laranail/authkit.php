@@ -548,6 +548,9 @@ return [
     | leaked from a log or a backup then stays valid forever. Set null here to defer to
     | Sanctum's setting, which is the only way to genuinely opt out.
     |
+    | `two-factor:verified` is reserved and is stripped from this list and from explicit
+    | abilities unless issuance explicitly marks the flow two-factor verified.
+    |
     */
 
     'tokens' => [

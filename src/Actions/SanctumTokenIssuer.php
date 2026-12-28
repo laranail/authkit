@@ -14,6 +14,8 @@ use Laravel\Sanctum\PersonalAccessToken as SanctumPersonalAccessToken;
 
 class SanctumTokenIssuer implements TokenIssuerInterface
 {
+    private const string TWO_FACTOR_VERIFIED = 'two-factor:verified';
+
     public function __construct(
         private \Illuminate\Contracts\Config\Repository $config,
     ) {}
@@ -25,10 +27,13 @@ class SanctumTokenIssuer implements TokenIssuerInterface
         ?DateTimeInterface $expiresAt = null,
         bool $twoFactorVerified = false,
     ): TokenResult {
-        $tokenAbilities = $abilities ?? $this->defaultAbilities();
+        $tokenAbilities = array_values(array_filter(
+            $abilities ?? $this->defaultAbilities(),
+            fn (mixed $ability): bool => $ability !== self::TWO_FACTOR_VERIFIED,
+        ));
 
-        if ($twoFactorVerified && ! in_array('two-factor:verified', $tokenAbilities, true)) {
-            $tokenAbilities[] = 'two-factor:verified';
+        if ($twoFactorVerified) {
+            $tokenAbilities[] = self::TWO_FACTOR_VERIFIED;
         }
 
         if (! method_exists($user, 'createToken')) {
