@@ -48,6 +48,9 @@ class AuthKitServiceProvider extends PackageServiceProvider
     /** Holds an account flagged for a password change to the routes that change it. */
     public const string PASSWORD_CHANGE_MIDDLEWARE = 'laranail-authkit-password-change';
 
+    /** Refuses a token that lacks the abilities/scopes a route names, e.g. `laranail-authkit-token-ability:user:read`. */
+    public const string TOKEN_ABILITY_MIDDLEWARE = 'laranail-authkit-token-ability';
+
     public function configurePackage(Package $package): void
     {
         $package
@@ -370,6 +373,11 @@ class AuthKitServiceProvider extends PackageServiceProvider
         $router->aliasMiddleware(
             self::PASSWORD_CHANGE_MIDDLEWARE,
             \Simtabi\Laranail\AuthKit\Http\Middleware\RequirePasswordChange::class,
+        );
+
+        $router->aliasMiddleware(
+            self::TOKEN_ABILITY_MIDDLEWARE,
+            \Simtabi\Laranail\AuthKit\Http\Middleware\RequireTokenAbility::class,
         );
 
         // Deprecated bare alias, kept so routes written against it keep enforcing two-factor.
