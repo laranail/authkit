@@ -29,6 +29,7 @@ class AttemptEmailPasswordLogin implements AttemptEmailPasswordLoginInterface
         private \Simtabi\Laranail\AuthKit\Contracts\LoginRiskAssessorInterface $risk,
         private \Simtabi\Laranail\AuthKit\Contracts\PasswordNormalizerInterface $passwords,
         private \Simtabi\Laranail\AuthKit\Contracts\PasswordChangeRequirementsInterface $passwordChanges,
+        private \Simtabi\Laranail\AuthKit\Contracts\TwoFactorAuthenticationInterface $twoFactor,
     ) {}
 
     #[NoDiscard('a verification result that is not acted on lets the request through')]
@@ -174,7 +175,11 @@ class AttemptEmailPasswordLogin implements AttemptEmailPasswordLoginInterface
             // With `passwords.normalize_unicode` off this is `validateCredentials()` and nothing
             // more; with it on, a hash of the password as typed is moved onto the normalised form.
             if ($this->passwords->signInForm($provider, $user, $credentials) !== null) {
-                $remaining = $this->lockout->recordSuccess($user, $guard);
+                // With a second factor still to come, the password alone clears nothing: a new
+                // sign-in would otherwise reset the count of wrong codes before each batch.
+                $remaining = $this->twoFactor->enabled($user)
+                    ? $this->lockout->retryAfter($user, $guard)
+                    : $this->lockout->recordSuccess($user, $guard);
                 if ($remaining === 0) {
                     $this->passwordChanges->flagIfBreached($user, $password);
 

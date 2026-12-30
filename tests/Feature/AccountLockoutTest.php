@@ -206,6 +206,7 @@ it('tracks unknown identifiers separately and persists their decoy across other 
 });
 
 it('dispatches no account lockout events for an unknown identifier decoy', function (): void {
+    $this->freezeSecond();
     Event::fake([AccountLocked::class, AccountUnlocked::class]);
     $wrong = TestCredentials::password('incorrect');
     for ($i = 0; $i < 4; $i++) {

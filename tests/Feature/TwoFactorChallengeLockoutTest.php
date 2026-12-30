@@ -205,3 +205,23 @@ it('records failed proofs at the shared service seam used by browser and API cha
     expect(fn () => $twoFactor->verifyChallenge($user->fresh(), $codes[0]))
         ->toThrow(TooManyRequestsHttpException::class);
 });
+
+it('does not clear second-factor failures when the password is entered again', function (): void {
+    config([
+        'laranail.authkit.lockout.enabled'          => true,
+        'laranail.authkit.lockout.max_attempts'     => 3,
+        'laranail.authkit.lockout.duration_minutes' => null,
+    ]);
+
+    [$user, $secret, , $password] = twoFactorLockoutAccount();
+
+    // One wrong code per fresh sign-in: the pattern that reset the count before every guess.
+    foreach ([422, 422, 429] as $status) {
+        $this->postJson('api/auth/two-factor/challenge', [
+            'challenge_token' => twoFactorLockoutChallenge($user, $password),
+            'code'            => badTwoFactorCode('totp', $secret),
+        ])->assertStatus($status);
+    }
+
+    expect(app(AccountLockout::class)->retryAfter($user, 'web'))->toBeGreaterThan(0);
+});
