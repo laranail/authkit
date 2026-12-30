@@ -9,6 +9,7 @@ use Illuminate\Contracts\Auth\Authenticatable;
 use Simtabi\Laranail\AuthKit\Support\ActiveGuard;
 use Laravel\Fortify\Contracts\UpdatesUserPasswords;
 use Simtabi\Laranail\AuthKit\Support\SessionGuards;
+use Simtabi\Laranail\AuthKit\Contracts\EmailChangeInterface;
 use Simtabi\Laranail\AuthKit\Contracts\AccountLockoutInterface;
 use Simtabi\Laranail\AuthKit\Contracts\UserValidationInterface;
 use Simtabi\Laranail\AuthKit\Contracts\BrowserSessionsInterface;
@@ -32,6 +33,7 @@ class UpdateUserPassword implements UpdatesUserPasswords
         private \Simtabi\Laranail\AuthKit\Contracts\PasswordHistoryInterface $history,
         private ActiveGuard $activeGuard,
         private SessionGuards $sessionGuards,
+        private EmailChangeInterface $emailChanges,
     ) {}
 
     /**
@@ -81,6 +83,11 @@ class UpdateUserPassword implements UpdatesUserPasswords
         });
 
         $this->issuers->revokeAll($user);
+
+        // A pending address change was authorized under the old password. If the password changed
+        // because the account was compromised, the proof already mailed to the new address must
+        // not remain usable. Reset does the same in its own action.
+        $this->emailChanges->cancel($user);
 
         // Rotate the remembered password hash on every browser guard signed in as this account,
         // not only the request's active guard. On a token-authenticated API request the active

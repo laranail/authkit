@@ -5,7 +5,12 @@ email-change API routes. `UpdateUserProfileInformation` implements Fortify's
 `UpdatesUserProfileInformation` contract and accepts a required name and a unique email address.
 Name changes are saved immediately. A different email starts a pending verified change for every
 user, including models that do not implement `MustVerifyEmail`; the current address and verification
-state remain active until the new address is proved. Custom profile actions must preserve this rule.
+state remain active until the new address is proved. Email changes are high-risk account changes:
+both the profile update that starts one (`PUT /user/profile-information`) and the email-change
+request, verification, resend and cancellation endpoints require fresh password confirmation. A
+client confirms with `POST /user/confirm-password` first and answers `423
+password_confirmation_required` until it does. Custom profile actions must preserve this rule and
+the step-up check; an ordinary profile-update token ability or scope is not enough on its own.
 
 ## Verified email change
 
@@ -19,9 +24,13 @@ Authenticated API clients use these endpoints (default prefix `/api/auth`):
 | `GET /api/auth/user/email-change/verify?token=…` | Authenticated verification URL used by the default email notification. |
 | `DELETE /api/auth/user/email-change` | Cancels the pending change; returns `data.pending: null`. |
 
-All endpoints require an accepted token guard and share one limiter, six requests a minute by
-default (`laranail.authkit.throttles.email_change`), in addition to the API group limit. Responses use `status: success`, `data.pending`, and `Cache-Control:
-no-store`. Validation errors return `422`; unauthenticated requests return `401`.
+All endpoints require an accepted token guard, and the mutating endpoints require fresh
+[password confirmation](api-routes.md#password-confirmation) (`laranail-authkit-password-confirmed`).
+They share one limiter, six requests a minute by default
+(`laranail.authkit.throttles.email_change`), in addition to the API group limit. Responses use
+`status: success`, `data.pending`, and `Cache-Control: no-store`. Validation errors return `422`;
+an unconfirmed or lapsed confirmation returns `423` with
+`data.reason: password_confirmation_required`; unauthenticated requests return `401`.
 
 The 256-bit random proof expires after `laranail.authkit.email_change.expires_after_minutes`
 (default `60`). It is single-use and bound to the account and its original email. A new request
@@ -29,7 +38,12 @@ supersedes the previous link. Invalid, expired, cancelled, superseded, foreign-a
 links cannot change the active address. Uniqueness is checked case-insensitively at request and
 confirmation; keep a database unique constraint on the application's email column to cover races.
 Successful confirmation sets `email_verified_at` when that column exists (or the model implements
-`MustVerifyEmail`). Existing-address verification remains a separate flow.
+`MustVerifyEmail`). Existing-address verification remains a separate flow. Because the address is a
+sign-in identifier, confirmation also acts as a credential change: it revokes every issued API
+token, deletes the account's other browser sessions, and clears `remember_token` so an old
+remember-me cookie cannot restore a session. The current browser's session remains if the change
+was confirmed from it. A security notice is sent to the replaced address. Changing or resetting the
+password cancels any pending email change.
 
 ## Mail and client integration
 
