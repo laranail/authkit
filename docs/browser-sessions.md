@@ -48,7 +48,8 @@ $ended = app(LogoutOtherBrowserSessionsInterface::class)->execute(
 );
 ```
 
-Both halves are needed and neither is sufficient on its own. Rotating the remembered password hash is
+The action rotates the request's active guard; pass a third `guard:` argument to name one
+explicitly, such as `guard: 'admin'` from a custom controller. Both halves are needed and neither is sufficient on its own. Rotating the remembered password hash is
 what actually stops the other browsers on their next request; deleting the rows is what stops them
 still being listed as active afterwards. A password change performs the same cleanup.
 

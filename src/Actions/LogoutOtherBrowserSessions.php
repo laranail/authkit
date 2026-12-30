@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Simtabi\Laranail\AuthKit\Actions;
 
 use Illuminate\Contracts\Auth\Authenticatable;
+use Simtabi\Laranail\AuthKit\Support\ActiveGuard;
 use Simtabi\Laranail\AuthKit\Contracts\BrowserSessionsInterface;
 use Simtabi\Laranail\AuthKit\Contracts\LogoutOtherBrowserSessionsInterface;
 
@@ -15,16 +16,24 @@ class LogoutOtherBrowserSessions implements LogoutOtherBrowserSessionsInterface
         private \Illuminate\Contracts\Auth\Factory $auth,
         private \Illuminate\Http\Request $request,
         private \Simtabi\Laranail\AuthKit\Contracts\PasswordNormalizerInterface $passwords,
+        private ActiveGuard $activeGuard,
     ) {}
 
-    public function execute(Authenticatable $user, ?string $currentSessionId = null): int
+    public function execute(Authenticatable $user, ?string $currentSessionId = null, ?string $guard = null): int
     {
         // Both halves are needed and neither is sufficient. Rotating the remembered password hash
         // is what actually stops the other browsers on their next request; deleting the rows is
         // what stops them still being listed as active devices afterwards.
-        $guard = $this->auth->guard();
+        $guard ??= $this->activeGuard->resolve($this->request);
+        $guardInstance = $this->auth->guard($guard);
+        $guardUser = $guardInstance->user();
 
-        if (method_exists($guard, 'logoutOtherDevices') && $this->request->hasSession()) {
+        if (
+            method_exists($guardInstance, 'logoutOtherDevices')
+            && $this->request->hasSession()
+            && $guardUser !== null
+            && $guardUser->getAuthIdentifier() === $user->getAuthIdentifier()
+        ) {
             $password = $this->request->input('password');
 
             if (is_string($password) && $password !== '') {
@@ -34,7 +43,7 @@ class LogoutOtherBrowserSessions implements LogoutOtherBrowserSessionsInterface
                     $password = $this->passwords->matchingForm($password, $user->getAuthPassword()) ?? $password;
                 }
 
-                $guard->logoutOtherDevices($password);
+                $guardInstance->logoutOtherDevices($password);
             }
         }
 

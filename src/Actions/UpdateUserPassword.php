@@ -6,6 +6,7 @@ namespace Simtabi\Laranail\AuthKit\Actions;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Contracts\Auth\Authenticatable;
+use Simtabi\Laranail\AuthKit\Support\ActiveGuard;
 use Laravel\Fortify\Contracts\UpdatesUserPasswords;
 use Simtabi\Laranail\AuthKit\Contracts\AccountLockoutInterface;
 use Simtabi\Laranail\AuthKit\Contracts\UserValidationInterface;
@@ -28,6 +29,7 @@ class UpdateUserPassword implements UpdatesUserPasswords
         private \Simtabi\Laranail\AuthKit\Contracts\PasswordChangeRequirementsInterface $passwordChanges,
         private \Simtabi\Laranail\AuthKit\Contracts\ChosenPasswordsInterface $chosenPasswords,
         private \Simtabi\Laranail\AuthKit\Contracts\PasswordHistoryInterface $history,
+        private ActiveGuard $activeGuard,
     ) {}
 
     /**
@@ -36,14 +38,13 @@ class UpdateUserPassword implements UpdatesUserPasswords
      *                                    forceFill() and getKey() from the model.
      * @param array<string, mixed> $input
      */
-    public function update($user, array $input): void
+    public function update($user, array $input, ?string $guard = null): void
     {
-        // The guard that authenticated this request, not the configured one. `auth:<guard>` makes
-        // its guard the default for the rest of the request, so on the API this is `sanctum` and on
-        // a second web guard it is that guard. Checking the configured `web` guard instead found no
-        // user on every token request, so `current_password` failed and the API route could never
-        // change a password.
-        $guard = $this->auth->getDefaultDriver();
+        // The guard of this request or mount, named on the route's auth/guest middleware; the
+        // configured primary guard is only the fallback. Relying on the mutable default driver, or
+        // on AuthKit::guard() directly, checked a second signed-in browser's password instead of
+        // the account being updated on another guard.
+        $guard ??= $this->activeGuard->resolve($this->request);
 
         $rules = UpdatePasswordRequest::rulesFor(guard: $guard, passwords: $this->passwords, auth: $this->auth);
 
