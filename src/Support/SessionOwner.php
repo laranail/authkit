@@ -66,20 +66,29 @@ final class SessionOwner
             return $this->legacyMatches($user);
         }
 
+        // The stamp names only the latest sign-in: a browser signed into two populations is found
+        // by the other one through its guard login key.
         $owner = $payload[self::SESSION_KEY] ?? null;
+        $stamped = is_array($owner) && is_string($owner['key'] ?? null) && $owner['key'] !== '';
 
-        if (is_array($owner) && is_string($owner['key'] ?? null) && $owner['key'] !== '') {
+        if ($stamped) {
             $guard = is_string($owner['guard'] ?? null) && $owner['guard'] !== ''
                 ? $owner['guard']
                 : $this->defaultGuard();
 
-            return hash_equals($owner['key'], $this->accounts->for($user, $guard));
+            if (hash_equals($owner['key'], $this->accounts->for($user, $guard))) {
+                return true;
+            }
         }
 
         $login = $this->loginOwnerMatches($payload, $user);
 
         if ($login !== null) {
             return $login;
+        }
+
+        if ($stamped) {
+            return false;
         }
 
         if ($this->stateMatches($payload, $user)) {

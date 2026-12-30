@@ -33,7 +33,6 @@ it('does not mount Fortify\'s root web routes on a core-only install', function 
         'password.confirm.store',
         'password.confirmation',
         'verification.notice',
-        'verification.verify',
         'verification.send',
         'two-factor.login',
         'two-factor.login.store',
@@ -90,4 +89,23 @@ it('serves Fortify\'s root sign-in when an application mounts those routes expli
     $this->post('/login', ['email' => $user->email, 'password' => TestCredentials::password()]);
 
     $this->assertAuthenticatedAs($user);
+});
+
+it('still sends a verification link that works on a core-only install', function (): void {
+    Illuminate\Support\Facades\Notification::fake();
+    config(['auth.providers.users.model' => Workbench\App\Models\VerifyingUser::class]);
+    $user = Workbench\App\Models\VerifyingUser::query()->findOrFail(User::factory()->create(['email_verified_at' => null])->getKey());
+
+    $user->sendEmailVerificationNotification();
+
+    $url = null;
+    Illuminate\Support\Facades\Notification::assertSentTo($user, Illuminate\Auth\Notifications\VerifyEmail::class, function ($notification) use ($user, &$url): bool {
+        $url = $notification->toMail($user)->actionUrl;
+
+        return true;
+    });
+
+    $this->actingAs($user, 'web')->get($url)->assertRedirect();
+
+    expect($user->fresh()->hasVerifiedEmail())->toBeTrue();
 });

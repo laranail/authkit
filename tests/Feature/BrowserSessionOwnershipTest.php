@@ -252,3 +252,36 @@ it('touches no session rows through any operation on a non-database driver', fun
         ->and($sessions->deleteOldestFor($user, 0))->toBe(0)
         ->and(DB::table('sessions')->count())->toBe(2);
 });
+
+it('leaves another population signed in with the same id alone on a password change', function (): void {
+    [$user, $other] = browserPopulationPair();
+    $current = TestCredentials::password('current');
+    $replacement = TestCredentials::password('replacement');
+    $user->forceFill(['password' => Hash::make($current)])->save();
+
+    $this->actingAs($other, 'admin');
+    $this->actingAs($user, 'web');
+
+    app(UpdateUserPassword::class)->update($user, [
+        'current_password'      => $current,
+        'password'              => $replacement,
+        'password_confirmation' => $replacement,
+    ]);
+
+    expect(auth('admin')->user())->toBeInstanceOf(BrowserSessionOtherModel::class);
+});
+
+it('lists a browser signed into two populations for both of them', function (): void {
+    [$user, $other] = browserPopulationPair();
+
+    $payload = unserialize(base64_decode(browserPayloadForGuard('web', $user->getKey())));
+    // The later sign-in, on the other guard, is the one the stamp names.
+    $payload[SessionOwner::SESSION_KEY] = [
+        'key'   => app(Simtabi\Laranail\AuthKit\Support\AccountKey::class)->for($other, 'admin'),
+        'guard' => 'admin',
+    ];
+    seedOwnedBrowser('both', $user, base64_encode(serialize($payload)));
+
+    expect(app(ListBrowserSessionsInterface::class)->execute($user)->pluck('id')->all())->toBe(['both'])
+        ->and(app(ListBrowserSessionsInterface::class)->execute($other)->pluck('id')->all())->toBe(['both']);
+});

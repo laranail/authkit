@@ -145,6 +145,13 @@ class AuthKitServiceProvider extends PackageServiceProvider
             \Simtabi\Laranail\AuthKit\Http\Controllers\PasskeyRegistrationController::class,
         );
 
+        // The vendor compares a passkey's owner by id alone, at sign-in and at confirmation.
+        $this->app->bind(
+            \Laravel\Passkeys\Http\Controllers\PasskeyLoginController::class,
+            \Simtabi\Laranail\AuthKit\Http\Controllers\PasskeyLoginController::class,
+        );
+        $this->app->bind(\Laravel\Passkeys\Actions\VerifyPasskey::class, static fn (): Actions\VerifyOwnedPasskey => new Actions\VerifyOwnedPasskey);
+
         $this->app->singleton(Services\Turnstile::class, function (): Services\Turnstile {
             return new Services\Turnstile(
                 url: (string) config(key: 'laranail.authkit.turnstile.url'),
@@ -259,6 +266,7 @@ class AuthKitServiceProvider extends PackageServiceProvider
         $this->registerRateLimiters();
         $this->loadPackageMigrations();
         $this->registerVerificationNotification();
+        $this->keepEmailLinkRoutes();
         $this->registerMigrationGuard();
 
         // Passkeys, social providers and pending browser MFA may call a session guard directly.
@@ -670,6 +678,64 @@ class AuthKitServiceProvider extends PackageServiceProvider
             $request->userAgent(),
             $successful,
         );
+    }
+
+    /**
+     * The pages the framework's mails and redirects name, which `Fortify::ignoreRoutes()` removed.
+     *
+     * The verification mail builds its link from `verification.verify`, so without it registration
+     * answered 500. Only these GET routes return: none of them takes a credential. After boot, so
+     * a route an application or `laranail/authkit-preset` already registered under the name wins.
+     */
+    private function keepEmailLinkRoutes(): void
+    {
+        $this->app->booted(function (): void {
+            if ($this->app->routesAreCached()) {
+                return;
+            }
+
+            $config = $this->app->make(\Illuminate\Contracts\Config\Repository::class);
+            $router = $this->app->make(\Illuminate\Routing\Router::class);
+            $views = (bool) $config->get('fortify.views');
+            $guard = (string) $config->get('fortify.guard');
+            $auth = $config->get('fortify.auth_middleware', 'auth') . ':' . $guard;
+            $verifies = \Laravel\Fortify\Features::enabled(\Laravel\Fortify\Features::emailVerification());
+
+            $taken = [];
+            foreach ($router->getRoutes()->getRoutes() as $route) {
+                $name = (string) $route->getName();
+
+                if ($name !== '' && ! str_starts_with($name, \Simtabi\Laranail\AuthKit\Support\AuthKit::apiRouteNamePrefix())) {
+                    foreach (['verification.verify', 'verification.notice', 'password.reset'] as $wanted) {
+                        if ($name === $wanted || str_ends_with($name, '.' . $wanted)) {
+                            $taken[$wanted] = true;
+                        }
+                    }
+                }
+            }
+
+            $router->group(['middleware' => $config->get('fortify.middleware', ['web'])], static function () use ($router, $taken, $views, $guard, $auth, $verifies, $config): void {
+                if ($verifies && ! isset($taken['verification.verify'])) {
+                    $router->get(\Laravel\Fortify\RoutePath::for('verification.verify', '/email/verify/{id}/{hash}'), [\Laravel\Fortify\Http\Controllers\VerifyEmailController::class, '__invoke'])
+                        ->middleware([$auth, 'signed', 'throttle:' . $config->get('fortify.limiters.verification', '6,1')])
+                        ->name('verification.verify');
+                }
+
+                if ($views && $verifies && ! isset($taken['verification.notice'])) {
+                    $router->get(\Laravel\Fortify\RoutePath::for('verification.notice', '/email/verify'), [\Laravel\Fortify\Http\Controllers\EmailVerificationPromptController::class, '__invoke'])
+                        ->middleware([$auth])
+                        ->name('verification.notice');
+                }
+
+                if ($views && \Laravel\Fortify\Features::enabled(\Laravel\Fortify\Features::resetPasswords()) && ! isset($taken['password.reset'])) {
+                    $router->get(\Laravel\Fortify\RoutePath::for('password.reset', '/reset-password/{token}'), [\Laravel\Fortify\Http\Controllers\NewPasswordController::class, 'create'])
+                        ->middleware(['guest:' . $guard])
+                        ->name('password.reset');
+                }
+            });
+
+            $router->getRoutes()->refreshNameLookups();
+        });
     }
 
     private function configureFortify(): void

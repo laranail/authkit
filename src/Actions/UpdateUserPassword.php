@@ -6,6 +6,7 @@ namespace Simtabi\Laranail\AuthKit\Actions;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Contracts\Auth\Authenticatable;
+use Simtabi\Laranail\AuthKit\Support\AccountKey;
 use Simtabi\Laranail\AuthKit\Support\ActiveGuard;
 use Laravel\Fortify\Contracts\UpdatesUserPasswords;
 use Simtabi\Laranail\AuthKit\Support\SessionGuards;
@@ -33,6 +34,7 @@ class UpdateUserPassword implements UpdatesUserPasswords
         private \Simtabi\Laranail\AuthKit\Contracts\PasswordHistoryInterface $history,
         private ActiveGuard $activeGuard,
         private SessionGuards $sessionGuards,
+        private AccountKey $accounts,
         private EmailChangeInterface $emailChanges,
     ) {}
 
@@ -99,7 +101,7 @@ class UpdateUserPassword implements UpdatesUserPasswords
         foreach ($this->sessionGuards->all() as $name => $sessionGuard) {
             $sessionGuardUser = $sessionGuard->user();
 
-            if ($sessionGuardUser === null || $sessionGuardUser->getAuthIdentifier() !== $user->getAuthIdentifier()) {
+            if ($sessionGuardUser === null || $this->accounts->for($sessionGuardUser, $name) !== $this->accounts->for($user, $name)) {
                 continue;
             }
 

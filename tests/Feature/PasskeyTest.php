@@ -153,3 +153,21 @@ it('authorizes browser passkey deletion by polymorphic owner type as well as id'
     expect(Passkey::query()->whereKey($mine->getKey())->exists())->toBeFalse()
         ->and(Passkey::query()->whereKey($theirs->getKey())->exists())->toBeTrue();
 });
+
+it('refuses another model\'s passkey with the same id at sign-in and confirmation', function (): void {
+    $user = User::factory()->create();
+    $other = (new OtherPasskeyOwner)->newFromBuilder($user->getAttributes());
+    $passkey = (new Passkey)->forceFill(['passkeyable_type' => $other->getMorphClass(), 'passkeyable_id' => $user->getKey()]);
+    $passkey->setRelation('user', User::query()->getModel()->newFromBuilder($user->getAttributes()));
+    $verify = app(Laravel\Passkeys\Actions\VerifyPasskey::class);
+
+    expect(fn () => $verify->ensurePasskeyBelongsToUser($passkey, $user))
+        ->toThrow(Laravel\Passkeys\Exceptions\InvalidPasskeyException::class);
+
+    $passkey->setRelation('user', $user);
+
+    expect(fn () => (new Simtabi\Laranail\AuthKit\Actions\VerifyOwnedPasskey(OtherPasskeyOwner::class))->ensurePasskeyBelongsToUser($passkey, null))
+        ->toThrow(Laravel\Passkeys\Exceptions\InvalidPasskeyException::class)
+        ->and(app(PasskeyLoginController::class))
+        ->toBeInstanceOf(Simtabi\Laranail\AuthKit\Http\Controllers\PasskeyLoginController::class);
+});

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Simtabi\Laranail\AuthKit\Actions;
 
 use Illuminate\Contracts\Auth\Authenticatable;
+use Simtabi\Laranail\AuthKit\Support\AccountKey;
 use Simtabi\Laranail\AuthKit\Support\ActiveGuard;
 use Simtabi\Laranail\AuthKit\Contracts\BrowserSessionsInterface;
 use Simtabi\Laranail\AuthKit\Contracts\LogoutOtherBrowserSessionsInterface;
@@ -17,6 +18,7 @@ class LogoutOtherBrowserSessions implements LogoutOtherBrowserSessionsInterface
         private \Illuminate\Http\Request $request,
         private \Simtabi\Laranail\AuthKit\Contracts\PasswordNormalizerInterface $passwords,
         private ActiveGuard $activeGuard,
+        private AccountKey $accounts,
     ) {}
 
     public function execute(Authenticatable $user, ?string $currentSessionId = null, ?string $guard = null): int
@@ -32,7 +34,7 @@ class LogoutOtherBrowserSessions implements LogoutOtherBrowserSessionsInterface
             method_exists($guardInstance, 'logoutOtherDevices')
             && $this->request->hasSession()
             && $guardUser !== null
-            && $guardUser->getAuthIdentifier() === $user->getAuthIdentifier()
+            && $this->accounts->for($guardUser, $guard) === $this->accounts->for($user, $guard)
         ) {
             $password = $this->request->input('password');
 
