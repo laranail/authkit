@@ -8,8 +8,8 @@ use Laravel\Passkeys\Passkey;
 use Illuminate\Database\Eloquent\Model;
 use Laravel\Passkeys\Actions\VerifyPasskey;
 use Laravel\Passkeys\Contracts\PasskeyUser;
-use Simtabi\Laranail\AuthKit\Models\Passkey as OwnedPasskey;
 use Laravel\Passkeys\Exceptions\InvalidPasskeyException;
+use Simtabi\Laranail\AuthKit\Models\Passkey as OwnedPasskey;
 
 /**
  * Checks a passkey's owner by model type as well as id.
@@ -19,7 +19,7 @@ use Laravel\Passkeys\Exceptions\InvalidPasskeyException;
  */
 class VerifyOwnedPasskey extends VerifyPasskey
 {
-    /** @param class-string<Model>|null $ownerModel the model a sign-in's owner must be */
+    /** @param ?string $ownerModel the class a sign-in's owner must be an instance of */
     public function __construct(private readonly ?string $ownerModel = null) {}
 
     public function ensurePasskeyBelongsToUser(Passkey $passkey, ?PasskeyUser $user): void

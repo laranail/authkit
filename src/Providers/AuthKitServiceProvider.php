@@ -694,7 +694,7 @@ class AuthKitServiceProvider extends PackageServiceProvider
                 return;
             }
 
-            $config = $this->app->make(\Illuminate\Contracts\Config\Repository::class);
+            $config = $this->app->make(ConfigRepository::class);
             $router = $this->app->make(\Illuminate\Routing\Router::class);
             $views = (bool) $config->get('fortify.views');
             $guard = (string) $config->get('fortify.guard');

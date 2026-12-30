@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace Simtabi\Laranail\AuthKit\Http\Controllers;
 
-use Laravel\Passkeys\Actions\VerifyPasskey;
 use Illuminate\Contracts\Config\Repository;
-use Simtabi\Laranail\AuthKit\Actions\VerifyOwnedPasskey;
+use Laravel\Passkeys\Actions\VerifyPasskey;
 use Laravel\Passkeys\Contracts\PasskeyLoginResponse;
 use Simtabi\Laranail\AuthKit\Support\UserModelResolver;
+use Simtabi\Laranail\AuthKit\Actions\VerifyOwnedPasskey;
 use Laravel\Passkeys\Http\Requests\PasskeyVerificationRequest;
 use Laravel\Passkeys\Http\Controllers\PasskeyLoginController as BasePasskeyLoginController;
 
