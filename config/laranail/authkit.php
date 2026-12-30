@@ -193,6 +193,10 @@ return [
     // `laranail::authkit-lockout-migrations` and migrate before upgrading, or set
     // AUTHKIT_LOCKOUT_ENABLED=false until you have. With the policy on and the table missing,
     // sign-in fails closed with an error that names this fix.
+    //
+    // An identifier that resolves no account is counted under a keyed decoy row with the same
+    // threshold, duration and storage, so locked responses do not reveal whether an account
+    // exists. The decoy digest is keyed with `app.key`; it emits no account events.
     'lockout' => [
         'enabled'          => (bool) env('AUTHKIT_LOCKOUT_ENABLED', true),
         'max_attempts'     => (int) env('AUTHKIT_LOCKOUT_MAX_ATTEMPTS', 100),

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Simtabi\Laranail\AuthKit\Support;
 
+use RuntimeException;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Contracts\Auth\Authenticatable;
@@ -33,5 +34,31 @@ final class AccountKey
             : ['provider', $this->config->get('auth.guards.' . $guard . '.provider', $guard), $user::class];
 
         return hash('sha256', json_encode([...$identity, (string) ($user instanceof Model ? $user->getKey() : $user->getAuthIdentifier())], JSON_THROW_ON_ERROR));
+    }
+
+    /**
+     * A stable key for an identifier that resolved no account.
+     *
+     * Account lockout records a failure for an unknown identifier under a decoy counter, so a
+     * known and an unknown identifier cross the threshold with the same response and no
+     * enumeration oracle appears. The key is keyed with `app.key` and namespaced away from
+     * `for()`'s model identity: the lockout table then holds neither the submitted identifier nor
+     * an unkeyed digest a database copy could be guessed against, and a decoy can never collide
+     * with a real account's counter. Lowercasing and trimming make the decoy agree with the
+     * request throttle's normalisation of the submitted identifier.
+     */
+    public function forUnknownIdentifier(string $identifier, string $guard): string
+    {
+        $key = (string) $this->config->get('app.key');
+
+        if ($key === '') {
+            throw new RuntimeException('The application key [app.key] is not set; account lockout cannot key an unknown identifier safely.');
+        }
+
+        return hash_hmac('sha256', implode("\0", [
+            'authkit.unknown-identifier.v1',
+            $guard,
+            mb_strtolower(trim($identifier)),
+        ]), $key);
     }
 }

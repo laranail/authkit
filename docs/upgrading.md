@@ -9,6 +9,8 @@ to 0.1.x.
 
 **From 0.5.2 to the next release**, read
 [Core-only installs no longer mount Fortify's root web routes](#core-only-installs-no-longer-mount-fortifys-root-web-routes).
+[Unknown identifiers count toward a decoy lockout](#unknown-identifiers-count-toward-a-decoy-lockout).
+It closes an account-enumeration oracle and adds two methods to `AccountLockoutInterface`.
 
 **From 0.4.0 to the next release**, read
 [One-time passwords run on `laranail/otp`](#one-time-passwords-run-on-laranailotp). It needs one
@@ -42,6 +44,29 @@ An application that relied on Fortify's root routes without the preset must moun
 routes explicitly, or adopt the preset. AuthKit's password and account checks remain bound into
 Fortify's sign-in and confirmation actions for explicitly mounted Fortify routes, but Fortify's own
 login pipeline still does not enforce AuthKit's TOTP challenge or durable account lockout.
+## Unknown identifiers count toward a decoy lockout
+
+With account lockout enabled, password sign-in now records failures for identifiers that resolve no
+account under a decoy counter in the same lockout table. Previously a known account crossed the
+threshold with a `locked`/`429` response while an unknown identifier always answered `failed`/`422`,
+so the response revealed whether an account existed. A decoy uses the same threshold, duration,
+transaction and storage, and its key is an HMAC-SHA256 digest of the guard and the lowercased,
+trimmed identifier using `app.key`; the table still stores no raw submitted identifier. A decoy
+emits no `AccountLocked` or `AccountUnlocked` event. `AuthenticationFailed` still fires with reason
+`locked` once the decoy reaches its threshold, matching a known account.
+
+- **`AccountLockoutInterface` gains two methods**:
+  `retryAfterUnknownIdentifier(string $identifier, string $guard): int` and
+  `recordUnknownIdentifierFailure(string $identifier, string $guard): int`. A custom
+  implementation of the interface must add both; a decorator must add both as forwards to `$inner`,
+  as it does every other method. `Services\AccountLockout` implements them.
+- **Unknown identifiers now create lockout rows.** They are inert decoy rows: they never resolve to
+  an account, cannot be cleared by a password reset, and are orphaned if `app.key` rotates. A
+  deployment that inspects the lockout table for real account counters should account for them.
+- **A response is still observable for an account someone else already locked.** That account
+  answers `locked` on its first attempt while an untouched unknown identifier answers `failed`.
+  Triggering the threshold yourself no longer distinguishes the two. See
+  [Account lockout](account-lockout.md) for this and the targeted-lockout tradeoff.
 
 ## One-time passwords run on `laranail/otp`
 

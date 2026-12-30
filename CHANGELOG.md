@@ -17,6 +17,18 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   is required: owners are identified from the guard login key already in standard Laravel database
   session payloads, with an account-key stamp written at sign-in for other guards.
 
+### Fixed -- account lockout no longer reveals whether an account exists
+
+- Password sign-in now counts failures for an identifier that resolves no account under a decoy
+  lockout in `authkit_account_lockouts`, keyed with an HMAC-SHA256 digest of `app.key`, guard and
+  normalised identifier. A known and an unknown identifier cross the same threshold and answer the
+  same `AuthResult`, status, body, message and headers, closing the `429` versus `422` enumeration
+  oracle. Decoys emit no `AccountLocked`/`AccountUnlocked` event, never authenticate and cannot be
+  cleared by a password reset. See `docs/account-lockout.md`.
+- **Upgrade note:** `AccountLockoutInterface` gains `retryAfterUnknownIdentifier()` and
+  `recordUnknownIdentifierFailure()`; custom implementations must add them and decorators must
+  forward them. See `docs/upgrading.md`.
+
 ## [0.5.2] - 2026-12-17
 
 ### Changed

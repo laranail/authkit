@@ -41,6 +41,25 @@ interface AccountLockoutInterface
 
     public function recordFailure(Authenticatable $user, string $guard): int;
 
+    /**
+     * The decoy lockout remaining for an identifier that resolved no account, or 0.
+     *
+     * The password login action records failures for unknown identifiers under a keyed digest so
+     * an unknown identifier crosses the threshold and receives the same locked response as a
+     * known one; otherwise `429` versus `422` is an account-enumeration oracle. A decoy lasts as
+     * long as a real lock, across IPs and cache flushes, because anything shorter or weaker would
+     * itself distinguish the two.
+     */
+    public function retryAfterUnknownIdentifier(string $identifier, string $guard): int;
+
+    /**
+     * Record a failed attempt for an identifier that resolved no account.
+     *
+     * Returns the new lock's retry-after once the threshold is reached, exactly as
+     * `recordFailure()` does, and dispatches no `AccountLocked` event: there is no account.
+     */
+    public function recordUnknownIdentifierFailure(string $identifier, string $guard): int;
+
     /** A correct password clears failures only when the account is not currently locked. */
     public function recordSuccess(Authenticatable $user, string $guard): int;
 
