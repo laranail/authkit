@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\Route;
 use Laravel\Fortify\FortifyServiceProvider;
 use Laravel\Sanctum\SanctumServiceProvider;
+use Simtabi\Laranail\AuthKit\Tests\Support\FortifyRoutes;
 use Simtabi\Laranail\AuthKit\Providers\AuthKitServiceProvider;
 
 /**
@@ -33,10 +34,18 @@ trait AuthKitRegistersFirst
 
 uses(AuthKitRegistersFirst::class);
 
-it('mounts only the features AuthKit declares, with AuthKit registered first', function (): void {
+it('applies AuthKit\'s Fortify features and mounts none of Fortify\'s root routes, with AuthKit registered first', function (): void {
     expect(config('fortify.features'))->not->toContain('registration')
         ->and(config('fortify.features'))->not->toContain('two-factor-authentication');
 
-    expect(Route::has('register'))->toBeFalse()
+    expect(Route::has('login.store'))->toBeFalse()
+        ->and(Route::has('register'))->toBeFalse()
+        ->and(Route::has('two-factor.login'))->toBeFalse();
+
+    FortifyRoutes::mount();
+
+    expect(Route::has('login.store'))->toBeTrue()
+        ->and(Route::has('password.confirm.store'))->toBeTrue()
+        ->and(Route::has('register'))->toBeFalse()
         ->and(Route::has('two-factor.login'))->toBeFalse();
 });

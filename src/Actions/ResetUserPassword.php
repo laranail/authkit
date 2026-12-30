@@ -6,6 +6,7 @@ namespace Simtabi\Laranail\AuthKit\Actions;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Contracts\Auth\Authenticatable;
+use Simtabi\Laranail\AuthKit\Contracts\EmailChangeInterface;
 use Simtabi\Laranail\AuthKit\Contracts\AccountLockoutInterface;
 use Simtabi\Laranail\AuthKit\Contracts\UserValidationInterface;
 use Simtabi\Laranail\AuthKit\Contracts\BrowserSessionsInterface;
@@ -28,6 +29,7 @@ class ResetUserPassword implements FortifyResetUserPassword
         private \Simtabi\Laranail\AuthKit\Contracts\ClaimAccountInterface $claims,
         private \Simtabi\Laranail\AuthKit\Contracts\ChosenPasswordsInterface $chosenPasswords,
         private \Simtabi\Laranail\AuthKit\Contracts\PasswordHistoryInterface $history,
+        private EmailChangeInterface $emailChanges,
     ) {}
 
     /**
@@ -71,6 +73,7 @@ class ResetUserPassword implements FortifyResetUserPassword
         });
 
         $this->issuers->revokeAll($user);
+        $this->emailChanges->cancel($user);
 
         // A reset is how someone takes an account back, so a session that survives it is the one
         // they are taking it back from. The person resetting is signed out (it is a guest route),

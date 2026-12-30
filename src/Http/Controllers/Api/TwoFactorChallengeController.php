@@ -6,10 +6,12 @@ namespace Simtabi\Laranail\AuthKit\Http\Controllers\Api;
 
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Contracts\Cache\LockProvider;
+use Illuminate\Contracts\Config\Repository;
 use Illuminate\Validation\ValidationException;
+use Simtabi\Laranail\AuthKit\Support\SingleUseLock;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Simtabi\Laranail\AuthKit\Support\UserModelResolver;
+use Simtabi\Laranail\AuthKit\Exceptions\SingleUseLockException;
 use Simtabi\Laranail\AuthKit\Contracts\IssueTokenForUserInterface;
 use Simtabi\Laranail\AuthKit\Contracts\OneTimeCodeLimitsInterface;
 use Simtabi\Laranail\AuthKit\Contracts\TwoFactorAuthenticationInterface;
@@ -18,9 +20,11 @@ final class TwoFactorChallengeController
 {
     public function __construct(
         private \Illuminate\Contracts\Cache\Repository $cache,
+        private SingleUseLock $singleUseLock,
         private \Simtabi\Laranail\AuthKit\Contracts\AccountLockoutInterface $lockout,
         private \Simtabi\Laranail\AuthKit\Contracts\LoginRiskAssessorInterface $risk,
         private \Simtabi\Laranail\AuthKit\Contracts\UserPresenterInterface $presenter,
+        private Repository $config,
     ) {}
 
     public function __invoke(
@@ -35,9 +39,10 @@ final class TwoFactorChallengeController
             // the user is resolved only after the challenge token is read from the cache below.
             // The former `min:6|max:21` was a union of the authenticator's six and a recovery
             // code's twenty-one, and a configured channel length outside that was rejected before
-            // anything looked at it. What bounds guessing is the store's attempt budget, the route
-            // throttle and the per-account limiter -- never a length filter. Printable ASCII with
-            // spaces, because a code is often typed as "123 456"; the method's check strips them.
+            // anything looked at it. What bounds guessing is the store's attempt budget, this
+            // challenge's attempt cap, the route throttle and the per-account limiter -- never a
+            // length filter. Printable ASCII with spaces, because a code is often typed as
+            // "123 456"; the method's check strips them.
             'code' => ['required', 'string', 'min:1', 'max:64', 'regex:/^[\x20-\x7e]+$/'],
         ]);
 
@@ -47,6 +52,12 @@ final class TwoFactorChallengeController
             $challenge = $this->cache->get($key);
 
             if (! is_array($challenge) || ! isset($challenge['user_id'], $challenge['guard'])) {
+                throw ValidationException::withMessages(['code' => __('laranail/authkit::messages.challenge_expired')]);
+            }
+
+            if ((int) ($challenge['attempts'] ?? 0) >= $this->maxChallengeAttempts()) {
+                $this->cache->forget($key);
+
                 throw ValidationException::withMessages(['code' => __('laranail/authkit::messages.challenge_expired')]);
             }
 
@@ -61,9 +72,21 @@ final class TwoFactorChallengeController
                 $limits->assertCanVerify($user);
             }
 
-            if ($user === null || ! $twoFactor->verifyChallenge($user, $validated['code'])) {
+            if ($user === null || ! $twoFactor->verifyChallenge($user, $validated['code'], (string) $challenge['guard'])) {
+                // Stored on the challenge row itself, so every caller address shares one count
+                // and the token is invalidated once its own allowance is spent.
+                $this->recordChallengeFailure($key, $challenge);
+
                 if ($user !== null) {
                     $limits->recordVerifyFailure($user);
+
+                    // The shared verification seam already recorded this failure against the
+                    // account lockout counter; reading it lets the request answer with the lockout
+                    // refusal on the attempt that reached the threshold.
+                    $remaining = $this->lockout->retryAfter($user, (string) $challenge['guard']);
+                    if ($remaining > 0) {
+                        throw $this->lockout->lockedException($remaining);
+                    }
                 }
 
                 throw ValidationException::withMessages(['code' => __('laranail/authkit::messages.invalid_verification_code')]);
@@ -82,16 +105,23 @@ final class TwoFactorChallengeController
             ])->header('Cache-Control', 'no-store');
         };
 
-        $store = $this->cache->getStore();
+        try {
+            $store = $this->singleUseLock->providerFor($this->cache);
+        } catch (SingleUseLockException) {
+            // Fail closed without a 500: no session or token is issued and the challenge is left
+            // unconsumed. The doctor reports the misconfigured cache store to the operator.
+            return response()->json([
+                'status'  => 'error',
+                'message' => __('laranail/authkit::messages.two_factor_unavailable'),
+            ], 503)->header('Cache-Control', 'no-store');
+        }
 
-        // Not every cache store can lock -- apc, session and storage cannot -- and $this->cache->lock()
-        // on one of them fails with PHP's Error: Call to undefined method (not
-        // BadMethodCallException: the store declares no lock() and Repository::__call forwards
-        // straight to it), surfacing as a 500 on the challenge.
-        // Unlocked, the challenge is still spent exactly once by the $this->cache->forget() above; only
-        // the narrow double-submit race is unguarded, the same trade IdentityLinking::spend()
-        // already makes.
-        if (! $store instanceof LockProvider) {
+        // Not every cache store can lock -- apc, session and storage cannot. By default a lockless
+        // store is refused above rather than running the read/verify/forget sequence unlocked,
+        // where two concurrent submissions could both complete one challenge. With the explicit
+        // `single_use.require_lock=false` opt-out, `providerFor()` returns null and this runs the
+        // documented unlocked fallback.
+        if ($store === null) {
             return $consume();
         }
 
@@ -100,5 +130,32 @@ final class TwoFactorChallengeController
         } catch (LockTimeoutException) {
             throw ValidationException::withMessages(['code' => __('laranail/authkit::messages.challenge_processing')]);
         }
+    }
+
+    private function maxChallengeAttempts(): int
+    {
+        return max(1, (int) $this->config->get('laranail.authkit.two_factor.challenge_max_attempts', 5));
+    }
+
+    /** @param array<string, mixed> $challenge */
+    private function recordChallengeFailure(string $key, array $challenge): void
+    {
+        $attempts = (int) ($challenge['attempts'] ?? 0) + 1;
+
+        if ($attempts >= $this->maxChallengeAttempts()) {
+            $this->cache->forget($key);
+
+            return;
+        }
+
+        $challenge['attempts'] = $attempts;
+
+        $expiresAt = $challenge['expires_at'] ?? null;
+        $expiresAt = is_numeric($expiresAt)
+            ? (int) $expiresAt
+            : now()->getTimestamp() + max(1, (int) $this->config->get('laranail.authkit.two_factor.challenge_expiration_minutes', 5)) * 60;
+
+        $challenge['expires_at'] = $expiresAt;
+        $this->cache->put($key, $challenge, now()->addSeconds(max(1, $expiresAt - now()->getTimestamp())));
     }
 }

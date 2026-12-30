@@ -47,10 +47,16 @@ final class AccountLockout implements AccountLockoutInterface
             return 0;
         }
 
-        $key = $this->keyFor($user, $guard);
-        $until = $this->guarded(fn (): mixed => $this->query()->where('account_key', $key)->value('locked_until'));
+        return $this->retryAfterKey($this->keyFor($user, $guard));
+    }
 
-        return $this->remaining($until, now()->getTimestamp());
+    public function retryAfterUnknownIdentifier(string $identifier, string $guard): int
+    {
+        if (! $this->enabled()) {
+            return 0;
+        }
+
+        return $this->retryAfterKey($this->accountKey->forUnknownIdentifier($identifier, $guard));
     }
 
     public function assertUnlocked(Authenticatable $user, string $guard): void
@@ -83,6 +89,20 @@ final class AccountLockout implements AccountLockoutInterface
     public function recordFailure(Authenticatable $user, string $guard): int
     {
         return $this->change($user, $guard, 'failure');
+    }
+
+    public function recordUnknownIdentifierFailure(string $identifier, string $guard): int
+    {
+        if (! $this->enabled()) {
+            return 0;
+        }
+
+        return $this->changeForKey(
+            key: $this->accountKey->forUnknownIdentifier($identifier, $guard),
+            operation: 'failure',
+            user: null,
+            guard: $guard,
+        );
     }
 
     /** A correct password clears failures only when the account is not currently locked. */
@@ -125,12 +145,38 @@ final class AccountLockout implements AccountLockoutInterface
         return $this->accountKey->for($user, $guard);
     }
 
+    private function retryAfterKey(string $key): int
+    {
+        $until = $this->guarded(fn (): mixed => $this->query()->where('account_key', $key)->value('locked_until'));
+
+        return $this->remaining($until, now()->getTimestamp());
+    }
+
     private function change(Authenticatable $user, string $guard, string $operation, string $reason = 'manual'): int
     {
         if (! $this->enabled()) {
             return 0;
         }
-        $key = $this->keyFor($user, $guard);
+
+        return $this->changeForKey(
+            key: $this->keyFor($user, $guard),
+            operation: $operation,
+            user: $user,
+            guard: $guard,
+            reason: $reason,
+        );
+    }
+
+    /**
+     * Apply one counter mutation to an opaque account key.
+     *
+     * `$user` is null for a decoy lockout on an identifier that resolved no account. No
+     * `AccountLocked` or `AccountUnlocked` event is emitted then: both events carry a user type
+     * and id, and there is no account to name. A decoy otherwise uses the same transaction,
+     * threshold, duration and storage as a real account's counter.
+     */
+    private function changeForKey(string $key, string $operation, ?Authenticatable $user, string $guard, string $reason = 'manual'): int
+    {
         $result = $this->guarded(fn (): array => $this->connection()->transaction(function () use ($key, $operation, $reason): array {
             // The primary key arbitrates first-use races. Keep a zeroed row after clearing so
             // concurrent success/failure updates cannot race with deletion of the counter row.
@@ -182,10 +228,10 @@ final class AccountLockout implements AccountLockoutInterface
             ];
         }, 3));
 
-        if ($result['unlocked'] !== null) {
+        if ($user !== null && $result['unlocked'] !== null) {
             $this->events->dispatch(new AccountUnlocked($user::class, (string) $user->getAuthIdentifier(), $guard, $result['unlocked']));
         }
-        if ($result['locked']) {
+        if ($user !== null && $result['locked']) {
             $this->events->dispatch(new AccountLocked($user::class, (string) $user->getAuthIdentifier(), $guard));
         }
 

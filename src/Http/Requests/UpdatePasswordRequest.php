@@ -6,6 +6,7 @@ namespace Simtabi\Laranail\AuthKit\Http\Requests;
 
 use Illuminate\Foundation\Http\FormRequest;
 use Simtabi\Laranail\AuthKit\Support\AuthKit;
+use Simtabi\Laranail\AuthKit\Support\ActiveGuard;
 use Simtabi\Laranail\AuthKit\Rules\CurrentPassword;
 use Illuminate\Contracts\Auth\Factory as AuthFactory;
 use Simtabi\Laranail\AuthKit\Contracts\PasswordNormalizerInterface;
@@ -43,9 +44,12 @@ class UpdatePasswordRequest extends FormRequest
      *
      * @return array<string, array<int, mixed>>
      */
-    public function rules(PasswordNormalizerInterface $passwords, AuthFactory $auth): array
+    public function rules(PasswordNormalizerInterface $passwords, AuthFactory $auth, ?ActiveGuard $activeGuard = null): array
     {
-        return self::rulesFor(guard: AuthKit::guard(), passwords: $passwords, auth: $auth);
+        // @facade-call-exempt: FormRequest rules() is resolved by the validator; the optional argument keeps direct callers working.
+        $guard = ($activeGuard ?? app(ActiveGuard::class))->resolve($this);
+
+        return self::rulesFor(guard: $guard, passwords: $passwords, auth: $auth);
     }
 
     /** @return array<string, string> */

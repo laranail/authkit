@@ -53,3 +53,26 @@ it('keys a non-Eloquent user by its guard provider and class', function (): void
         ->and($key->for($user, 'web'))->not->toBe($key->for($user, 'other'))
         ->and($key->for($user, 'web'))->toHaveLength(64);
 });
+
+it('keys an unknown identifier with the application key, guard and normalised identifier', function (): void {
+    $key = app(AccountKey::class);
+    $user = User::factory()->create();
+    $first = $key->forUnknownIdentifier('absent@example.test', 'web');
+
+    expect($key->forUnknownIdentifier('Absent@Example.test ', 'web'))
+        ->toBe($first)
+        ->not->toBe($key->forUnknownIdentifier('absent@example.test', 'other'))
+        ->not->toBe($key->for($user, 'web'))
+        ->not->toBe(hash('sha256', 'absent@example.test'))
+        ->toHaveLength(64);
+
+    config(['app.key' => 'base64:' . base64_encode(random_bytes(32))]);
+    expect($key->forUnknownIdentifier('absent@example.test', 'web'))->not->toBe($first);
+});
+
+it('refuses to key an unknown identifier without an application key', function (): void {
+    config(['app.key' => '']);
+
+    expect(fn () => app(AccountKey::class)->forUnknownIdentifier('absent@example.test', 'web'))
+        ->toThrow(RuntimeException::class, 'The application key [app.key] is not set');
+});

@@ -1,10 +1,10 @@
 # Account lockout
 
-AuthKit locks an account after repeated password failures, separately from request throttling. It
-is on by default at 100 consecutive failures, the ceiling NIST SP 800-63B-4 sets. Failures accumulate
-against the resolved account, across IP addresses, email/username aliases, and web/API login. At the
-threshold the password is disabled until it is reset or changed, as NIST requires, and correct
-credentials do not bypass the lock.
+AuthKit locks an account after repeated password or second-factor proof failures, separately from
+request throttling. It is on by default at 100 consecutive failures, the ceiling NIST SP 800-63B-4
+sets. Failures accumulate against the resolved account, across IP addresses, email/username aliases,
+and web/API login. At the threshold the password is disabled until it is reset or changed, as NIST
+requires, and correct credentials do not bypass the lock.
 
 ## Install and enable
 
@@ -33,6 +33,8 @@ means a lock lasts until a reset; a number makes the lock timed, clamped to at l
 and anything that is not a number reads as unset. There is no
 user-table migration. The separate table stores an account-key hash, failure count and Unix
 lock-expiry timestamp (zero for a lock with no expiry), without raw submitted identifiers or passwords.
+Decoy rows for unknown identifiers are keyed with an HMAC-SHA256 digest using `app.key`, so they do not
+retain the submitted address or username either.
 
 The default table is `authkit_account_lockouts` on the default database connection. Configure
 `laranail.authkit.lockout.table` and `connection` before migration if using a dedicated store.
@@ -45,10 +47,18 @@ and turn the policy off before rolling the schema back.
 - Known-account credential failures count once per fully failed lookup. A request that resolves the
   same user through two columns counts once. A successful overlapping username/email candidate
   does not penalize another account.
-- Unknown identifiers use the existing request throttle but create no lockout rows.
-- A valid password clears partial failures when the account is not locked. Counts otherwise remain
-  until a successful sign-in, a password reset or change, or explicit clearing; request throttle
-  windows do not reset them.
+- Unknown identifiers count too, under a decoy row keyed on an HMAC-SHA256 digest of the guard and
+  the lowercased, trimmed identifier using `app.key`. The decoy uses the same threshold, duration,
+  transaction and storage as a real account's counter. With the same number of failures, a known and
+  an unknown identifier therefore answer the same `AuthResult`, status code, body, message and
+  headers. No `AccountLocked` or `AccountUnlocked` event is emitted for a decoy, because there is no
+  account to name. The decoy can never authenticate or be cleared by a password reset, and rotating
+  `app.key` orphans old decoy rows without touching real account locks.
+- A valid password clears partial failures when the account is not locked, except for an account with
+  a second factor, where only that factor clears them. A failed TOTP or recovery-code
+  challenge proof counts once against the same counter, and a successful proof clears partial failures
+  when the account is not locked. Counts otherwise remain until a successful sign-in, a password reset
+  or change, or explicit clearing; request throttle windows do not reset them.
 - Reaching the threshold returns a lockout immediately. Further attempts against an active lock
   neither extend it nor add to its count.
 - **The lock lasts until the password is bound again**, as NIST SP 800-63B-4 section 3.2.2 requires:
@@ -61,14 +71,19 @@ and turn the policy off before rolling the schema back.
 - **The cost of NIST's rule** is that the lock can be turned on the holder: anyone who knows an
   address can disable its password with 100 wrong guesses, and the holder then has to reset it. The
   login throttle slows that per address and IP, and bot protection puts a challenge before each
-  guess.
+  guess. The unknown-identifier decoy removes the account-existence oracle from triggering the
+  threshold; it does not remove the lock itself.
 - **A timed lock is an opt-in departure.** Setting `duration_minutes` makes a lock lift after that
   many minutes and restart the count. That bounds how long someone can keep the holder out, at the
   price NIST's rule exists to avoid: an attacker who rotates addresses gets another `max_attempts`
   guesses each period, about 9,600 a day at 100 and 15 minutes. See [standards](standards.md).
-- A lock shows that the account exists, because an unknown identifier is never locked. Learning that
-  costs 100 failures and locks the holder out, where registration's unique-email check answers it
-  in one request.
+- **One residual observation.** A response is inevitably different for an account someone else has
+  already locked: that account answers `locked` on its first attempt, while an untouched unknown
+  identifier answers `failed`. Triggering the threshold yourself no longer distinguishes the two,
+  because both become locked and answer identically.
+- **Probing has storage cost.** Each distinct unknown identifier that fails writes one inert decoy
+  row, just as each known account's failures write a counter row. Keep the login route throttled and
+  monitor the lockout table as security state; the decoy rows are never used to authenticate.
 - An authorized application or operator can clear an account through the service below. There is
   no unauthenticated or public unlock endpoint: the holder's way back is a password reset.
 
@@ -130,7 +145,9 @@ a new lock, rather than for every blocked request. `AccountUnlocked` adds `reaso
 operator's clear, `password_reset` and `password_changed` when a new password lifts the lock, or
 `expired` for a timed lock. A timed lock's expiry takes effect immediately; its event is emitted when
 the next counter mutation observes and clears the expired state. A read of `retryAfter()` does not mutate state.
-`AuthenticationFailed` uses reason `locked` for blocked credential/session attempts.
+`AuthenticationFailed` uses reason `locked` for blocked credential/session attempts, including a
+known account and an unknown identifier decoy crossing the threshold. `AccountLocked` and
+`AccountUnlocked` are never emitted for a decoy: there is no account to name.
 
 Payloads contain no credentials, submitted identifiers or model instances. See [events](events.md)
 for listener and transaction semantics, [login](login.md) for credential lookup, and

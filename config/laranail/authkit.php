@@ -160,6 +160,21 @@ return [
         'verification_url'      => null,
     ],
 
+    /*
+     * Single-use credentials: two-factor confirmation/challenges, recovery codes and identity-link
+     * intents are read, verified and then marked spent. That sequence needs an atomic lock from the
+     * cache store, otherwise two concurrent requests can both succeed with the same code or token.
+     *
+     * True (the default) fails closed when the configured cache store is not a LockProvider --
+     * Laravel's `apc`, `session` and `storage` stores cannot lock -- instead of silently running
+     * unlocked. `array`, `database`, `file`, `redis` and `memcached` can lock. Set false only to
+     * explicitly accept the concurrent-reuse risk on a store that cannot lock. Run
+     * `php artisan laranail::authkit.doctor` to check the configured store.
+     */
+    'single_use' => [
+        'require_lock' => (bool) env('AUTHKIT_SINGLE_USE_REQUIRE_LOCK', default: true),
+    ],
+
     'identity_linking' => [
         /*
          * How long a link attempt stays valid.
@@ -178,6 +193,10 @@ return [
     // `laranail::authkit-lockout-migrations` and migrate before upgrading, or set
     // AUTHKIT_LOCKOUT_ENABLED=false until you have. With the policy on and the table missing,
     // sign-in fails closed with an error that names this fix.
+    //
+    // An identifier that resolves no account is counted under a keyed decoy row with the same
+    // threshold, duration and storage, so locked responses do not reveal whether an account
+    // exists. The decoy digest is keyed with `app.key`; it emits no account events.
     'lockout' => [
         'enabled'          => (bool) env('AUTHKIT_LOCKOUT_ENABLED', true),
         'max_attempts'     => (int) env('AUTHKIT_LOCKOUT_MAX_ATTEMPTS', 100),
@@ -295,6 +314,9 @@ return [
         'input'      => 'cf-turnstile-response',
     ],
 
+    // Fortify supplies actions and features, not the core's web surface: the provider calls
+    // `Fortify::ignoreRoutes()` so a core-only install mounts no root /login, /logout or /user/*
+    // routes. The preset mounts its own browser routes under its configured prefix.
     'fortify' => [
         'views' => false,
 
@@ -365,9 +387,14 @@ return [
          * `passwords.min_length_with_second_factor`. Which level an application needs is its own
          * risk decision; docs/standards.md maps each setting to AAL1 and AAL2.
          */
-        'required'                      => (bool) env('AUTHKIT_TWO_FACTOR_REQUIRED', false),
-        'table'                         => env('AUTHKIT_TWO_FACTOR_TABLE', 'users'),
-        'challenge_expiration_minutes'  => (int) env('AUTHKIT_TWO_FACTOR_CHALLENGE_EXPIRATION_MINUTES', 5),
+        'required'                     => (bool) env('AUTHKIT_TWO_FACTOR_REQUIRED', false),
+        'table'                        => env('AUTHKIT_TWO_FACTOR_TABLE', 'users'),
+        'challenge_expiration_minutes' => (int) env('AUTHKIT_TWO_FACTOR_CHALLENGE_EXPIRATION_MINUTES', 5),
+        // Failed codes a single challenge accepts before its token is invalidated. Counted on the
+        // challenge itself, so guesses spread across addresses share one allowance; separate from
+        // the account verification budget below and from account lockout, both of which also count
+        // these failures.
+        'challenge_max_attempts'        => (int) env('AUTHKIT_TWO_FACTOR_CHALLENGE_MAX_ATTEMPTS', 5),
         'challenge_attempts_per_minute' => (int) env('AUTHKIT_TWO_FACTOR_CHALLENGE_ATTEMPTS_PER_MINUTE', 10),
 
         /*
@@ -547,6 +574,9 @@ return [
     | sanctum.expiration is null by default, which means issued tokens never expire; a token
     | leaked from a log or a backup then stays valid forever. Set null here to defer to
     | Sanctum's setting, which is the only way to genuinely opt out.
+    |
+    | `two-factor:verified` is reserved and is stripped from this list and from explicit
+    | abilities unless issuance explicitly marks the flow two-factor verified.
     |
     */
 

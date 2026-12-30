@@ -29,6 +29,7 @@ class AttemptEmailPasswordLogin implements AttemptEmailPasswordLoginInterface
         private \Simtabi\Laranail\AuthKit\Contracts\LoginRiskAssessorInterface $risk,
         private \Simtabi\Laranail\AuthKit\Contracts\PasswordNormalizerInterface $passwords,
         private \Simtabi\Laranail\AuthKit\Contracts\PasswordChangeRequirementsInterface $passwordChanges,
+        private \Simtabi\Laranail\AuthKit\Contracts\TwoFactorAuthenticationInterface $twoFactor,
     ) {}
 
     #[NoDiscard('a verification result that is not acted on lets the request through')]
@@ -143,6 +144,12 @@ class AttemptEmailPasswordLogin implements AttemptEmailPasswordLoginInterface
      * a username that happens to equal another account's address does not lock its owner out.
      * Lock checks precede password hashing, and failures are recorded only when no candidate
      * can authenticate.
+     *
+     * An identifier that resolves no account is counted under a decoy lockout keyed on a digest
+     * of the submitted identifier and guard, with the same threshold, duration and storage as a
+     * real account. Without it, the threshold attempt would answer `locked`/429 for a known
+     * account and `failed`/422 for an unknown one, an account-enumeration oracle. No risk record
+     * or account event is written for a decoy: there is no account.
      */
     private function retrieve(UserProvider $provider, string $identifier, string $password, string $guard, ?string $ip, ?string $userAgent): AuthResult
     {
@@ -168,7 +175,11 @@ class AttemptEmailPasswordLogin implements AttemptEmailPasswordLoginInterface
             // With `passwords.normalize_unicode` off this is `validateCredentials()` and nothing
             // more; with it on, a hash of the password as typed is moved onto the normalised form.
             if ($this->passwords->signInForm($provider, $user, $credentials) !== null) {
-                $remaining = $this->lockout->recordSuccess($user, $guard);
+                // With a second factor still to come, the password alone clears nothing: a new
+                // sign-in would otherwise reset the count of wrong codes before each batch.
+                $remaining = $this->twoFactor->enabled($user)
+                    ? $this->lockout->retryAfter($user, $guard)
+                    : $this->lockout->recordSuccess($user, $guard);
                 if ($remaining === 0) {
                     $this->passwordChanges->flagIfBreached($user, $password);
 
@@ -179,6 +190,17 @@ class AttemptEmailPasswordLogin implements AttemptEmailPasswordLoginInterface
                 }
                 $retryAfter = max($retryAfter, $remaining);
             }
+        }
+
+        if ($candidates === []) {
+            $remaining = $this->lockout->retryAfterUnknownIdentifier($identifier, $guard);
+            if ($remaining > 0) {
+                return AuthResult::locked($remaining);
+            }
+
+            $retryAfter = $this->lockout->recordUnknownIdentifierFailure($identifier, $guard);
+
+            return $retryAfter > 0 ? AuthResult::locked($retryAfter) : AuthResult::failed();
         }
 
         if ($retryAfter > 0) {

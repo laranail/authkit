@@ -86,6 +86,15 @@ Check `OneTimeCodeDeliveryFailed` before the mail log. Its `reason` is `no_chann
 one. A login challenge deliberately does not report the reason in its response — that would disclose
 the account's delivery state to an unauthenticated caller — so the event is where it goes.
 
+## Two-factor challenge or link intent fails: cache store cannot lock
+
+`SingleUseLockException` (or a `503` from `POST /api/auth/two-factor/challenge`) means the configured
+cache store is not a Laravel `LockProvider` — commonly `apc`, `session` or `storage` — so the
+single-use flow refuses rather than allowing concurrent reuse of a recovery code, challenge or
+identity-link token. Run `php artisan laranail::authkit.doctor`; it names the store. Switch
+`cache.default` to a lock-capable store (`array`, `database`, `file`, `redis` or `memcached`), or
+set `AUTHKIT_SINGLE_USE_REQUIRE_LOCK=false` only if you accept the concurrent-reuse risk.
+
 ## Changed configuration has no effect
 
 Clear cached configuration and inspect the namespaced `laranail.authkit` settings. When the preset

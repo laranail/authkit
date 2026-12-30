@@ -20,6 +20,7 @@ keys are explained in [Configuration](configuration.md).
 | `AUTHKIT_REGISTRATION_CONFIRM_PASSWORD` |
 | `AUTHKIT_ACCOUNTS_DISABLED_ATTRIBUTE` |
 | `AUTHKIT_LINK_INTENT_TTL_MINUTES` |
+| `AUTHKIT_SINGLE_USE_REQUIRE_LOCK` | `true` | Fail closed when the cache store cannot lock single-use two-factor challenges/codes and identity-link intents. |
 | `AUTHKIT_LOCKOUT_ENABLED` |
 | `AUTHKIT_LOCKOUT_MAX_ATTEMPTS` |
 | `AUTHKIT_LOCKOUT_DURATION_MINUTES` |
@@ -55,6 +56,7 @@ keys are explained in [Configuration](configuration.md).
 | `AUTHKIT_TWO_FACTOR_REQUIRED` |
 | `AUTHKIT_TWO_FACTOR_TABLE` |
 | `AUTHKIT_TWO_FACTOR_CHALLENGE_EXPIRATION_MINUTES` |
+| `AUTHKIT_TWO_FACTOR_CHALLENGE_MAX_ATTEMPTS` | `5` | Failed codes a single two-factor challenge accepts before its token is invalidated. |
 | `AUTHKIT_ONE_TIME_CODES_LENGTH` |
 | `AUTHKIT_ONE_TIME_CODES_VALIDITY_MINUTES` |
 | `AUTHKIT_ONE_TIME_CODES_CHARACTERS` |

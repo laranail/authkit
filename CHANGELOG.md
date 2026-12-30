@@ -7,6 +7,49 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+A security release. Several changes are breaking: read `docs/upgrading.md` first.
+
+### Security
+
+- API tokens are held to their abilities or OAuth scopes on every protected route (#134). A token
+  configured with no abilities now gets none rather than the wildcard (#139).
+- `SanctumTokenIssuer` strips the reserved `two-factor:verified` ability unless issuance completed a
+  second factor (#145).
+- A core-only install no longer mounts Fortify's root web routes, which signed in without the second
+  factor or account lockout (#135).
+- A passkey is checked against its owner's model as well as its id: deletion, sign-in and password
+  confirmation (#137).
+- Password update, the password rule, logout and "sign out other browsers" use the request's guard,
+  not the configured one (#136). Logout through a token guard also ends the matching cookie session.
+- Browser sessions are listed, deleted and counted per authenticatable population, not by `user_id`
+  alone (#142).
+- A password change or reset ends the account's other browser sessions on every session guard, and
+  never touches another population with the same id (#140).
+- Changing the email address needs a recent password confirmation; confirming the change revokes
+  tokens and other sessions, and a password change or reset cancels a pending one (#148).
+- Flows that must use a credential once refuse on a cache store that cannot lock (#146).
+- Wrong two-factor codes count toward account lockout and each challenge has its own attempt cap
+  (#138). Entering the password again no longer clears that count.
+
+### Fixed
+
+- The verification mail still has a link to follow on a core-only install: `verification.verify`
+  (and, with `fortify.views` on, `verification.notice` and `password.reset`) is registered as a
+  GET page when the application has no route of that name.
+- A Passport token can record a password confirmation.
+
+### Fixed -- account lockout no longer reveals whether an account exists
+
+- Password sign-in now counts failures for an identifier that resolves no account under a decoy
+  lockout in `authkit_account_lockouts`, keyed with an HMAC-SHA256 digest of `app.key`, guard and
+  normalised identifier. A known and an unknown identifier cross the same threshold and answer the
+  same `AuthResult`, status, body, message and headers, closing the `429` versus `422` enumeration
+  oracle. Decoys emit no `AccountLocked`/`AccountUnlocked` event, never authenticate and cannot be
+  cleared by a password reset. See `docs/account-lockout.md`.
+- **Upgrade note:** `AccountLockoutInterface` gains `retryAfterUnknownIdentifier()` and
+  `recordUnknownIdentifierFailure()`; custom implementations must add them and decorators must
+  forward them. See `docs/upgrading.md`.
+
 ## [0.5.2] - 2026-12-17
 
 ### Changed

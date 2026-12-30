@@ -33,8 +33,9 @@ Laravel's `mergeConfigFrom` merge is shallow.
 | `email_change.expires_after_minutes` | `60` | Pending email-change proof lifetime in minutes. |
 | `email_change.verification_url` | `null` | Optional frontend URL containing `{token}`; defaults to the authenticated API verification URL. See [profile management](profile-management.md). |
 | `identity_linking.intent_ttl_minutes` | `10` | Lifetime of a single-use link attempt. |
+| `single_use.require_lock` | `true` | Refuse single-use two-factor codes/challenges and identity-link intents when the configured cache store cannot provide atomic locks (`apc`, `session` and `storage` cannot). Set `AUTHKIT_SINGLE_USE_REQUIRE_LOCK=false` only to accept the concurrent-reuse window on such a store. See [Two-factor authentication](two-factor-authentication.md#single-use-enforcement-needs-a-lock-capable-cache) and [Identity linking](identity-linking.md#why-the-attempt-is-single-use-and-bound). |
 | `lockout.enabled` | `true` | Durable account lockout. Needs its migration: sign-in fails closed without the table. |
-| `lockout.max_attempts` | `100` | Consecutive failed credential lookups before account lockout; NIST SP 800-63B-4's ceiling. |
+| `lockout.max_attempts` | `100` | Consecutive failed credential or second-factor proof attempts before account lockout; NIST SP 800-63B-4's ceiling. |
 | `lockout.duration_minutes` | `null` | Unset: a lock lasts until the password is reset or changed (NIST). A number makes the lock lift after that many minutes, a departure. |
 | `lockout.connection` | `null` | Shared database connection for lockout records. |
 | `lockout.table` | `authkit_account_lockouts` | Lockout table, configured before migration. |
@@ -88,12 +89,26 @@ Every new password is checked against these. See [Passwords](passwords.md).
 | `two_factor.required` | `false` | Every account must hold a second factor (NIST AAL2): turns two-factor on, guards the account routes, lowers the password minimum to 8. See [requiring a second factor](two-factor-authentication.md#requiring-a-second-factor). |
 | `two_factor.table` | `users` | Table targeted by the published TOTP migration. |
 | `two_factor.challenge_expiration_minutes` | `5` | Login-challenge lifetime. |
+| `two_factor.challenge_max_attempts` | `5` | Failed codes one challenge accepts before its token is invalidated. Counted per challenge, across addresses; failed second-factor proofs also count toward `lockout.max_attempts`. |
 
 The default feature identifiers are `reset-passwords`, `update-profile-information`,
 `update-passwords`, `email-verification`, `passkeys` and `delete-account`. Remove an identifier to disable its gated
 routes, and remove application UI that calls them. `social-login` is the shared browser capability
 identifier used by compatible social-login releases; check that package's installed version and
 [configuration](https://github.com/laranail/authkit-social-login/blob/main/docs/configuration.md).
+
+The core calls `Fortify::ignoreRoutes()` during registration, so a core-only install mounts none of
+Fortify's browser routes at the application root -- including `POST /login`, `/logout` and
+`/user/*`. Fortify's login pipeline does not check AuthKit's two-factor challenge or account lockout.
+The browser surface belongs to `laranail/authkit-preset`, which mounts its own routes under its
+configured prefix. An application mounting its own browser surface can explicitly register Fortify's
+routes; AuthKit's password and account checks are bound into Fortify's sign-in and confirmation
+actions for those routes, but Fortify's own login pipeline still does not enforce AuthKit's TOTP
+challenge or durable account lockout. Use AuthKit's controllers or the preset where that pipeline is
+required.
+
+The verification mail needs a `verification.verify` route, so the core registers that GET route (and,
+with `fortify.views` on, `verification.notice` and `password.reset`) when nothing else has the name.
 
 ## One-time codes
 
@@ -148,7 +163,7 @@ guesses without limit. A cooldown of `0` still leaves a one-second floor.
 | Key | Default | Purpose |
 | --- | --- | --- |
 | `tokens.driver` | `sanctum` | Registered issuer used for new tokens, and whether the token routes are registered. It does **not** decide whether Sanctum's `personal_access_tokens` table is created: that migration creates the table whenever it is absent, whatever the driver, so an application that moves to `sanctum` later is not left with no table and no migration to make one. |
-| `tokens.abilities` | `user:read`, `user:update-profile`, `user:update-password` | Default token abilities. |
+| `tokens.abilities` | `user:read`, `user:update-profile`, `user:update-password` | Default token abilities. Fails closed: a missing key, an empty array or a non-array value issues tokens with no abilities; `*` is kept only when configured explicitly. |
 | `tokens.expires_after_minutes` | `43200` | Token lifetime; `null` in PHP config delegates to the backend setting. |
 | `api.enabled` | `true` | Register the core REST API. |
 | `api.prefix` | `api/auth` | API URI prefix. |

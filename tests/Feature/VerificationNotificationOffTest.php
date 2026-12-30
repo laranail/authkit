@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\Notification;
 use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Notifications\Messages\MailMessage;
+use Simtabi\Laranail\AuthKit\Tests\Support\FortifyRoutes;
 use Simtabi\Laranail\Package\Tools\Testing\TestCredentials;
 use Simtabi\Laranail\AuthKit\Providers\AuthKitServiceProvider;
 
@@ -43,6 +44,8 @@ it('leaves the framework wording in place when no notification is configured', f
         'email_verified_at' => null,
     ])->getKey());
 
+    // The framework builds the signed URL from the application's `verification.verify` route.
+    FortifyRoutes::mount();
     Notification::fake();
     $user->sendEmailVerificationNotification();
 
@@ -64,6 +67,7 @@ it('clears a callback an earlier boot installed', function (): void {
     VerifyEmail::toMailUsing(static fn (object $notifiable, string $url): MailMessage => (new MailMessage)->subject('from an earlier boot')->line('stale wording'));
 
     $this->refreshApplication();
+    FortifyRoutes::mount();
 
     // No database: the signed URL is built from the account's key and address.
     $user = new UnbrandedAccount(['email' => 'ama@example.test']);

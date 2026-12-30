@@ -3,14 +3,17 @@
 declare(strict_types=1);
 
 use Workbench\App\Models\User;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Notification;
+use Simtabi\Laranail\AuthKit\Tests\TestCase;
 use Illuminate\Validation\ValidationException;
 use Simtabi\Laranail\AuthKit\Events\EmailChanged;
 use Simtabi\Laranail\AuthKit\Services\EmailChange;
 use Simtabi\Laranail\AuthKit\Events\EmailChangeCancelled;
 use Simtabi\Laranail\AuthKit\Events\EmailChangeRequested;
+use Simtabi\Laranail\Package\Tools\Testing\TestCredentials;
 use Simtabi\Laranail\AuthKit\Notifications\VerifyEmailChange;
 
 beforeEach(function (): void {
@@ -23,6 +26,21 @@ function emailChangeProof(): string
     parse_str(parse_url($notification->url, PHP_URL_QUERY), $query);
 
     return $query['token'];
+}
+
+/** Send the next request as this token: Sanctum's guard keeps the first user it resolved otherwise. */
+function emailChangeAsToken(TestCase $test, string $token): TestCase
+{
+    app('auth')->forgetGuards();
+
+    return $test->withToken($token);
+}
+
+function confirmEmailChangeApiPassword(TestCase $test, string $token, ?string $purpose = null): void
+{
+    emailChangeAsToken($test, $token)
+        ->postJson('/api/auth/user/confirm-password', ['password' => TestCredentials::password($purpose ?? 'factory')])
+        ->assertOk();
 }
 
 it('keeps the active verified email until the new address is proved', function (): void {
@@ -113,15 +131,89 @@ it('renders a translated notification and supports an application verification U
 it('exposes pending request verification and cancellation to authenticated API clients', function (): void {
     $user = User::factory()->create(['email' => 'old@example.test']);
     $token = $user->createToken('email-change')->plainTextToken;
-    $this->withToken($token)->postJson('/api/auth/user/email-change', ['email' => 'new@example.test'])
+
+    emailChangeAsToken($this, $token)->postJson('/api/auth/user/email-change', ['email' => 'new@example.test'])
+        ->assertStatus(423)->assertJsonPath('data.reason', 'password_confirmation_required');
+    Notification::assertNothingSent();
+
+    confirmEmailChangeApiPassword($this, $token);
+    emailChangeAsToken($this, $token)->postJson('/api/auth/user/email-change', ['email' => 'new@example.test'])
         ->assertOk()->assertJsonPath('data.pending.email', 'new@example.test')->assertHeader('Cache-Control', 'no-store, private');
-    $this->withToken($token)->getJson('/api/auth/user/email-change')->assertOk()->assertJsonPath('data.pending.email', 'new@example.test');
-    $this->withToken($token)->postJson('/api/auth/user/email-change/verify', ['token' => emailChangeProof()])->assertOk()->assertJsonPath('data.pending', null);
+    emailChangeAsToken($this, $token)->getJson('/api/auth/user/email-change')->assertOk()->assertJsonPath('data.pending.email', 'new@example.test');
+    emailChangeAsToken($this, $token)->postJson('/api/auth/user/email-change/verify', ['token' => emailChangeProof()])->assertOk()->assertJsonPath('data.pending', null);
     expect($user->fresh()->email)->toBe('new@example.test');
-    $this->withToken($token)->postJson('/api/auth/user/email-change', ['email' => 'cancel@example.test'])->assertOk();
+
+    // The change revokes the token that made it, so cancellation needs a fresh credential.
+    emailChangeAsToken($this, $token)->getJson('/api/auth/user/email-change')->assertUnauthorized();
+    $fresh = $user->createToken('email-change-after')->plainTextToken;
+    confirmEmailChangeApiPassword($this, $fresh);
+    emailChangeAsToken($this, $fresh)->postJson('/api/auth/user/email-change', ['email' => 'cancel@example.test'])->assertOk();
     Event::fake([EmailChangeCancelled::class]);
-    $this->withToken($token)->deleteJson('/api/auth/user/email-change')->assertOk()->assertJsonPath('data.pending', null);
+    emailChangeAsToken($this, $fresh)->deleteJson('/api/auth/user/email-change')->assertOk()->assertJsonPath('data.pending', null);
     Event::assertDispatchedTimes(EmailChangeCancelled::class, 1);
+});
+
+it('refuses email-change requests and profile updates without fresh password confirmation', function (): void {
+    $user = User::factory()->create(['email' => 'old@example.test', 'name' => 'Old Name']);
+    $token = $user->createToken('unconfirmed')->plainTextToken;
+
+    emailChangeAsToken($this, $token)->postJson('/api/auth/user/email-change', ['email' => 'new@example.test'])
+        ->assertStatus(423)->assertJsonPath('data.reason', 'password_confirmation_required');
+    emailChangeAsToken($this, $token)->putJson('/api/auth/user/profile-information', ['name' => 'Changed', 'email' => 'new@example.test'])
+        ->assertStatus(423)->assertJsonPath('data.reason', 'password_confirmation_required');
+    expect($user->fresh()->only(['name', 'email']))->toBe(['name' => 'Old Name', 'email' => 'old@example.test'])
+        ->and(app(EmailChange::class)->pending($user))->toBeNull();
+    Notification::assertNothingSent();
+
+    // A wrong current password does not confirm the credential either.
+    emailChangeAsToken($this, $token)->postJson('/api/auth/user/confirm-password', ['password' => TestCredentials::password('wrong')])
+        ->assertUnprocessable()->assertJsonValidationErrors('password');
+    emailChangeAsToken($this, $token)->postJson('/api/auth/user/email-change', ['email' => 'new@example.test'])
+        ->assertStatus(423);
+});
+
+it('accepts email changes only within the confirmation expiry, so the proof alone cannot change the address', function (): void {
+    config(['laranail.authkit.password_confirmation.timeout_seconds' => 60]);
+    $user = User::factory()->create(['email' => 'old@example.test']);
+    $token = $user->createToken('step-up')->plainTextToken;
+
+    confirmEmailChangeApiPassword($this, $token);
+    emailChangeAsToken($this, $token)->postJson('/api/auth/user/email-change', ['email' => 'new@example.test'])->assertOk();
+    $proof = emailChangeProof();
+
+    $this->travel(61)->seconds();
+    emailChangeAsToken($this, $token)->postJson('/api/auth/user/email-change/verify', ['token' => $proof])
+        ->assertStatus(423)->assertJsonPath('data.reason', 'password_confirmation_required');
+    expect($user->fresh()->email)->toBe('old@example.test');
+
+    confirmEmailChangeApiPassword($this, $token);
+    emailChangeAsToken($this, $token)->postJson('/api/auth/user/email-change/verify', ['token' => $proof])
+        ->assertOk()->assertJsonPath('data.pending', null);
+    expect($user->fresh()->email)->toBe('new@example.test');
+});
+
+it('revokes tokens, clears other browser sessions and rotates the remember token on a confirmed email change', function (): void {
+    config()->set('session.driver', 'database');
+    $user = User::factory()->create(['email' => 'old@example.test', 'remember_token' => TestCredentials::secret('remember')]);
+    $remember = $user->remember_token;
+    $user->createToken('laptop');
+    $token = $user->createToken('phone')->plainTextToken;
+    foreach (['other-browser', 'another-browser'] as $id) {
+        DB::table('sessions')->insert([
+            'id'         => $id, 'user_id' => $user->getKey(), 'ip_address' => '10.0.0.1',
+            'user_agent' => 'Other/1.0', 'payload' => '', 'last_activity' => now()->getTimestamp(),
+        ]);
+    }
+
+    confirmEmailChangeApiPassword($this, $token);
+    emailChangeAsToken($this, $token)->postJson('/api/auth/user/email-change', ['email' => 'new@example.test'])->assertOk();
+    emailChangeAsToken($this, $token)->postJson('/api/auth/user/email-change/verify', ['token' => emailChangeProof()])->assertOk();
+
+    expect($user->fresh()->email)->toBe('new@example.test')
+        ->and($user->tokens()->count())->toBe(0)
+        ->and($user->fresh()->remember_token)->not->toBe($remember)
+        ->and(DB::table('sessions')->where('user_id', $user->getKey())->count())->toBe(0);
+    emailChangeAsToken($this, $token)->getJson('/api/auth/user')->assertUnauthorized();
 });
 
 it('requires API authentication', function (string $method, string $path): void {
@@ -130,10 +222,32 @@ it('requires API authentication', function (string $method, string $path): void 
 
 it('preserves the active address when the profile API requests a change', function (): void {
     $user = User::factory()->create(['email' => 'old@example.test']);
-    $this->withToken($user->createToken('profile')->plainTextToken)
+    $token = $user->createToken('profile')->plainTextToken;
+    confirmEmailChangeApiPassword($this, $token);
+    emailChangeAsToken($this, $token)
         ->putJson('/api/auth/user/profile-information', ['name' => 'Updated', 'email' => 'new@example.test'])->assertSuccessful();
     expect($user->fresh()->name)->toBe('Updated')->and($user->fresh()->email)->toBe('old@example.test')
         ->and(app(EmailChange::class)->pending($user)['email'])->toBe('new@example.test');
+});
+
+it('cancels a pending email change when the password is changed or reset', function (): void {
+    $changed = User::factory()->create();
+    app(EmailChange::class)->request($changed, 'changed-target@example.test');
+    $token = $changed->createToken('password-update')->plainTextToken;
+    emailChangeAsToken($this, $token)->putJson('/api/auth/user/password', [
+        'current_password'      => TestCredentials::password('factory'),
+        'password'              => TestCredentials::password('replacement'),
+        'password_confirmation' => TestCredentials::password('replacement'),
+    ])->assertOk();
+    expect(app(EmailChange::class)->pending($changed))->toBeNull();
+
+    $reset = User::factory()->create();
+    app(EmailChange::class)->request($reset, 'reset-target@example.test');
+    app(Simtabi\Laranail\AuthKit\Actions\ResetUserPassword::class)->reset($reset, [
+        'password'              => TestCredentials::password('reset'),
+        'password_confirmation' => TestCredentials::password('reset'),
+    ]);
+    expect(app(EmailChange::class)->pending($reset))->toBeNull();
 });
 
 it('isolates pending records for accounts on different tables with the same identifier', function (): void {
@@ -167,17 +281,20 @@ it('accepts a default emailed verification URL with the requesting account beare
     $user = User::factory()->create();
     app(EmailChange::class)->request($user, 'new@example.test');
     $url = Notification::sent(new Illuminate\Notifications\AnonymousNotifiable, VerifyEmailChange::class)->last()->url;
-    $this->withToken($user->createToken('verification')->plainTextToken)->getJson($url)->assertOk();
+    $token = $user->createToken('verification')->plainTextToken;
+    confirmEmailChangeApiPassword($this, $token);
+    emailChangeAsToken($this, $token)->getJson($url)->assertOk();
     expect($user->fresh()->email)->toBe('new@example.test');
 });
 
 it('throttles email change requests independently of the API group counter', function (): void {
     $user = User::factory()->create();
     $token = $user->createToken('throttling')->plainTextToken;
+    confirmEmailChangeApiPassword($this, $token);
     for ($i = 0; $i < 6; $i++) {
-        $this->withToken($token)->getJson('/api/auth/user/email-change')->assertOk();
+        emailChangeAsToken($this, $token)->getJson('/api/auth/user/email-change')->assertOk();
     }
-    $this->withToken($token)->postJson('/api/auth/user/email-change', ['email' => 'new@example.test'])->assertTooManyRequests();
-    $this->withToken($token)->putJson('/api/auth/user/profile-information', ['name' => 'Changed', 'email' => 'new@example.test'])->assertTooManyRequests();
+    emailChangeAsToken($this, $token)->postJson('/api/auth/user/email-change', ['email' => 'new@example.test'])->assertTooManyRequests();
+    emailChangeAsToken($this, $token)->putJson('/api/auth/user/profile-information', ['name' => 'Changed', 'email' => 'new@example.test'])->assertTooManyRequests();
     Notification::assertNothingSent();
 });

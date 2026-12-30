@@ -48,6 +48,9 @@ class AuthKitServiceProvider extends PackageServiceProvider
     /** Holds an account flagged for a password change to the routes that change it. */
     public const string PASSWORD_CHANGE_MIDDLEWARE = 'laranail-authkit-password-change';
 
+    /** Refuses a token that lacks the abilities/scopes a route names, e.g. `laranail-authkit-token-ability:user:read`. */
+    public const string TOKEN_ABILITY_MIDDLEWARE = 'laranail-authkit-token-ability';
+
     public function configurePackage(Package $package): void
     {
         $package
@@ -124,14 +127,30 @@ class AuthKitServiceProvider extends PackageServiceProvider
         $this->keepRollbackEnvironments();
 
         // At register time, not boot. Fortify reads fortify.features and fortify.views in its own
-        // boot() and mounts its routes there and then, so configuring them from a boot() made the
-        // application's route set depend on which provider booted first -- and discovery orders
-        // laranail/authkit before laravel/fortify, the opposite of what this suite used to test.
-        // Every register() runs before every boot(), so this lands first either way. The preset
-        // relies on the same property for Fortify::ignoreRoutes().
+        // boot() and mounts its routes there unless routing is ignored, so configuring them from a
+        // boot() made the application's route set depend on which provider booted first -- and
+        // discovery orders laranail/authkit before laravel/fortify, the opposite of what this
+        // suite used to test. configureFortify() also calls Fortify::ignoreRoutes() there, before
+        // Fortify's boot() reads the flag. Every register() runs before every boot(), so both land
+        // first either way.
         $this->configureFortify();
 
         Passkeys::usePasskeyModel(Passkey::class);
+
+        // Fortify mounts the browser passkey routes against the vendor controller class directly.
+        // Binding that class to Auth Kit's subclass preserves the route actions while authorizing
+        // deletion against the passkey's full polymorphic owner instead of its numeric id alone.
+        $this->app->bind(
+            \Laravel\Passkeys\Http\Controllers\PasskeyRegistrationController::class,
+            \Simtabi\Laranail\AuthKit\Http\Controllers\PasskeyRegistrationController::class,
+        );
+
+        // The vendor compares a passkey's owner by id alone, at sign-in and at confirmation.
+        $this->app->bind(
+            \Laravel\Passkeys\Http\Controllers\PasskeyLoginController::class,
+            \Simtabi\Laranail\AuthKit\Http\Controllers\PasskeyLoginController::class,
+        );
+        $this->app->bind(\Laravel\Passkeys\Actions\VerifyPasskey::class, static fn (): Actions\VerifyOwnedPasskey => new Actions\VerifyOwnedPasskey);
 
         $this->app->singleton(Services\Turnstile::class, function (): Services\Turnstile {
             return new Services\Turnstile(
@@ -247,6 +266,7 @@ class AuthKitServiceProvider extends PackageServiceProvider
         $this->registerRateLimiters();
         $this->loadPackageMigrations();
         $this->registerVerificationNotification();
+        $this->keepEmailLinkRoutes();
         $this->registerMigrationGuard();
 
         // Passkeys, social providers and pending browser MFA may call a session guard directly.
@@ -278,9 +298,13 @@ class AuthKitServiceProvider extends PackageServiceProvider
         // A browser sign-in makes room under `sessions.max_per_account` by ending the account's
         // least recently active browsers. Tokens are capped where they are issued.
         $this->app->make(EventDispatcher::class)->listen(\Illuminate\Auth\Events\Login::class, function (\Illuminate\Auth\Events\Login $event): void {
+            $request = $this->app->make(\Illuminate\Http\Request::class);
             $sessions = $this->app->make(Contracts\SessionStatesInterface::class);
             // A browser's lock and lifetime start afresh at every sign-in.
-            $sessions->signedIn($this->app->make(\Illuminate\Http\Request::class));
+            $sessions->signedIn($request);
+            // Name the owner population in the session payload, so browser-session queries distinguish
+            // models/guards sharing a numeric id without changing the framework's sessions schema.
+            $this->app->make(\Simtabi\Laranail\AuthKit\Support\SessionOwner::class)->remember($request, $event->user, $event->guard);
             $sessions->enforceBrowserSessionCap($event->user);
         });
 
@@ -340,6 +364,18 @@ class AuthKitServiceProvider extends PackageServiceProvider
         // laranail.authkit.api.enabled to false.
         $this->loadRoutesFrom($this->packagePath('routes/api.php'));
 
+        // Laravel's own auth.session checks only the default guard, so a second guard's browser
+        // and a token request beside a browser session survive a password change. Push this
+        // package's all-session-guards check onto the web group once the application has assembled
+        // it, leaving guest and API routes alone (there is no session or no signed-in user there).
+        $this->app->booted(function (): void {
+            $router = $this->app->make('router');
+
+            if ($router->hasMiddlewareGroup('web')) {
+                $router->pushMiddlewareToGroup('web', \Simtabi\Laranail\AuthKit\Http\Middleware\AuthenticateSessions::class);
+            }
+        });
+
         $router = $this->app->make('router');
 
         $router->aliasMiddleware(
@@ -370,6 +406,11 @@ class AuthKitServiceProvider extends PackageServiceProvider
         $router->aliasMiddleware(
             self::PASSWORD_CHANGE_MIDDLEWARE,
             \Simtabi\Laranail\AuthKit\Http\Middleware\RequirePasswordChange::class,
+        );
+
+        $router->aliasMiddleware(
+            self::TOKEN_ABILITY_MIDDLEWARE,
+            \Simtabi\Laranail\AuthKit\Http\Middleware\RequireTokenAbility::class,
         );
 
         // Deprecated bare alias, kept so routes written against it keep enforcing two-factor.
@@ -639,11 +680,75 @@ class AuthKitServiceProvider extends PackageServiceProvider
         );
     }
 
+    /**
+     * The pages the framework's mails and redirects name, which `Fortify::ignoreRoutes()` removed.
+     *
+     * The verification mail builds its link from `verification.verify`, so without it registration
+     * answered 500. Only these GET routes return: none of them takes a credential. After boot, so
+     * a route an application or `laranail/authkit-preset` already registered under the name wins.
+     */
+    private function keepEmailLinkRoutes(): void
+    {
+        $this->app->booted(function (): void {
+            if ($this->app->routesAreCached()) {
+                return;
+            }
+
+            $config = $this->app->make(ConfigRepository::class);
+            $router = $this->app->make(\Illuminate\Routing\Router::class);
+            $views = (bool) $config->get('fortify.views');
+            $guard = (string) $config->get('fortify.guard');
+            $auth = $config->get('fortify.auth_middleware', 'auth') . ':' . $guard;
+            $verifies = \Laravel\Fortify\Features::enabled(\Laravel\Fortify\Features::emailVerification());
+
+            $taken = [];
+            foreach ($router->getRoutes()->getRoutes() as $route) {
+                $name = (string) $route->getName();
+
+                if ($name !== '' && ! str_starts_with($name, \Simtabi\Laranail\AuthKit\Support\AuthKit::apiRouteNamePrefix())) {
+                    foreach (['verification.verify', 'verification.notice', 'password.reset'] as $wanted) {
+                        if ($name === $wanted || str_ends_with($name, '.' . $wanted)) {
+                            $taken[$wanted] = true;
+                        }
+                    }
+                }
+            }
+
+            $router->group(['middleware' => $config->get('fortify.middleware', ['web'])], static function () use ($router, $taken, $views, $guard, $auth, $verifies, $config): void {
+                if ($verifies && ! isset($taken['verification.verify'])) {
+                    $router->get(\Laravel\Fortify\RoutePath::for('verification.verify', '/email/verify/{id}/{hash}'), [\Laravel\Fortify\Http\Controllers\VerifyEmailController::class, '__invoke'])
+                        ->middleware([$auth, 'signed', 'throttle:' . $config->get('fortify.limiters.verification', '6,1')])
+                        ->name('verification.verify');
+                }
+
+                if ($views && $verifies && ! isset($taken['verification.notice'])) {
+                    $router->get(\Laravel\Fortify\RoutePath::for('verification.notice', '/email/verify'), [\Laravel\Fortify\Http\Controllers\EmailVerificationPromptController::class, '__invoke'])
+                        ->middleware([$auth])
+                        ->name('verification.notice');
+                }
+
+                if ($views && \Laravel\Fortify\Features::enabled(\Laravel\Fortify\Features::resetPasswords()) && ! isset($taken['password.reset'])) {
+                    $router->get(\Laravel\Fortify\RoutePath::for('password.reset', '/reset-password/{token}'), [\Laravel\Fortify\Http\Controllers\NewPasswordController::class, 'create'])
+                        ->middleware(['guest:' . $guard])
+                        ->name('password.reset');
+                }
+            });
+
+            $router->getRoutes()->refreshNameLookups();
+        });
+    }
+
     private function configureFortify(): void
     {
         config()->set(key: 'fortify.guard', value: config(key: 'laranail.authkit.guard', default: 'web'));
         config()->set(key: 'fortify.views', value: config(key: 'laranail.authkit.fortify.views', default: false));
         config()->set(key: 'fortify.features', value: config(key: 'laranail.authkit.fortify.features', default: []));
+
+        // The core ships no web routes -- the preset owns the browser surface -- and Fortify's
+        // root routes bypass AuthKit's two-factor challenge and durable account lockout. Stop
+        // Fortify registering them here, before its boot reads the flag, as the preset does.
+        // An application that wants Fortify's browser routes can still mount them explicitly.
+        Fortify::ignoreRoutes();
 
         Fortify::createUsersUsing(callback: Actions\CreateNewUser::class);
         Fortify::updateUserProfileInformationUsing(callback: Actions\UpdateUserProfileInformation::class);

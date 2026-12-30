@@ -6,7 +6,11 @@ namespace Simtabi\Laranail\AuthKit\Actions;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Contracts\Auth\Authenticatable;
+use Simtabi\Laranail\AuthKit\Support\AccountKey;
+use Simtabi\Laranail\AuthKit\Support\ActiveGuard;
 use Laravel\Fortify\Contracts\UpdatesUserPasswords;
+use Simtabi\Laranail\AuthKit\Support\SessionGuards;
+use Simtabi\Laranail\AuthKit\Contracts\EmailChangeInterface;
 use Simtabi\Laranail\AuthKit\Contracts\AccountLockoutInterface;
 use Simtabi\Laranail\AuthKit\Contracts\UserValidationInterface;
 use Simtabi\Laranail\AuthKit\Contracts\BrowserSessionsInterface;
@@ -28,6 +32,10 @@ class UpdateUserPassword implements UpdatesUserPasswords
         private \Simtabi\Laranail\AuthKit\Contracts\PasswordChangeRequirementsInterface $passwordChanges,
         private \Simtabi\Laranail\AuthKit\Contracts\ChosenPasswordsInterface $chosenPasswords,
         private \Simtabi\Laranail\AuthKit\Contracts\PasswordHistoryInterface $history,
+        private ActiveGuard $activeGuard,
+        private SessionGuards $sessionGuards,
+        private AccountKey $accounts,
+        private EmailChangeInterface $emailChanges,
     ) {}
 
     /**
@@ -36,14 +44,13 @@ class UpdateUserPassword implements UpdatesUserPasswords
      *                                    forceFill() and getKey() from the model.
      * @param array<string, mixed> $input
      */
-    public function update($user, array $input): void
+    public function update($user, array $input, ?string $guard = null): void
     {
-        // The guard that authenticated this request, not the configured one. `auth:<guard>` makes
-        // its guard the default for the rest of the request, so on the API this is `sanctum` and on
-        // a second web guard it is that guard. Checking the configured `web` guard instead found no
-        // user on every token request, so `current_password` failed and the API route could never
-        // change a password.
-        $guard = $this->auth->getDefaultDriver();
+        // The guard of this request or mount, named on the route's auth/guest middleware; the
+        // configured primary guard is only the fallback. Relying on the mutable default driver, or
+        // on AuthKit::guard() directly, checked a second signed-in browser's password instead of
+        // the account being updated on another guard.
+        $guard ??= $this->activeGuard->resolve($this->request);
 
         $rules = UpdatePasswordRequest::rulesFor(guard: $guard, passwords: $this->passwords, auth: $this->auth);
 
@@ -79,10 +86,42 @@ class UpdateUserPassword implements UpdatesUserPasswords
 
         $this->issuers->revokeAll($user);
 
-        $guardInstance = $this->auth->guard($guard);
+        // A pending address change was authorized under the old password. If the password changed
+        // because the account was compromised, the proof already mailed to the new address must
+        // not remain usable. Reset does the same in its own action.
+        $this->emailChanges->cancel($user);
 
-        if ($guardInstance->id() === $user->getAuthIdentifier() && method_exists($guardInstance, 'logoutOtherDevices')) {
-            $guardInstance->logoutOtherDevices($password);
+        // Rotate the remembered password hash on every browser guard signed in as this account,
+        // not only the request's active guard. On a token-authenticated API request the active
+        // guard is a token guard with no logoutOtherDevices(), yet a browser guard may still hold
+        // a session on this request; on a web request with more than one guard the active guard
+        // may be neither `web` nor the one whose session is being changed.
+        $currentSessionId = $this->request->hasSession() ? $this->request->session()->getId() : null;
+
+        foreach ($this->sessionGuards->all() as $name => $sessionGuard) {
+            $sessionGuardUser = $sessionGuard->user();
+
+            if ($sessionGuardUser === null || $this->accounts->for($sessionGuardUser, $name) !== $this->accounts->for($user, $name)) {
+                continue;
+            }
+
+            // A guard can hold a model instance loaded before the password write. Hand it the
+            // updated one so logoutOtherDevices() checks the replacement password, not the old
+            // hash still in memory.
+            if ($sessionGuardUser !== $user) {
+                $sessionGuard->setUser($user);
+            }
+
+            $sessionGuard->logoutOtherDevices($password);
+
+            // That guard proved the new password for this request, so its own browser session
+            // keeps the hash just written rather than being signed out on its next request.
+            if ($currentSessionId !== null) {
+                $this->request->session()->put(
+                    'password_hash_' . $name,
+                    $sessionGuard->hashPasswordForCookie((string) $user->getAuthPassword()),
+                );
+            }
         }
 
         // logoutOtherDevices() only rotates the remembered password hash, which stops the other
@@ -92,7 +131,7 @@ class UpdateUserPassword implements UpdatesUserPasswords
         // well, where there is no session guard to call and no current session to keep.
         $this->sessions->deleteOthersFor(
             user: $user,
-            currentSessionId: $this->request->hasSession() ? $this->request->session()->getId() : null,
+            currentSessionId: $currentSessionId,
         );
 
         // A signed-in holder who proves the current password binds a new one, which lifts a lock

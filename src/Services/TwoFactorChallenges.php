@@ -37,11 +37,17 @@ final class TwoFactorChallenges implements TwoFactorChallengesInterface
     {
         $token = bin2hex(random_bytes(32));
         $minutes = max(1, (int) $this->config->get('laranail.authkit.two_factor.challenge_expiration_minutes', 5));
+        $expiresAt = now()->addMinutes($minutes);
 
         $this->cache->put(
             self::keyFor($token),
-            ['user_id' => $user->getAuthIdentifier(), 'guard' => $guard],
-            now()->addMinutes($minutes),
+            [
+                'user_id'    => $user->getAuthIdentifier(),
+                'guard'      => $guard,
+                'attempts'   => 0,
+                'expires_at' => $expiresAt->getTimestamp(),
+            ],
+            $expiresAt,
         );
 
         return ['challenge_token' => $token, 'expires_in' => $minutes * 60];
