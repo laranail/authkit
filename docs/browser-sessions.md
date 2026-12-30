@@ -21,6 +21,20 @@ migration. With the file, cookie or array driver there is no per-user index to r
 answers to give someone checking their account security, and returning an empty list for both would
 say the first while meaning the second.
 
+## Multiple models and guards
+
+Laravel's `sessions` table stores only the numeric `user_id`, so two authenticatable models or guards
+that share a primary key value must not be treated as the same population. AuthKit identifies the
+owner from the guard login key already in Laravel's database session payload, and stamps an owner
+account key into the session at sign-in for guards whose provider cannot be inferred that way. No
+schema change is needed, and standard Laravel database sessions keep working.
+
+Listing, `deleteFor()`, `deleteOthersFor()`, the `sessions.max_per_account` browser cap, and the
+password change/reset/account deletion cleanups all apply this owner check, so one population can
+never see, count, or remove another population's rows. A legacy row with no identifiable owner is
+attributed to the primary configured model only when the application configures a single
+authenticatable model; a multi-model application fails closed for such rows.
+
 ## Listing
 
 ```php

@@ -10,6 +10,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Fixed
 
 - `SanctumTokenIssuer` now strips the reserved `two-factor:verified` ability from explicit and configured default abilities unless issuance is marked two-factor verified, matching `PassportTokenIssuer` and preventing unverified tokens from satisfying the two-factor middleware.
+- Browser session listing, chosen-session deletion, "sign out other browsers", the browser session
+  cap, and password-change/reset/account-deletion cleanup now scope rows to the user's
+  authenticatable population (model/guard), not only the numeric `user_id`. Two models or guards
+  sharing a primary key value can no longer see, count, or delete each other's sessions. No migration
+  is required: owners are identified from the guard login key already in standard Laravel database
+  session payloads, with an account-key stamp written at sign-in for other guards.
 
 ## [0.5.2] - 2026-12-17
 
