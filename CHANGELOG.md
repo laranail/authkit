@@ -7,6 +7,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- `SanctumTokenIssuer` now strips the reserved `two-factor:verified` ability from explicit and configured default abilities unless issuance is marked two-factor verified, matching `PassportTokenIssuer` and preventing unverified tokens from satisfying the two-factor middleware.
+
 ## [0.5.2] - 2026-12-17
 
 ### Changed
