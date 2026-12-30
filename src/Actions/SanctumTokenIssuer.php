@@ -82,14 +82,18 @@ class SanctumTokenIssuer implements TokenIssuerInterface
      * account compromise; a token with no expiry recovered from a log or an old backup never stops
      * working, and Sanctum's own `sanctum.expiration` is null by default.
      *
+     * Abilities fail closed: a missing key, an empty array, or a non-array value issues a token
+     * with no abilities instead of silently widening it to the wildcard. `*` is kept only when
+     * the configuration explicitly contains it.
+     *
      * @return array<int, string>
      */
     private function defaultAbilities(): array
     {
-        $abilities = $this->config->get('laranail.authkit.tokens.abilities', ['*']);
+        $abilities = $this->config->get('laranail.authkit.tokens.abilities');
 
-        if (! is_array($abilities) || $abilities === []) {
-            return ['*'];
+        if (! is_array($abilities)) {
+            return [];
         }
 
         return array_values(array_filter($abilities, is_string(...)));
