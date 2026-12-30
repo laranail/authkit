@@ -182,3 +182,12 @@ it('revokes the token through the active token guard on API logout', function ()
     Event::assertDispatched(SessionLoggedOut::class, fn (SessionLoggedOut $event): bool => $event->guard === 'sanctum'
         && $event->userId === (string) $this->admin->getKey());
 });
+
+it('ends the cookie session when a first-party client logs out through the token guard', function (): void {
+    request()->setLaravelSession(app('session.store'));
+    $this->actingAs($this->webUser, 'web');
+
+    app(Simtabi\Laranail\AuthKit\Contracts\LogoutUserInterface::class)->execute('sanctum');
+
+    expect(auth('web')->check())->toBeFalse();
+});
