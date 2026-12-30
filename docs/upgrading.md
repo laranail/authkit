@@ -7,10 +7,9 @@ Breaking changes, and what to do about them. Versions not listed here need no ac
 [Explicit service dependencies](#explicit-service-dependencies) and the move of social login, belong
 to 0.1.x.
 
-**From 0.5.2 to the next release**, read
-[Core-only installs no longer mount Fortify's root web routes](#core-only-installs-no-longer-mount-fortifys-root-web-routes).
-[Unknown identifiers count toward a decoy lockout](#unknown-identifiers-count-toward-a-decoy-lockout).
-It closes an account-enumeration oracle and adds two methods to `AccountLockoutInterface`.
+**From 0.5.2 to the next release**, read every section from
+[Core-only installs no longer mount Fortify's root web routes](#core-only-installs-no-longer-mount-fortifys-root-web-routes)
+to [Smaller changes in the security release](#smaller-changes-in-the-security-release).
 
 **From 0.4.0 to the next release**, read
 [One-time passwords run on `laranail/otp`](#one-time-passwords-run-on-laranailotp). It needs one
@@ -67,6 +66,44 @@ emits no `AccountLocked` or `AccountUnlocked` event. `AuthenticationFailed` stil
   answers `locked` on its first attempt while an untouched unknown identifier answers `failed`.
   Triggering the threshold yourself no longer distinguishes the two. See
   [Account lockout](account-lockout.md) for this and the targeted-lockout tradeoff.
+
+## API tokens are held to their abilities
+
+Every protected API route now asks for `user:read`, `user:update-profile` or
+`user:update-password` (see [API routes](api-routes.md)). A token without it gets `403` with
+`data.reason: insufficient_token_abilities`. A wildcard token is unaffected. Logout asks for
+nothing: a token may always revoke itself. Password confirmation accepts either `update` ability.
+
+- If `laranail.authkit.tokens.abilities` is missing from a published config, is empty or is not an
+  array, new tokens now carry **no** abilities. Add the three above (or `*`, knowingly).
+- Tokens already issued with your own ability names lose AuthKit's endpoints: reissue them.
+- In tests, `Sanctum::actingAs($user)` mocks a token with no abilities: pass the ones needed.
+
+## Email and profile changes need a password confirmation
+
+`POST`, verify and `DELETE` on `/user/email-change` and `PUT /user/profile-information`, even for a
+name alone, answer `423` until `POST /user/confirm-password` succeeds. Confirming a new address
+revokes every token, the caller's included, so the client signs in again, and ends other sessions
+(database session driver only).
+
+## Single-use flows need a lock-capable cache
+
+With the `apc`, `session` or `storage` cache store, two-factor confirmation, challenges and identity
+linking now refuse (`503` on the API challenge). Run `php artisan laranail::authkit.doctor`. To keep
+the unlocked behaviour, set `laranail.authkit.single_use.require_lock` to `false`.
+
+## Smaller changes in the security release
+
+- `verifyChallenge()` on `TwoFactorAuthenticationInterface` takes `?string $guard`, and
+  `LogoutOtherBrowserSessionsInterface::execute()` takes `?string $guard`. Custom implementations
+  must add them.
+- `AttemptEmailPasswordLogin`, `PasswordConfirmations`, `TwoFactorAuthentication`,
+  `UpdateUserPassword`, `EmailChange` and the two logout actions have new constructor arguments.
+- An account with a second factor keeps its failure count until the factor succeeds; a correct
+  password alone no longer clears it.
+- A custom passkey model is not checked by owner type. AuthKit binds `VerifyPasskey` and the vendor
+  passkey login and registration controllers to its own subclasses.
+- A core-only application that relied on the `login` route name for guest redirects must define one.
 
 ## One-time passwords run on `laranail/otp`
 

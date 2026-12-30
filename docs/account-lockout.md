@@ -54,7 +54,8 @@ and turn the policy off before rolling the schema back.
   headers. No `AccountLocked` or `AccountUnlocked` event is emitted for a decoy, because there is no
   account to name. The decoy can never authenticate or be cleared by a password reset, and rotating
   `app.key` orphans old decoy rows without touching real account locks.
-- A valid password clears partial failures when the account is not locked. A failed TOTP or recovery-code
+- A valid password clears partial failures when the account is not locked, except for an account with
+  a second factor, where only that factor clears them. A failed TOTP or recovery-code
   challenge proof counts once against the same counter, and a successful proof clears partial failures
   when the account is not locked. Counts otherwise remain until a successful sign-in, a password reset
   or change, or explicit clearing; request throttle windows do not reset them.

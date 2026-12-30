@@ -107,6 +107,9 @@ actions for those routes, but Fortify's own login pipeline still does not enforc
 challenge or durable account lockout. Use AuthKit's controllers or the preset where that pipeline is
 required.
 
+The verification mail needs a `verification.verify` route, so the core registers that GET route (and,
+with `fortify.views` on, `verification.notice` and `password.reset`) when nothing else has the name.
+
 ## One-time codes
 
 A code the application delivers and the user types back, not TOTP. See
