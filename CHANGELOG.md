@@ -7,6 +7,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-30
+
 A security release. Several changes are breaking: read `docs/upgrading.md` first.
 
 ### Security
@@ -1493,7 +1495,8 @@ See [pre-registered accounts](docs/pre-registered-accounts.md).
   API surface under `laranail.authkit.api`; and Fortify's user-creation, profile, password and
   reset actions bound to AuthKit's own.
 
-[Unreleased]: https://github.com/laranail/authkit/compare/v0.5.2...HEAD
+[Unreleased]: https://github.com/laranail/authkit/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/laranail/authkit/compare/v0.5.2...v0.6.0
 [0.5.2]: https://github.com/laranail/authkit/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/laranail/authkit/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/laranail/authkit/compare/v0.4.0...v0.5.0

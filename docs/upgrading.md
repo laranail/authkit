@@ -7,7 +7,7 @@ Breaking changes, and what to do about them. Versions not listed here need no ac
 [Explicit service dependencies](#explicit-service-dependencies) and the move of social login, belong
 to 0.1.x.
 
-**From 0.5.2 to the next release**, read every section from
+**From 0.5.2 to 0.6.0**, read every section from
 [Core-only installs no longer mount Fortify's root web routes](#core-only-installs-no-longer-mount-fortifys-root-web-routes)
 to [Smaller changes in the security release](#smaller-changes-in-the-security-release).
 
