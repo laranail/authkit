@@ -18,8 +18,7 @@ uses(PasskeyApiDisabledEnvironment::class);
 it('registers no passkey API route when the passkeys feature is off', function (): void {
     $names = collect(app('router')->getRoutes()->getRoutesByName())->keys();
 
-    // The API's own names only. Fortify's browser routes register before Testbench applies this
-    // environment, so they would be here whatever the feature list said.
+    // The API's own names only; the core registers no Fortify root browser routes.
     $api = $names->filter(static fn (string $name): bool => str_starts_with($name, 'laranail-auth-api.'));
 
     expect($api)->not->toBeEmpty()

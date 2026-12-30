@@ -295,6 +295,9 @@ return [
         'input'      => 'cf-turnstile-response',
     ],
 
+    // Fortify supplies actions and features, not the core's web surface: the provider calls
+    // `Fortify::ignoreRoutes()` so a core-only install mounts no root /login, /logout or /user/*
+    // routes. The preset mounts its own browser routes under its configured prefix.
     'fortify' => [
         'views' => false,
 

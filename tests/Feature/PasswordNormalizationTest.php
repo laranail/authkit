@@ -13,6 +13,7 @@ use Symfony\Component\Console\Output\BufferedOutput;
 use Simtabi\Laranail\AuthKit\Actions\ResetUserPassword;
 use Simtabi\Laranail\AuthKit\Actions\UpdateUserPassword;
 use Simtabi\Laranail\AuthKit\Services\PasswordNormalizer;
+use Simtabi\Laranail\AuthKit\Tests\Support\FortifyRoutes;
 use Simtabi\Laranail\Package\Tools\Testing\TestCredentials;
 use Simtabi\Laranail\AuthKit\Http\Requests\UpdatePasswordRequest;
 use Simtabi\Laranail\AuthKit\Contracts\PasswordNormalizerInterface;
@@ -149,6 +150,7 @@ it('leaves a stored hash byte for byte alone when off', function (): void {
 });
 
 it('moves a legacy hash through Fortify\'s own sign-in too', function (): void {
+    FortifyRoutes::mount();
     $user = User::factory()->create(['password' => Hash::make(decomposedPassword())]);
     normalizeUnicode(true);
 
@@ -159,6 +161,7 @@ it('moves a legacy hash through Fortify\'s own sign-in too', function (): void {
 });
 
 it('signs in through Fortify with the other spelling only when on', function (bool $on): void {
+    FortifyRoutes::mount();
     normalizeUnicode($on);
     $user = User::factory()->create(['password' => Hash::make(composedPassword())]);
 
@@ -168,6 +171,7 @@ it('signs in through Fortify with the other spelling only when on', function (bo
 })->with(['on' => [true], 'off' => [false]]);
 
 it('confirms a browser password in either spelling only when on', function (bool $on): void {
+    FortifyRoutes::mount();
     normalizeUnicode($on);
     $user = User::factory()->create(['password' => Hash::make(composedPassword())]);
 

@@ -43,9 +43,9 @@ Configure the relying-party ID and exact allowed browser origins in `config/fort
 ],
 ```
 
-Auth Kit does not ship JavaScript. Install `@laravel/passkeys` and connect the browser client to Fortify's canonical passkey endpoints, which use the stateful guard and session. A client without a session -- a mobile app, a desktop app, another server's front end -- uses the token API below instead.
+Auth Kit does not ship JavaScript. Install `@laravel/passkeys` and connect the browser client to the browser passkey endpoints mounted by `laranail/authkit-preset` under its configured prefix, which use the stateful guard and session. A core-only install mounts no Fortify root browser routes; an application serving its own browser surface mounts those endpoints explicitly. A client without a session -- a mobile app, a desktop app, another server's front end -- uses the token API below instead.
 
-Keep `passkeys` in `laranail.authkit.fortify.features` to enable Fortify's passkey routes. Fortify's `confirmPassword` option and `passkeys` limiter continue to govern management operations.
+Keep `passkeys` in `laranail.authkit.fortify.features` to enable the passkey feature and its token API. When Fortify's browser routes are mounted explicitly, Fortify's `confirmPassword` option and `passkeys` limiter continue to govern management operations.
 
 ## Over the token API
 
