@@ -103,7 +103,7 @@ it('refuses a token issued before the account was disabled, and honours it again
 
 it('lets a disabled account sign out', function (): void {
     $user = statusAccount(disabled: true);
-    Sanctum::actingAs($user);
+    Sanctum::actingAs($user, ['*']);
 
     $this->postJson('api/auth/logout')->assertSuccessful();
 });

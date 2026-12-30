@@ -44,6 +44,13 @@ function tokenWithAbilities(User $user, array $abilities): string
     return $user->createToken('test-token', $abilities)->plainTextToken;
 }
 
+function confirmAbilityPassword(TestCase $test, string $token, string $password): void
+{
+    abilityClient($test, $token)
+        ->postJson('api/auth/user/confirm-password', ['password' => $password])
+        ->assertOk();
+}
+
 /**
  * @return array<string, array{0: string, 1: string, 2: array<string, mixed>}>
  */
@@ -134,6 +141,7 @@ it('blocks the account takeover flow from the issue for a read-only token', func
 
 it('lets a profile token change profile data and 2FA management state only', function (): void {
     $profileToken = tokenWithAbilities($this->user, ['user:update-profile']);
+    confirmAbilityPassword($this, $profileToken, $this->password);
 
     abilityClient($this, $profileToken)
         ->postJson('api/auth/user/email-change', ['email' => 'new@example.test'])
@@ -156,7 +164,6 @@ it('denies a profile token the read, password, credential and session capabiliti
 })->with([
     'user read'              => ['GET', 'api/auth/user', []],
     'password update'        => ['PUT', 'api/auth/user/password', []],
-    'password confirm'       => ['POST', 'api/auth/user/confirm-password', []],
     'account deletion'       => ['DELETE', 'api/auth/user', []],
     'session destroy'        => ['DELETE', 'api/auth/user/sessions', []],
     'session destroy others' => ['DELETE', 'api/auth/user/sessions/others', []],
@@ -235,6 +242,7 @@ it('denies a password token profile, email, 2FA and read capabilities', function
 
 it('allows a wildcard token to read and mutate', function (): void {
     $wildcard = tokenWithAbilities($this->user, ['*']);
+    confirmAbilityPassword($this, $wildcard, $this->password);
 
     abilityClient($this, $wildcard)->getJson('api/auth/user')->assertOk();
     abilityClient($this, $wildcard)
@@ -252,7 +260,14 @@ it('fails closed for a token with no abilities', function (): void {
     abilityClient($this, $empty)
         ->postJson('api/auth/user/email-change', ['email' => 'empty@example.test'])
         ->assertForbidden();
-    abilityClient($this, $empty)->postJson('api/auth/logout')->assertForbidden();
+});
+
+it('lets a token with no abilities revoke itself', function (): void {
+    $empty = tokenWithAbilities($this->user, []);
+
+    abilityClient($this, $empty)->postJson('api/auth/logout')->assertOk();
+
+    expect($this->user->tokens()->count())->toBe(0);
 });
 
 it('allows the logout endpoint to revoke a read-only token', function (): void {
@@ -267,7 +282,7 @@ it('keeps session and Sanctum::actingAs test helpers working', function (): void
     $this->actingAs($this->user, 'sanctum')->getJson('api/auth/user')->assertOk();
 
     app('auth')->forgetGuards();
-    Sanctum::actingAs($this->user);
+    Sanctum::actingAs($this->user, ['*']);
     $this->getJson('api/auth/user')->assertOk();
 
     app('auth')->forgetGuards();
@@ -277,7 +292,8 @@ it('keeps session and Sanctum::actingAs test helpers working', function (): void
 
     app('auth')->forgetGuards();
     Sanctum::actingAs($this->user, ['user:update-profile']);
-    $this->putJson('api/auth/user/profile-information', ['name' => 'Allowed', 'email' => $this->user->email])->assertOk();
+    // A mocked token has no key to record a confirmation against: 423 means the ability gate passed.
+    $this->putJson('api/auth/user/profile-information', ['name' => 'Allowed', 'email' => $this->user->email])->assertStatus(423);
     $this->getJson('api/auth/user')->assertForbidden();
 });
 
@@ -296,10 +312,13 @@ it('honours a generic Passport-shaped token stored as oauth_scopes', function ()
 it('honours a generic token stored as scopes', function (): void {
     $profileToken = new class
     {
+        public string $oauth_access_token_id = 'profile';
+
         public array $scopes = ['user:update-profile'];
     };
 
     $this->actingAs($this->user->withAccessToken($profileToken), 'sanctum');
+    $this->postJson('api/auth/user/confirm-password', ['password' => $this->password])->assertOk();
     $this->putJson('api/auth/user/profile-information', ['name' => 'Generic', 'email' => $this->user->email])->assertOk();
 
     app('auth')->forgetGuards();
@@ -330,6 +349,8 @@ it('honours a generic token exposing can() and wildcard or empty scopes', functi
     app('auth')->forgetGuards();
     $wildcard = new class
     {
+        public string $oauth_access_token_id = 'wildcard';
+
         private array $scopes = ['*'];
 
         public function can(string $scope): bool
@@ -340,6 +361,7 @@ it('honours a generic token exposing can() and wildcard or empty scopes', functi
 
     $this->actingAs($this->user->withAccessToken($wildcard), 'sanctum');
     $this->getJson('api/auth/user')->assertOk();
+    $this->postJson('api/auth/user/confirm-password', ['password' => $this->password])->assertOk();
     $this->putJson('api/auth/user/profile-information', ['name' => 'Wild', 'email' => $this->user->email])->assertOk();
 
     app('auth')->forgetGuards();

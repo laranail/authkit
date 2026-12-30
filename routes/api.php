@@ -105,10 +105,11 @@ Route::prefix(AuthKit::apiPrefix())
                 ->middleware(AuthKit::tokenAbilityMiddleware('user:read'))
                 ->name('user-confirm-password.show');
             Route::post('/user/confirm-password', [Api\ConfirmPasswordController::class, 'store'])
-                ->middleware(AuthKit::tokenAbilityMiddleware('user:update-password'))
+                // Either capability: profile and email changes need a confirmation too.
+                ->middleware(AuthKit::tokenAbilityMiddleware('user:update-password|user:update-profile'))
                 ->name('user-confirm-password.store');
             Route::post('/user/confirm-password/code', [Api\ConfirmPasswordController::class, 'sendCode'])
-                ->middleware([AuthKit::tokenAbilityMiddleware('user:update-password'), 'throttle:laranail-authkit-one-time-code-send'])
+                ->middleware([AuthKit::tokenAbilityMiddleware('user:update-password|user:update-profile'), 'throttle:laranail-authkit-one-time-code-send'])
                 ->name('user-confirm-password.code');
         });
 
@@ -190,7 +191,8 @@ Route::prefix(AuthKit::apiPrefix())
         });
 
         Route::post('/logout', Api\LogoutController::class)
-            ->middleware([AuthKit::apiTokenMiddleware(), AuthKit::tokenAbilityMiddleware('user:read')])
+            // No ability: a credential may always revoke itself.
+            ->middleware(AuthKit::apiTokenMiddleware())
             ->name('logout');
 
         // CheckEmailExistsController ships with no route, exactly as it did before this move.
@@ -247,17 +249,15 @@ Route::prefix(AuthKit::apiPrefix())
                 Route::get('/user/email-change', [Api\EmailChangeController::class, 'show'])
                     ->middleware(AuthKit::tokenAbilityMiddleware('user:read'))
                     ->name('user-email-change.show');
-                Route::middleware(Simtabi\Laranail\AuthKit\Providers\AuthKitServiceProvider::PASSWORD_CONFIRMED_MIDDLEWARE)->group(function (): void {
-                    Route::post('/user/email-change', [Api\EmailChangeController::class, 'store'])
-                        ->middleware(AuthKit::tokenAbilityMiddleware('user:update-profile'))
-                        ->name('user-email-change.store');
-                    Route::match(['get', 'post'], '/user/email-change/verify', [Api\EmailChangeController::class, 'verify'])
-                        ->middleware(AuthKit::tokenAbilityMiddleware('user:update-profile'))
-                        ->name('user-email-change.verify');
-                    Route::delete('/user/email-change', [Api\EmailChangeController::class, 'destroy'])
-                        ->middleware(AuthKit::tokenAbilityMiddleware('user:update-profile'))
-                        ->name('user-email-change.destroy');
-                });
+                Route::post('/user/email-change', [Api\EmailChangeController::class, 'store'])
+                    ->middleware([AuthKit::tokenAbilityMiddleware('user:update-profile'), Simtabi\Laranail\AuthKit\Providers\AuthKitServiceProvider::PASSWORD_CONFIRMED_MIDDLEWARE])
+                    ->name('user-email-change.store');
+                Route::match(['get', 'post'], '/user/email-change/verify', [Api\EmailChangeController::class, 'verify'])
+                    ->middleware([AuthKit::tokenAbilityMiddleware('user:update-profile'), Simtabi\Laranail\AuthKit\Providers\AuthKitServiceProvider::PASSWORD_CONFIRMED_MIDDLEWARE])
+                    ->name('user-email-change.verify');
+                Route::delete('/user/email-change', [Api\EmailChangeController::class, 'destroy'])
+                    ->middleware([AuthKit::tokenAbilityMiddleware('user:update-profile'), Simtabi\Laranail\AuthKit\Providers\AuthKitServiceProvider::PASSWORD_CONFIRMED_MIDDLEWARE])
+                    ->name('user-email-change.destroy');
             });
 
             // Deliberately the *same* key as the email-change routes above, not a copy-paste.

@@ -58,11 +58,11 @@ it('keeps the reserved ability once when two-factor is verified', function (?arr
     'verified defaults without marker'    => [null, ['user:read'], ['user:read', 'two-factor:verified']],
 ]);
 
-it('keeps the wildcard fallback when configured default abilities are empty', function (): void {
+it('issues no abilities when configured default abilities are empty', function (): void {
     config()->set('laranail.authkit.tokens.abilities', []);
     $user = User::factory()->create();
 
     app(SanctumTokenIssuer::class)->issue($user);
 
-    expect(sanctumTokenAbilities($user))->toBe(['*']);
+    expect(sanctumTokenAbilities($user))->toBe([]);
 });

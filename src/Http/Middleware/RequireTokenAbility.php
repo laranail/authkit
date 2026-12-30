@@ -21,8 +21,8 @@ use Symfony\Component\HttpFoundation\Response;
  * Every token shape fails closed: a token with no abilities, an empty ability list, a malformed
  * list or a non-wildcard token missing the required ability is refused. A wildcard (`*`) token
  * satisfies every requirement. Session/transient authentication (a browser session, Sanctum's
- * `TransientToken`, or a test helper such as `Sanctum::actingAs($user)`) carries the user's own
- * authority and is not narrowed by token abilities.
+ * `TransientToken`) carries the user's own authority and is not narrowed by token abilities.
+ * `Sanctum::actingAs()` mocks a token, so a test passes it the abilities the route needs.
  */
 final class RequireTokenAbility
 {
@@ -67,13 +67,6 @@ final class RequireTokenAbility
             return $this->refuse();
         }
 
-        // Sanctum::actingAs($user) with no abilities mocks a token whose `can()` was never
-        // configured. That helper represents a browser/test session rather than a scoped token;
-        // when abilities *are* passed to it, `can()` is configured and enforced below.
-        if ($this->isUnconfiguredSanctumTestDouble($token)) {
-            return $next($request);
-        }
-
         return $this->allows($user, $token, $required) ? $next($request) : $this->refuse();
     }
 
@@ -83,7 +76,10 @@ final class RequireTokenAbility
     private function allows(object $user, ?object $token, array $required): bool
     {
         foreach ($required as $ability) {
-            if (! $this->can($user, $token, $ability)) {
+            // `a|b` is satisfied by either.
+            $any = array_filter(explode('|', $ability), fn (string $one): bool => $this->can($user, $token, $one));
+
+            if ($any === []) {
                 return false;
             }
         }
@@ -118,21 +114,6 @@ final class RequireTokenAbility
 
         return $abilities !== null
             && (in_array('*', $abilities, true) || in_array($ability, $abilities, true));
-    }
-
-    private function isUnconfiguredSanctumTestDouble(object $token): bool
-    {
-        if (! method_exists($token, 'mockery_getExpectationsFor')) {
-            return false;
-        }
-
-        try {
-            $expectations = call_user_func([$token, 'mockery_getExpectationsFor'], 'can');
-        } catch (Throwable) {
-            return false;
-        }
-
-        return $expectations === null;
     }
 
     /**
