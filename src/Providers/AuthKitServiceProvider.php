@@ -356,6 +356,18 @@ class AuthKitServiceProvider extends PackageServiceProvider
         // laranail.authkit.api.enabled to false.
         $this->loadRoutesFrom($this->packagePath('routes/api.php'));
 
+        // Laravel's own auth.session checks only the default guard, so a second guard's browser
+        // and a token request beside a browser session survive a password change. Push this
+        // package's all-session-guards check onto the web group once the application has assembled
+        // it, leaving guest and API routes alone (there is no session or no signed-in user there).
+        $this->app->booted(function (): void {
+            $router = $this->app->make('router');
+
+            if ($router->hasMiddlewareGroup('web')) {
+                $router->pushMiddlewareToGroup('web', \Simtabi\Laranail\AuthKit\Http\Middleware\AuthenticateSessions::class);
+            }
+        });
+
         $router = $this->app->make('router');
 
         $router->aliasMiddleware(

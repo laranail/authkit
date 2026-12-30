@@ -18,8 +18,8 @@ it('writes the two-factor method only through its enum', function (): void {
     );
 
     // Assert the size of what was inspected: a glob that stops matching must fail, not report clean.
-    // 244 files, measured 2026-12-30 with `find src -name '*.php' | wc -l`.
-    expect($files)->toHaveCount(244);
+    // 246 files, measured 2026-12-30 with `find src -name '*.php' | wc -l`.
+    expect($files)->toHaveCount(246);
 
     $literals = [];
     $writes = 0;
