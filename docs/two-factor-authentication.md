@@ -187,6 +187,20 @@ gating the challenge route, a core-only install answered 202 with a challenge to
 route that did not exist. That failed closed rather than open, but it was a dead end the user could
 not escape.
 
+### Single-use enforcement needs a lock-capable cache {#single-use-enforcement-needs-a-lock-capable-cache}
+
+A recovery code or login challenge is consumed by a read, verification and write/delete sequence.
+To stop two concurrent requests from both succeeding with one credential, that sequence runs under
+an atomic cache lock. Laravel's `array`, `database`, `file`, `redis` and `memcached` stores are
+lock providers; `apc`, `session` and `storage` are not.
+
+On a store that cannot lock, Auth Kit fails closed by default: confirmation, challenge verification
+and identity-link consumption refuse with `SingleUseLockException`, leaving the code or challenge
+unconsumed, and `POST /api/auth/two-factor/challenge` answers `503` rather than issuing a token.
+Run `php artisan laranail::authkit.doctor` to check the configured store. The explicit
+`laranail.authkit.single_use.require_lock=false` (`AUTHKIT_SINGLE_USE_REQUIRE_LOCK=false`) opt-out
+restores the unlocked fallback, but accepts that concurrent reuse may succeed.
+
 ### Attempts are bounded three ways
 
 | Bound | Scope | Setting |

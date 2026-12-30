@@ -30,6 +30,7 @@ return [
     'challenge_expired'                      => 'The challenge is invalid or expired.',
     'invalid_verification_code'              => 'The verification code is invalid.',
     'challenge_processing'                   => 'The challenge is already being processed.',
+    'two_factor_unavailable'                 => 'Two-factor verification is temporarily unavailable.',
     'incorrect_password'                     => 'The password is incorrect.',
     'password_confirmation_required'         => 'Confirm your password to continue.',
     'insufficient_token_abilities'           => 'This token does not have permission to perform this action.',

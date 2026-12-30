@@ -160,6 +160,21 @@ return [
         'verification_url'      => null,
     ],
 
+    /*
+     * Single-use credentials: two-factor confirmation/challenges, recovery codes and identity-link
+     * intents are read, verified and then marked spent. That sequence needs an atomic lock from the
+     * cache store, otherwise two concurrent requests can both succeed with the same code or token.
+     *
+     * True (the default) fails closed when the configured cache store is not a LockProvider --
+     * Laravel's `apc`, `session` and `storage` stores cannot lock -- instead of silently running
+     * unlocked. `array`, `database`, `file`, `redis` and `memcached` can lock. Set false only to
+     * explicitly accept the concurrent-reuse risk on a store that cannot lock. Run
+     * `php artisan laranail::authkit.doctor` to check the configured store.
+     */
+    'single_use' => [
+        'require_lock' => (bool) env('AUTHKIT_SINGLE_USE_REQUIRE_LOCK', default: true),
+    ],
+
     'identity_linking' => [
         /*
          * How long a link attempt stays valid.
