@@ -56,6 +56,7 @@ keys are explained in [Configuration](configuration.md).
 | `AUTHKIT_TWO_FACTOR_REQUIRED` |
 | `AUTHKIT_TWO_FACTOR_TABLE` |
 | `AUTHKIT_TWO_FACTOR_CHALLENGE_EXPIRATION_MINUTES` |
+| `AUTHKIT_TWO_FACTOR_CHALLENGE_MAX_ATTEMPTS` | `5` | Failed codes a single two-factor challenge accepts before its token is invalidated. |
 | `AUTHKIT_ONE_TIME_CODES_LENGTH` |
 | `AUTHKIT_ONE_TIME_CODES_VALIDITY_MINUTES` |
 | `AUTHKIT_ONE_TIME_CODES_CHARACTERS` |

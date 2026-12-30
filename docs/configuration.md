@@ -35,7 +35,7 @@ Laravel's `mergeConfigFrom` merge is shallow.
 | `identity_linking.intent_ttl_minutes` | `10` | Lifetime of a single-use link attempt. |
 | `single_use.require_lock` | `true` | Refuse single-use two-factor codes/challenges and identity-link intents when the configured cache store cannot provide atomic locks (`apc`, `session` and `storage` cannot). Set `AUTHKIT_SINGLE_USE_REQUIRE_LOCK=false` only to accept the concurrent-reuse window on such a store. See [Two-factor authentication](two-factor-authentication.md#single-use-enforcement-needs-a-lock-capable-cache) and [Identity linking](identity-linking.md#why-the-attempt-is-single-use-and-bound). |
 | `lockout.enabled` | `true` | Durable account lockout. Needs its migration: sign-in fails closed without the table. |
-| `lockout.max_attempts` | `100` | Consecutive failed credential lookups before account lockout; NIST SP 800-63B-4's ceiling. |
+| `lockout.max_attempts` | `100` | Consecutive failed credential or second-factor proof attempts before account lockout; NIST SP 800-63B-4's ceiling. |
 | `lockout.duration_minutes` | `null` | Unset: a lock lasts until the password is reset or changed (NIST). A number makes the lock lift after that many minutes, a departure. |
 | `lockout.connection` | `null` | Shared database connection for lockout records. |
 | `lockout.table` | `authkit_account_lockouts` | Lockout table, configured before migration. |
@@ -89,6 +89,7 @@ Every new password is checked against these. See [Passwords](passwords.md).
 | `two_factor.required` | `false` | Every account must hold a second factor (NIST AAL2): turns two-factor on, guards the account routes, lowers the password minimum to 8. See [requiring a second factor](two-factor-authentication.md#requiring-a-second-factor). |
 | `two_factor.table` | `users` | Table targeted by the published TOTP migration. |
 | `two_factor.challenge_expiration_minutes` | `5` | Login-challenge lifetime. |
+| `two_factor.challenge_max_attempts` | `5` | Failed codes one challenge accepts before its token is invalidated. Counted per challenge, across addresses; failed second-factor proofs also count toward `lockout.max_attempts`. |
 
 The default feature identifiers are `reset-passwords`, `update-profile-information`,
 `update-passwords`, `email-verification`, `passkeys` and `delete-account`. Remove an identifier to disable its gated
