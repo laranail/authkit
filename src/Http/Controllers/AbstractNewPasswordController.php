@@ -39,6 +39,12 @@ abstract class AbstractNewPasswordController extends AbstractAuthController
             },
         );
 
+        // An unknown address answers as a bad token does. The broker tells them apart, and repeating
+        // that here would say which addresses are registered.
+        if ($status === PasswordBroker::INVALID_USER) {
+            $status = PasswordBroker::INVALID_TOKEN;
+        }
+
         if ($request->expectsJson()) {
             return $status === PasswordBroker::PASSWORD_RESET
                 ? $this->jsonResponse(status: 'passed', data: ['message' => __($status)])
