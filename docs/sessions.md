@@ -148,6 +148,18 @@ made on request with no idle lock set, which the row alone remembers, so such a 
   a password prompt. Keep such routes outside `laranail-authkit-unlocked`, or leave
   `idle_lock_minutes` unset.
 
+## Token refresh
+
+A refresh grant issues a new token, which starts unlocked with a new lifetime. The adapter that
+handles the grant keeps the limits by calling `TokenContinuityInterface`:
+
+```php
+$continuity->continueToken($user, $previousTokenId, $nextTokenId, $previousIssuedAt);
+```
+
+The ids are `oauth_access_token_id` values, as Passport names its tokens. Without that call, a
+client passes the idle lock and the absolute lifetime by refreshing.
+
 ---
 
 [← Docs index](../README.md#documentation)

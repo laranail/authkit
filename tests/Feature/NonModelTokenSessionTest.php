@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Workbench\App\Models\User;
 use Illuminate\Support\Facades\Route;
 use Simtabi\Laranail\AuthKit\Support\AuthKit;
+use Simtabi\Laranail\AuthKit\Contracts\TokenContinuityInterface;
 
 /** Shaped like Passport's `AccessToken`: not a model, its row named by `oauth_access_token_id`. */
 final class StandInAccessToken
@@ -55,3 +56,17 @@ it('keeps each such token apart', function (): void {
     withStandInToken(new StandInAccessToken('new', now()));
     $this->getJson('/_test/non-model-token')->assertOk();
 });
+
+it('carries the lock of a refreshed token on to its successor', function (bool $seenBeforeRefresh): void {
+    config()->set('laranail.authkit.sessions.idle_lock_minutes', 10);
+
+    if ($seenBeforeRefresh) {
+        withStandInToken(new StandInAccessToken('before', now()->subHour()));
+        $this->getJson('/_test/non-model-token')->assertStatus(423);
+    }
+
+    app(TokenContinuityInterface::class)->continueToken($this->user, 'before', 'after', now()->subHour());
+    withStandInToken(new StandInAccessToken('after', now()));
+
+    $this->getJson('/_test/non-model-token')->assertStatus(423);
+})->with([true, false]);

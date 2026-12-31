@@ -23,11 +23,16 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `sessions.idle_lock_minutes` and `sessions.absolute_lifetime_minutes` did nothing for Passport bearer tokens, which are not Eloquent models. They now lock and expire like Sanctum tokens; an expired one is revoked with its refresh token.
 - A registration controller mounted behind a second guard signed the new account in on that guard, so the session became that population's account with the same id, such as an administrator. A registrant is now signed in only on a guard whose provider holds the account.
 - A browser waiting for its second factor after a web sign-in could still complete it after the password was changed or reset. The pending sign-in now ends with the password.
+- `sessions.max_per_account` deleted an evicted Passport token but left its refresh token usable. The refresh token is now revoked with it.
 
 ### Changed
 
 - **Breaking:** with the Eloquent provider, password sign-in accepts an identifier that differs from the stored value only in case or surrounding space. A spelling the database collation alone equates (accents, full-width forms) is refused. A sign-in in another case that a case-sensitive database refused before now succeeds, given the right password.
 - **Breaking:** a locked account can no longer start two-factor enrolment or link a provider with its password. Changing the password and deleting the account stay open to a locked holder, and allow ten wrong passwords an hour per account before answering 429.
+
+### Added
+
+- `TokenContinuityInterface`, for the adapter that handles a refresh grant: the new token keeps its predecessor's lock, idle time and start, which a refresh otherwise reset.
 
 ## [0.6.1] - 2026-12-30
 

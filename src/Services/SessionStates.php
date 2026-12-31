@@ -30,9 +30,10 @@ use Simtabi\Laranail\AuthKit\Events\SessionUnlocked;
 use Illuminate\Contracts\Auth\Factory as AuthFactory;
 use Simtabi\Laranail\AuthKit\Contracts\SessionStatesInterface;
 use Simtabi\Laranail\AuthKit\Contracts\BrowserSessionsInterface;
+use Simtabi\Laranail\AuthKit\Contracts\TokenContinuityInterface;
 use Simtabi\Laranail\AuthKit\Contracts\PasswordConfirmationsInterface;
 
-final class SessionStates implements SessionStatesInterface
+final class SessionStates implements SessionStatesInterface, TokenContinuityInterface
 {
     /**
      * Where a browser session keeps the random value its state is keyed on, and when it signed in.
@@ -166,6 +167,26 @@ final class SessionStates implements SessionStatesInterface
         $this->guarded(fn (): int => $this->query()->where('account_key', $this->accountKey($user))->delete());
     }
 
+    public function continueToken(Authenticatable $user, string $previousTokenId, string $nextTokenId, DateTimeInterface $previousIssuedAt): void
+    {
+        if ($this->positive(PolicySetting::SessionsIdleLockMinutes) === null && $this->positive(PolicySetting::SessionsAbsoluteLifetimeMinutes) === null) {
+            return;
+        }
+
+        // The predecessor's row, or the one it would have had on a first request.
+        $state = $this->state([
+            'key'        => self::namedTokenKey($previousTokenId),
+            'started_at' => $previousIssuedAt->getTimestamp(),
+            'user'       => $user,
+            'token'      => null,
+        ], now()->getTimestamp());
+
+        $this->guarded(fn (): bool => $this->query()->updateOrInsert(
+            ['credential_key' => self::namedTokenKey($nextTokenId)],
+            ['account_key' => $this->accountKey($user), ...$state],
+        ));
+    }
+
     public function enforceTokenCap(Authenticatable $user): int
     {
         $max = $this->positive(PolicySetting::SessionsMaxPerAccount);
@@ -187,6 +208,7 @@ final class SessionStates implements SessionStatesInterface
         }
 
         $keys = array_map(static fn (Model $token): mixed => $token->getKey(), $evicted);
+        array_map($this->revokeRefreshToken(...), $evicted);
         $user->tokens()->whereKey($keys)->delete();
         $this->guarded(fn (): int => $this->query()->whereIn('credential_key', array_map($this->tokenKey(...), $evicted))->delete());
 
@@ -237,6 +259,12 @@ final class SessionStates implements SessionStatesInterface
     private static function sessionKey(string $value): string
     {
         return hash('sha256', 'session|' . $value);
+    }
+
+    /** The row of a token that is not a model: known by its id, so an adapter can name it. */
+    private static function namedTokenKey(string $id): string
+    {
+        return hash('sha256', 'token|oauth|' . $id);
     }
 
     /**
@@ -418,25 +446,32 @@ final class SessionStates implements SessionStatesInterface
 
     private function tokenKey(object $token): string
     {
-        return hash('sha256', 'token|' . $token::class . '|' . self::tokenId($token));
+        $id = (string) self::tokenId($token);
+
+        return $token instanceof Model ? hash('sha256', 'token|' . $token::class . '|' . $id) : self::namedTokenKey($id);
     }
 
-    private function endToken(object $token): void
+    /** Passport: a token's refresh token too, or it issues a successor with a new lifetime. */
+    private function revokeRefreshToken(object $token): void
     {
-        if ($token instanceof Model) {
-            $token->delete();
-
+        if ($token instanceof Model && ! method_exists($token, 'refreshToken')) {
             return;
         }
 
-        // Passport: the refresh token too, or it issues a successor with a new lifetime.
-        $refresh = $token->refreshToken ?? null;
+        $refresh = $token instanceof Model ? $token->refreshToken()->first() : ($token->refreshToken ?? null);
 
         if (is_object($refresh) && method_exists($refresh, 'revoke')) {
             $refresh->revoke();
         }
+    }
 
-        if (method_exists($token, 'revoke')) {
+    private function endToken(object $token): void
+    {
+        $this->revokeRefreshToken($token);
+
+        if ($token instanceof Model) {
+            $token->delete();
+        } elseif (method_exists($token, 'revoke')) {
             $token->revoke();
         }
     }

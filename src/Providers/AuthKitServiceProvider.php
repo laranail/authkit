@@ -214,6 +214,7 @@ class AuthKitServiceProvider extends PackageServiceProvider
         $this->app->bind(Contracts\PasswordConfirmationsInterface::class, Services\PasswordConfirmations::class);
         $this->app->bind(Contracts\PasskeyCeremoniesInterface::class, Services\PasskeyCeremonies::class);
         $this->app->bind(Contracts\SessionStatesInterface::class, Services\SessionStates::class);
+        $this->app->bind(Contracts\TokenContinuityInterface::class, Services\SessionStates::class);
         $this->app->bind(Contracts\AuthKitSettingsInterface::class, Services\AuthKitSettings::class);
         $this->app->bind(Contracts\PasswordNormalizerInterface::class, Services\PasswordNormalizer::class);
         $this->app->bind(Contracts\PasswordChangeRequirementsInterface::class, Services\PasswordChangeRequirements::class);
