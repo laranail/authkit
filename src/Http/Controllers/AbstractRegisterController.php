@@ -8,6 +8,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Contracts\Config\Repository;
 use Simtabi\Laranail\AuthKit\Support\AuthKit;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Simtabi\Laranail\AuthKit\Support\EmailVerification;
@@ -77,13 +78,15 @@ abstract class AbstractRegisterController extends AbstractAuthController
             return true;
         }
 
-        $provider = config("auth.guards.{$guard}.provider");
+        // @facade-call-exempt: An abstract base extended by controllers with constructors of their own; a constructor parameter would break them.
+        $config = app(Repository::class);
+        $provider = $config->get("auth.guards.{$guard}.provider");
 
-        if ($provider === config('auth.guards.' . AuthKit::guard() . '.provider')) {
+        if ($provider === $config->get('auth.guards.' . AuthKit::guard() . '.provider')) {
             return true;
         }
 
-        $model = config("auth.providers.{$provider}.model");
+        $model = $config->get("auth.providers.{$provider}.model");
 
         if (! is_string($model) || ! is_subclass_of($model, Model::class) || ! $user instanceof Model) {
             return false;

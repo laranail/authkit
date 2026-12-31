@@ -27,6 +27,7 @@ dataset('service seams', [
     'password confirmation' => [Contracts\PasswordConfirmationsInterface::class, Services\PasswordConfirmations::class],
     'passkey ceremonies'    => [Contracts\PasskeyCeremoniesInterface::class, Services\PasskeyCeremonies::class],
     'session states'        => [Contracts\SessionStatesInterface::class, Services\SessionStates::class],
+    'token continuity'      => [Contracts\TokenContinuityInterface::class, Services\TokenContinuity::class],
     'policy settings'       => [Contracts\AuthKitSettingsInterface::class, Services\AuthKitSettings::class],
     'settings store'        => [Contracts\SettingsStoreInterface::class, Services\NullSettingsStore::class],
     'password normaliser'   => [Contracts\PasswordNormalizerInterface::class, Services\PasswordNormalizer::class],
