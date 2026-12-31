@@ -2,6 +2,9 @@
 
 Breaking changes, and what to do about them. Versions not listed here need no action.
 
+**From 0.6.1 to the next release**, read
+[The second security pass](#the-second-security-pass).
+
 **From 0.6.0 to 0.6.1**, read
 [Passkeys under two models of one row](#passkeys-under-two-models-of-one-row) and
 [Tokens and verification under two models of one row](#tokens-and-verification-under-two-models-of-one-row)
@@ -35,6 +38,29 @@ Composer line and changes no route, column, setting or response.
 [Constructors gain password collaborators](#constructors-gain-password-collaborators) applies, and
 only to an application that extends or constructs those classes itself. Both new password features
 are off by default.
+
+## The second security pass
+
+Behaviour that changes:
+
+- **Sign-in identifiers.** With the Eloquent provider, an identifier in another case or with
+  surrounding space signs in to the account stored lowercased. A spelling only the database
+  collation equates with the stored one (an accent, a full-width letter) is refused.
+- **Wrong passwords count.** Two-factor enrolment and provider linking now refuse a locked account,
+  and every place that asks for a password counts a wrong one toward lockout. Changing the password
+  and deleting the account allow ten wrong ones an hour.
+- **Browsers are signed out** after an email change on every session driver, and after the first
+  password of a password-less account is set. The email change mark is kept in the cache.
+- **Session limits reach Passport tokens.** With `sessions.idle_lock_minutes` or
+  `absolute_lifetime_minutes` set, Passport clients now meet them: an old token may be locked or
+  expired on its first request after upgrading.
+- **A password change** ends outstanding reset links and pending second-factor challenges.
+
+If you construct these classes yourself or extend them, their constructors take more collaborators:
+`AuthenticateSessions`, `RequireActiveAccount`, `EmailChange`, `SessionStates`, `DeleteUser`,
+`UpdateUserPassword`, `IdentityLinking`, `AttemptEmailPasswordLogin`, `StartPasswordlessLogin` and
+`CompletePasswordlessLogin`. `AbstractVerifyEmailController::__invoke()` takes
+`SharedAccountVerifyEmailRequest`, a subclass of Fortify's request.
 
 ## Tokens and verification under two models of one row
 
