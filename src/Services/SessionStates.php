@@ -458,7 +458,7 @@ final class SessionStates implements SessionStatesInterface, TokenContinuityInte
             return;
         }
 
-        $refresh = $token instanceof Model ? $token->refreshToken()->first() : ($token->refreshToken ?? null);
+        $refresh = $token instanceof Model ? $token->loadMissing('refreshToken')->getRelationValue('refreshToken') : ($token->refreshToken ?? null);
 
         if (is_object($refresh) && method_exists($refresh, 'revoke')) {
             $refresh->revoke();

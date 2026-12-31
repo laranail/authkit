@@ -54,7 +54,10 @@ Behaviour that changes:
 - **Session limits reach Passport tokens.** With `sessions.idle_lock_minutes` or
   `absolute_lifetime_minutes` set, Passport clients now meet them: an old token may be locked or
   expired on its first request after upgrading.
-- **A password change** ends outstanding reset links and pending second-factor challenges.
+- **A password change** ends outstanding reset links and pending second-factor challenges, in the
+  browser as well as the API.
+- **A registration controller behind another guard** no longer signs the new account in there when
+  that guard's provider holds other accounts.
 
 If you construct these classes yourself or extend them, their constructors take more collaborators:
 `AuthenticateSessions`, `RequireActiveAccount`, `EmailChange`, `SessionStates`, `DeleteUser`,
