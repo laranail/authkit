@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace Simtabi\Laranail\AuthKit\Support;
 
-use Illuminate\Contracts\Config\Repository as Config;
 use Illuminate\Contracts\Session\Session;
-use Simtabi\Laranail\AuthKit\Contracts\AuthKitSettingsInterface;
 use Simtabi\Laranail\AuthKit\Enums\PolicySetting;
+use Illuminate\Contracts\Config\Repository as Config;
+use Simtabi\Laranail\AuthKit\Contracts\AuthKitSettingsInterface;
 
 /** `sessions.absolute_lifetime_minutes` for a browser sign-in, on any route. */
 final readonly class SessionLifetime

@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Simtabi\Laranail\AuthKit\Contracts;
 
-use Illuminate\Contracts\Auth\Authenticatable;
-use Illuminate\Http\Request;
 use SensitiveParameter;
+use Illuminate\Http\Request;
+use Illuminate\Contracts\Auth\Authenticatable;
 use Simtabi\Laranail\AuthKit\Enums\SessionVerdict;
 
 /**

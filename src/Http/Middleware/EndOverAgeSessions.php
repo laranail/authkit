@@ -8,10 +8,10 @@ use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Route;
 use Simtabi\Laranail\AuthKit\Support\AuthKit;
+use Symfony\Component\HttpFoundation\Response;
 use Simtabi\Laranail\AuthKit\Support\GuardSignOut;
 use Simtabi\Laranail\AuthKit\Support\SessionGuards;
 use Simtabi\Laranail\AuthKit\Support\SessionLifetime;
-use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Signs out a guard whose sign-in is past `sessions.absolute_lifetime_minutes`, on any page.

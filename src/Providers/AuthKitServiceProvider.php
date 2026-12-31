@@ -4,81 +4,81 @@ declare(strict_types=1);
 
 namespace Simtabi\Laranail\AuthKit\Providers;
 
-use Carbon\CarbonImmutable;
 use Closure;
-use Illuminate\Auth\Events\Failed;
+use Carbon\CarbonImmutable;
+use Illuminate\Http\Request;
+use Laravel\Fortify\Fortify;
+use InvalidArgumentException;
+use Laravel\Fortify\Features;
+use Illuminate\Routing\Router;
+use Laravel\Fortify\RoutePath;
+use Laravel\Passkeys\Passkeys;
 use Illuminate\Auth\Events\Login;
-use Illuminate\Auth\Events\Verified;
-use Illuminate\Auth\Middleware\RequirePassword;
-use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Auth\SessionGuard;
 use Illuminate\Cache\RateLimiter;
-use Illuminate\Cache\RateLimiting\Limit;
-use Illuminate\Contracts\Auth\Authenticatable;
-use Illuminate\Contracts\Auth\Factory as AuthFactory;
-use Illuminate\Contracts\Auth\StatefulGuard;
-use Illuminate\Contracts\Config\Repository as ConfigRepository;
-use Illuminate\Contracts\Events\Dispatcher as EventDispatcher;
-use Illuminate\Contracts\Foundation\Application;
-use Illuminate\Contracts\Notifications\Dispatcher;
-use Illuminate\Contracts\Routing\ResponseFactory;
-use Illuminate\Contracts\Routing\UrlGenerator;
-use Illuminate\Database\DatabaseManager;
-use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Events\MigrationStarted;
+use Illuminate\Auth\Events\Failed;
 use Illuminate\Http\Client\Factory;
-use Illuminate\Http\Request;
-use Illuminate\Notifications\Messages\MailMessage;
-use Illuminate\Routing\Middleware\SubstituteBindings;
-use Illuminate\Routing\Router;
-use InvalidArgumentException;
-use Laravel\Fortify\Actions\AttemptToAuthenticate;
-use Laravel\Fortify\Actions\ConfirmPassword;
-use Laravel\Fortify\Features;
-use Laravel\Fortify\Fortify;
-use Laravel\Fortify\Http\Controllers\EmailVerificationPromptController;
-use Laravel\Fortify\Http\Controllers\NewPasswordController;
-use Laravel\Fortify\Http\Controllers\VerifyEmailController;
-use Laravel\Fortify\RoutePath;
-use Laravel\Passkeys\Actions\VerifyPasskey;
-use Laravel\Passkeys\Http\Controllers\PasskeyLoginController;
-use Laravel\Passkeys\Http\Controllers\PasskeyRegistrationController;
-use Laravel\Passkeys\Passkeys;
+use Illuminate\Auth\Events\Verified;
 use Simtabi\Laranail\AuthKit\Actions;
 use Simtabi\Laranail\AuthKit\Channels;
-use Simtabi\Laranail\AuthKit\Commands\DoctorCommand;
-use Simtabi\Laranail\AuthKit\Commands\InstallBaseCommand;
-use Simtabi\Laranail\AuthKit\Commands\RequirePasswordChangeCommand;
-use Simtabi\Laranail\AuthKit\Contracts;
-use Simtabi\Laranail\AuthKit\Enums\PolicySetting;
-use Simtabi\Laranail\AuthKit\Events\AuthenticationFailed;
-use Simtabi\Laranail\AuthKit\Events\EmailConfirmed;
-use Simtabi\Laranail\AuthKit\Events\PolicySettingChanged;
-use Simtabi\Laranail\AuthKit\Http\Middleware\AuthenticateSessions;
-use Simtabi\Laranail\AuthKit\Http\Middleware\AuthorizeForGuard;
-use Simtabi\Laranail\AuthKit\Http\Middleware\DeprecatedTwoFactorAlias;
-use Simtabi\Laranail\AuthKit\Http\Middleware\EndOverAgeSessions;
-use Simtabi\Laranail\AuthKit\Http\Middleware\RequireActiveAccount;
-use Simtabi\Laranail\AuthKit\Http\Middleware\RequireOwnPasswordConfirmation;
-use Simtabi\Laranail\AuthKit\Http\Middleware\RequirePasswordChange;
-use Simtabi\Laranail\AuthKit\Http\Middleware\RequirePasswordConfirmation;
-use Simtabi\Laranail\AuthKit\Http\Middleware\RequireTokenAbility;
-use Simtabi\Laranail\AuthKit\Http\Middleware\RequireTwoFactorAuthentication;
-use Simtabi\Laranail\AuthKit\Http\Middleware\RequireUnlockedSession;
-use Simtabi\Laranail\AuthKit\Http\Middleware\StampPasswordConfirmation;
-use Simtabi\Laranail\AuthKit\Listeners\SendSecurityNotices;
-use Simtabi\Laranail\AuthKit\Models\Passkey;
 use Simtabi\Laranail\AuthKit\Services;
-use Simtabi\Laranail\AuthKit\Support\AccountKey;
-use Simtabi\Laranail\AuthKit\Support\AuthKit;
-use Simtabi\Laranail\AuthKit\Support\CurrentGuard;
-use Simtabi\Laranail\AuthKit\Support\MigrationGuards;
-use Simtabi\Laranail\AuthKit\Support\PasswordConfirmationStamp;
-use Simtabi\Laranail\AuthKit\Support\SessionOwner;
-use Simtabi\Laranail\AuthKit\Support\SessionRevocations;
-use Simtabi\Laranail\Package\Tools\Listeners\GuardMigrations;
+use Illuminate\Database\Eloquent\Model;
+use Simtabi\Laranail\AuthKit\Contracts;
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Database\DatabaseManager;
+use Laravel\Passkeys\Actions\VerifyPasskey;
 use Simtabi\Laranail\Package\Tools\Package;
+use Illuminate\Contracts\Auth\StatefulGuard;
+use Laravel\Fortify\Actions\ConfirmPassword;
+use Simtabi\Laranail\AuthKit\Models\Passkey;
+use Simtabi\Laranail\AuthKit\Support\AuthKit;
+use Illuminate\Auth\Notifications\VerifyEmail;
+use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Contracts\Routing\UrlGenerator;
+use Illuminate\Auth\Middleware\RequirePassword;
+use Illuminate\Contracts\Foundation\Application;
+use Illuminate\Database\Events\MigrationStarted;
+use Simtabi\Laranail\AuthKit\Support\AccountKey;
+use Illuminate\Contracts\Routing\ResponseFactory;
+use Simtabi\Laranail\AuthKit\Enums\PolicySetting;
+use Illuminate\Contracts\Notifications\Dispatcher;
+use Illuminate\Notifications\Messages\MailMessage;
+use Laravel\Fortify\Actions\AttemptToAuthenticate;
+use Simtabi\Laranail\AuthKit\Support\CurrentGuard;
+use Simtabi\Laranail\AuthKit\Support\SessionOwner;
+use Simtabi\Laranail\AuthKit\Events\EmailConfirmed;
+use Simtabi\Laranail\AuthKit\Commands\DoctorCommand;
+use Illuminate\Contracts\Auth\Factory as AuthFactory;
+use Illuminate\Routing\Middleware\SubstituteBindings;
+use Simtabi\Laranail\AuthKit\Support\MigrationGuards;
+use Simtabi\Laranail\AuthKit\Support\SessionRevocations;
+use Simtabi\Laranail\AuthKit\Commands\InstallBaseCommand;
+use Simtabi\Laranail\AuthKit\Events\AuthenticationFailed;
+use Simtabi\Laranail\AuthKit\Events\PolicySettingChanged;
+use Laravel\Fortify\Http\Controllers\NewPasswordController;
+use Laravel\Fortify\Http\Controllers\VerifyEmailController;
+use Simtabi\Laranail\AuthKit\Listeners\SendSecurityNotices;
+use Laravel\Passkeys\Http\Controllers\PasskeyLoginController;
+use Simtabi\Laranail\Package\Tools\Listeners\GuardMigrations;
+use Illuminate\Contracts\Events\Dispatcher as EventDispatcher;
+use Illuminate\Contracts\Config\Repository as ConfigRepository;
+use Simtabi\Laranail\AuthKit\Http\Middleware\AuthorizeForGuard;
+use Simtabi\Laranail\AuthKit\Support\PasswordConfirmationStamp;
+use Simtabi\Laranail\AuthKit\Http\Middleware\EndOverAgeSessions;
+use Simtabi\Laranail\AuthKit\Http\Middleware\RequireTokenAbility;
+use Simtabi\Laranail\AuthKit\Http\Middleware\AuthenticateSessions;
+use Simtabi\Laranail\AuthKit\Http\Middleware\RequireActiveAccount;
+use Simtabi\Laranail\AuthKit\Commands\RequirePasswordChangeCommand;
+use Simtabi\Laranail\AuthKit\Http\Middleware\RequirePasswordChange;
+use Laravel\Passkeys\Http\Controllers\PasskeyRegistrationController;
+use Simtabi\Laranail\AuthKit\Http\Middleware\RequireUnlockedSession;
 use Simtabi\Laranail\Package\Tools\Providers\PackageServiceProvider;
+use Simtabi\Laranail\AuthKit\Http\Middleware\DeprecatedTwoFactorAlias;
+use Laravel\Fortify\Http\Controllers\EmailVerificationPromptController;
+use Simtabi\Laranail\AuthKit\Http\Middleware\StampPasswordConfirmation;
+use Simtabi\Laranail\AuthKit\Http\Middleware\RequirePasswordConfirmation;
+use Simtabi\Laranail\AuthKit\Http\Middleware\RequireOwnPasswordConfirmation;
+use Simtabi\Laranail\AuthKit\Http\Middleware\RequireTwoFactorAuthentication;
 
 class AuthKitServiceProvider extends PackageServiceProvider
 {
@@ -287,9 +287,9 @@ class AuthKitServiceProvider extends PackageServiceProvider
             $store = $app->make(ConfigRepository::class)->get('laranail.authkit.settings.store', 'config');
 
             return match ($store) {
-                'config' => new Services\NullSettingsStore,
+                'config'            => new Services\NullSettingsStore,
                 'laranail-settings' => new Services\LaranailSettingsStore($app, $app->make(ConfigRepository::class)),
-                default => throw new InvalidArgumentException(sprintf(
+                default             => throw new InvalidArgumentException(sprintf(
                     "laranail.authkit.settings.store must be 'config' or 'laranail-settings', got %s. Bind SettingsStoreInterface to use another store.",
                     var_export($store, true),
                 )),
@@ -392,9 +392,9 @@ class AuthKitServiceProvider extends PackageServiceProvider
             // whose userId was an empty string would be worse than no event.
             $user = $event->user;
             $id = match (true) {
-                $user instanceof Model => $user->getKey(),
+                $user instanceof Model           => $user->getKey(),
                 $user instanceof Authenticatable => $user->getAuthIdentifier(),
-                default => null,
+                default                          => null,
             };
 
             if ($id === null || $id === '') {
@@ -579,7 +579,7 @@ class AuthKitServiceProvider extends PackageServiceProvider
         // The guard stores no hash for an account with no password, so the first password set
         // later would be adopted by this session rather than end it.
         if ((string) $user->getAuthPassword() === '') {
-            $request->session()->put('password_hash_'.$name, $guard->hashPasswordForCookie(''));
+            $request->session()->put('password_hash_' . $name, $guard->hashPasswordForCookie(''));
         }
     }
 
@@ -678,17 +678,17 @@ class AuthKitServiceProvider extends PackageServiceProvider
 
         $twoFactorChallenge = fn (Request $request) => Limit::perMinute(
             max(1, (int) $this->app->make(ConfigRepository::class)->get('laranail.authkit.two_factor.challenge_attempts_per_minute', 10)),
-        )->by('authkit:2fa-challenge:'.$request->ip());
+        )->by('authkit:2fa-challenge:' . $request->ip());
 
         // Keyed on the account, so one user cannot spend another's allowance behind a shared IP --
         // and falling back to the address only when there is no authenticated user.
         $passwordless = fn (Request $request) => Limit::perMinute(
             max(1, (int) $this->app->make(ConfigRepository::class)->get('laranail.authkit.passwordless.attempts_per_minute', 5)),
-        )->by('authkit:passwordless:'.$request->ip());
+        )->by('authkit:passwordless:' . $request->ip());
 
         $oneTimeCodeSend = fn (Request $request) => Limit::perMinute(
             max(1, (int) $this->app->make(ConfigRepository::class)->get('laranail.authkit.one_time_code.sends_per_minute', 5)),
-        )->by('authkit:code-send:'.$this->rateLimitSubject($request));
+        )->by('authkit:code-send:' . $this->rateLimitSubject($request));
 
         $limiter->for('laranail-authkit-two-factor-challenge', $this->forwardingLimit($limiter, 'authkit-two-factor-challenge', $twoFactorChallenge));
         $limiter->for('laranail-authkit-passwordless', $this->forwardingLimit($limiter, 'authkit-passwordless', $passwordless));
@@ -740,7 +740,7 @@ class AuthKitServiceProvider extends PackageServiceProvider
     {
         $config = $this->app->make(ConfigRepository::class);
         $key = property_exists($event, 'key') && is_string($event->key) ? $event->key : '';
-        $prefix = Services\LaranailSettingsStore::prefix($config).'.';
+        $prefix = Services\LaranailSettingsStore::prefix($config) . '.';
 
         if ($config->get('laranail.authkit.settings.store') !== 'laranail-settings' || ! str_starts_with($key, $prefix)) {
             return;
@@ -748,7 +748,7 @@ class AuthKitServiceProvider extends PackageServiceProvider
 
         $path = substr($key, strlen($prefix));
         $throttle = preg_match('/^throttles\.([a-z0-9_]+)\.(?:max_attempts|decay_minutes)$/', $path, $match) === 1
-            && is_array($config->get('laranail.authkit.throttles.'.$match[1]));
+            && is_array($config->get('laranail.authkit.throttles.' . $match[1]));
 
         if (PolicySetting::tryFrom($path) === null && ! $throttle) {
             return;
@@ -815,7 +815,7 @@ class AuthKitServiceProvider extends PackageServiceProvider
             $router = $this->app->make(Router::class);
             $views = (bool) $config->get('fortify.views');
             $guard = (string) $config->get('fortify.guard');
-            $auth = $config->get('fortify.auth_middleware', 'auth').':'.$guard;
+            $auth = $config->get('fortify.auth_middleware', 'auth') . ':' . $guard;
             $verifies = Features::enabled(Features::emailVerification());
 
             $taken = [];
@@ -824,7 +824,7 @@ class AuthKitServiceProvider extends PackageServiceProvider
 
                 if ($name !== '' && ! str_starts_with($name, AuthKit::apiRouteNamePrefix())) {
                     foreach (['verification.verify', 'verification.notice', 'password.reset'] as $wanted) {
-                        if ($name === $wanted || str_ends_with($name, '.'.$wanted)) {
+                        if ($name === $wanted || str_ends_with($name, '.' . $wanted)) {
                             $taken[$wanted] = true;
                         }
                     }
@@ -834,7 +834,7 @@ class AuthKitServiceProvider extends PackageServiceProvider
             $router->group(['middleware' => $config->get('fortify.middleware', ['web'])], static function () use ($router, $taken, $views, $guard, $auth, $verifies, $config): void {
                 if ($verifies && ! isset($taken['verification.verify'])) {
                     $router->get(RoutePath::for('verification.verify', '/email/verify/{id}/{hash}'), [VerifyEmailController::class, '__invoke'])
-                        ->middleware([$auth, 'signed', 'throttle:'.$config->get('fortify.limiters.verification', '6,1')])
+                        ->middleware([$auth, 'signed', 'throttle:' . $config->get('fortify.limiters.verification', '6,1')])
                         ->name('verification.verify');
                 }
 
@@ -846,7 +846,7 @@ class AuthKitServiceProvider extends PackageServiceProvider
 
                 if ($views && Features::enabled(Features::resetPasswords()) && ! isset($taken['password.reset'])) {
                     $router->get(RoutePath::for('password.reset', '/reset-password/{token}'), [NewPasswordController::class, 'create'])
-                        ->middleware(['guest:'.$guard])
+                        ->middleware(['guest:' . $guard])
                         ->name('password.reset');
                 }
             });

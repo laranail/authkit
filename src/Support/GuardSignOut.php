@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Simtabi\Laranail\AuthKit\Support;
 
 use Illuminate\Auth\SessionGuard;
-use Illuminate\Contracts\Auth\StatefulGuard;
 use Illuminate\Contracts\Session\Session;
+use Illuminate\Contracts\Auth\StatefulGuard;
 
 /**
  * Ends one guard's sign-in in a browser session that may hold others.
@@ -48,9 +48,9 @@ final readonly class GuardSignOut
     {
         $session->forget([
             SessionStamp::key($name),
-            'password_hash_'.$name,
+            'password_hash_' . $name,
             AuthKit::TWO_FACTOR_VERIFIED,
-            AuthKit::TWO_FACTOR_VERIFIED_FOR.'.'.$name,
+            AuthKit::TWO_FACTOR_VERIFIED_FOR . '.' . $name,
             'url.intended',
         ]);
 

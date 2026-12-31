@@ -5,16 +5,16 @@ declare(strict_types=1);
 namespace Simtabi\Laranail\AuthKit\Http\Middleware;
 
 use Closure;
-use Illuminate\Auth\AuthenticationException;
-use Illuminate\Auth\SessionGuard;
-use Illuminate\Contracts\Session\Middleware\AuthenticatesSessions;
-use Illuminate\Contracts\Session\Session;
 use Illuminate\Http\Request;
+use Illuminate\Auth\SessionGuard;
+use Illuminate\Contracts\Session\Session;
+use Illuminate\Auth\AuthenticationException;
 use Simtabi\Laranail\AuthKit\Support\AuthKit;
+use Symfony\Component\HttpFoundation\Response;
 use Simtabi\Laranail\AuthKit\Support\GuardSignOut;
 use Simtabi\Laranail\AuthKit\Support\SessionGuards;
 use Simtabi\Laranail\AuthKit\Support\SessionRevocations;
-use Symfony\Component\HttpFoundation\Response;
+use Illuminate\Contracts\Session\Middleware\AuthenticatesSessions;
 
 /**
  * Ends a browser session whose account's password has changed, or whose sessions were revoked.
@@ -68,7 +68,7 @@ final readonly class AuthenticateSessions implements AuthenticatesSessions
             // must not carry on once somebody, perhaps the address's real owner, sets one.
             $passwordHash = (string) $user->getAuthPassword();
 
-            $key = 'password_hash_'.$name;
+            $key = 'password_hash_' . $name;
             $stored = $session->get($key);
 
             // A session signed in before this middleware was enabled has no hash to compare.
@@ -111,7 +111,7 @@ final readonly class AuthenticateSessions implements AuthenticatesSessions
                 continue;
             }
 
-            $session->put('password_hash_'.$name, $guard->hashPasswordForCookie((string) $user->getAuthPassword()));
+            $session->put('password_hash_' . $name, $guard->hashPasswordForCookie((string) $user->getAuthPassword()));
         }
 
         return $response;
@@ -138,8 +138,8 @@ final readonly class AuthenticateSessions implements AuthenticatesSessions
     }
 
     /**
-     * @param  array<string, SessionGuard>  $guards
-     * @param  array{guard: string, user_id: string}  $pending
+     * @param array<string, SessionGuard> $guards
+     * @param array{guard: string, user_id: string} $pending
      */
     private function passwordDigest(array $guards, array $pending): ?string
     {
@@ -149,8 +149,8 @@ final readonly class AuthenticateSessions implements AuthenticatesSessions
     }
 
     /**
-     * @param  array<string, SessionGuard>  $guards
-     * @param  array{guard: string, user_id: string}|null  $pending
+     * @param array<string, SessionGuard> $guards
+     * @param array{guard: string, user_id: string}|null $pending
      */
     private function endStalePendingSecondFactor(Session $session, array $guards, ?array $pending): void
     {

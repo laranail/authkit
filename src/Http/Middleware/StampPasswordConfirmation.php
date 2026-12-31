@@ -6,8 +6,8 @@ namespace Simtabi\Laranail\AuthKit\Http\Middleware;
 
 use Closure;
 use Illuminate\Http\Request;
-use Simtabi\Laranail\AuthKit\Support\PasswordConfirmationStamp;
 use Symfony\Component\HttpFoundation\Response;
+use Simtabi\Laranail\AuthKit\Support\PasswordConfirmationStamp;
 
 /** On the `web` group: whatever confirms a password during a request, the guard it was on is kept. */
 final readonly class StampPasswordConfirmation

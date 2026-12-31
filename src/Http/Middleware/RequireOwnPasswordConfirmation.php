@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Simtabi\Laranail\AuthKit\Http\Middleware;
 
+use Illuminate\Contracts\Routing\UrlGenerator;
 use Illuminate\Auth\Middleware\RequirePassword;
 use Illuminate\Contracts\Routing\ResponseFactory;
-use Illuminate\Contracts\Routing\UrlGenerator;
 use Simtabi\Laranail\AuthKit\Support\PasswordConfirmationStamp;
 
 /** Laravel's `password.confirm`, refusing a confirmation another guard or account gave. */

@@ -4,16 +4,16 @@ declare(strict_types=1);
 
 namespace Simtabi\Laranail\AuthKit\Actions;
 
-use Illuminate\Contracts\Auth\Authenticatable;
-use Illuminate\Contracts\Auth\Factory as AuthFactory;
-use Illuminate\Contracts\Events\Dispatcher;
-use Illuminate\Contracts\Session\Session;
 use Illuminate\Http\Request;
-use Simtabi\Laranail\AuthKit\Contracts\LogoutUserInterface;
-use Simtabi\Laranail\AuthKit\Events\SessionLoggedOut;
+use Illuminate\Contracts\Session\Session;
+use Illuminate\Contracts\Events\Dispatcher;
+use Illuminate\Contracts\Auth\Authenticatable;
 use Simtabi\Laranail\AuthKit\Support\AccountKey;
 use Simtabi\Laranail\AuthKit\Support\GuardSignOut;
 use Simtabi\Laranail\AuthKit\Support\SessionGuards;
+use Illuminate\Contracts\Auth\Factory as AuthFactory;
+use Simtabi\Laranail\AuthKit\Events\SessionLoggedOut;
+use Simtabi\Laranail\AuthKit\Contracts\LogoutUserInterface;
 
 class LogoutUser implements LogoutUserInterface
 {

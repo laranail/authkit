@@ -4,24 +4,24 @@ declare(strict_types=1);
 
 namespace Simtabi\Laranail\AuthKit\Services;
 
-use Illuminate\Contracts\Auth\Authenticatable;
-use Illuminate\Contracts\Cache\Repository as Cache;
-use Illuminate\Contracts\Config\Repository;
-use Illuminate\Contracts\Hashing\Hasher;
-use Illuminate\Database\Eloquent\Model;
-use Illuminate\Http\Request;
-use Illuminate\Validation\ValidationException;
 use SensitiveParameter;
-use Simtabi\Laranail\AuthKit\Contracts\AccountLockoutInterface;
-use Simtabi\Laranail\AuthKit\Contracts\OneTimeCodeLimitsInterface;
-use Simtabi\Laranail\AuthKit\Contracts\OneTimeCodesInterface;
-use Simtabi\Laranail\AuthKit\Contracts\PasswordConfirmationsInterface;
-use Simtabi\Laranail\AuthKit\Contracts\PasswordNormalizerInterface;
-use Simtabi\Laranail\AuthKit\Contracts\TwoFactorAuthenticationInterface;
-use Simtabi\Laranail\AuthKit\Enums\OneTimeCodePurpose;
-use Simtabi\Laranail\AuthKit\Enums\TwoFactorMethod;
+use Illuminate\Http\Request;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Contracts\Hashing\Hasher;
+use Illuminate\Contracts\Config\Repository;
+use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Validation\ValidationException;
 use Simtabi\Laranail\AuthKit\Support\CurrentGuard;
+use Illuminate\Contracts\Cache\Repository as Cache;
+use Simtabi\Laranail\AuthKit\Enums\TwoFactorMethod;
+use Simtabi\Laranail\AuthKit\Enums\OneTimeCodePurpose;
+use Simtabi\Laranail\AuthKit\Contracts\OneTimeCodesInterface;
+use Simtabi\Laranail\AuthKit\Contracts\AccountLockoutInterface;
 use Simtabi\Laranail\AuthKit\Support\PasswordConfirmationStamp;
+use Simtabi\Laranail\AuthKit\Contracts\OneTimeCodeLimitsInterface;
+use Simtabi\Laranail\AuthKit\Contracts\PasswordNormalizerInterface;
+use Simtabi\Laranail\AuthKit\Contracts\PasswordConfirmationsInterface;
+use Simtabi\Laranail\AuthKit\Contracts\TwoFactorAuthenticationInterface;
 
 final class PasswordConfirmations implements PasswordConfirmationsInterface
 {
@@ -169,6 +169,6 @@ final class PasswordConfirmations implements PasswordConfirmationsInterface
             return null;
         }
 
-        return 'laranail-authkit:password-confirmed:'.hash('sha256', $token::class.'|'.$id);
+        return 'laranail-authkit:password-confirmed:' . hash('sha256', $token::class . '|' . $id);
     }
 }

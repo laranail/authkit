@@ -20,12 +20,13 @@ final class SessionStamp
 
     public static function key(string $guard): string
     {
-        return self::KEY.':'.$guard;
+        return self::KEY . ':' . $guard;
     }
 
     /**
-     * @param  bool  $adoptShared  take over the stamp written before guards had their own, so a live
-     *                             session keeps its clock and its lock
+     * @param bool $adoptShared take over the stamp written before guards had their own, so a live
+     *                          session keeps its clock and its lock
+     *
      * @return array{key: string, started_at: int}|null
      */
     public static function read(Session $session, string $guard, bool $adoptShared = false): ?array

@@ -5,12 +5,12 @@ declare(strict_types=1);
 namespace Simtabi\Laranail\AuthKit\Http\Middleware;
 
 use Closure;
-use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Simtabi\Laranail\AuthKit\Contracts\TwoFactorAuthenticationInterface;
+use Illuminate\Http\JsonResponse;
 use Simtabi\Laranail\AuthKit\Support\AuthKit;
-use Simtabi\Laranail\AuthKit\Support\CurrentGuard;
 use Symfony\Component\HttpFoundation\Response;
+use Simtabi\Laranail\AuthKit\Support\CurrentGuard;
+use Simtabi\Laranail\AuthKit\Contracts\TwoFactorAuthenticationInterface;
 
 final class RequireTwoFactorAuthentication
 {

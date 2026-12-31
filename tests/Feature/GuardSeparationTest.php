@@ -3,16 +3,16 @@
 declare(strict_types=1);
 
 use Illuminate\Http\Request;
+use Workbench\App\Models\User;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\RateLimiter;
+use Simtabi\Laranail\AuthKit\Support\AuthKit;
 use Simtabi\Laranail\AuthKit\Actions\LogoutUser;
+use Simtabi\Laranail\Package\Tools\Testing\TestCredentials;
 use Simtabi\Laranail\AuthKit\Contracts\SessionStatesInterface;
 use Simtabi\Laranail\AuthKit\Contracts\TwoFactorAuthenticationInterface;
-use Simtabi\Laranail\AuthKit\Support\AuthKit;
-use Simtabi\Laranail\Package\Tools\Testing\TestCredentials;
-use Workbench\App\Models\User;
 
 /*
  * One browser, two guards, one Laravel session: whatever one guard proves, unlocks or ends must

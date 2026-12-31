@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Simtabi\Laranail\AuthKit\Support;
 
-use Illuminate\Contracts\Auth\Factory as AuthFactory;
 use Illuminate\Contracts\Session\Session;
+use Illuminate\Contracts\Auth\Factory as AuthFactory;
 
 /**
  * Who a password confirmation was given by.
@@ -63,7 +63,7 @@ final readonly class PasswordConfirmationStamp
 
         return [
             'guard' => $this->current->sessionGuardFor($user) ?? $this->current->name(),
-            'id' => (string) $user->getAuthIdentifier(),
+            'id'    => (string) $user->getAuthIdentifier(),
         ];
     }
 }

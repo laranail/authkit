@@ -5,17 +5,17 @@ declare(strict_types=1);
 namespace Simtabi\Laranail\AuthKit\Support;
 
 use Closure;
-use Illuminate\Contracts\Auth\Authenticatable;
+use RuntimeException;
+use InvalidArgumentException;
 use Illuminate\Contracts\Session\Session;
 use Illuminate\Validation\Rules\Password;
-use InvalidArgumentException;
-use RuntimeException;
-use Simtabi\Laranail\AuthKit\Contracts\AuthKitSettingsInterface;
+use Illuminate\Contracts\Auth\Authenticatable;
 use Simtabi\Laranail\AuthKit\Enums\PolicySetting;
-use Simtabi\Laranail\AuthKit\Providers\AuthKitServiceProvider;
 use Simtabi\Laranail\AuthKit\Rules\TurnstileRule;
-use Simtabi\Laranail\Password\Domain\Contracts\PasswordScorer;
 use Simtabi\Laranail\Password\Rules\StrongPassword;
+use Simtabi\Laranail\AuthKit\Providers\AuthKitServiceProvider;
+use Simtabi\Laranail\Password\Domain\Contracts\PasswordScorer;
+use Simtabi\Laranail\AuthKit\Contracts\AuthKitSettingsInterface;
 
 class AuthKit
 {
@@ -123,7 +123,7 @@ class AuthKit
      * The resolver is consulted at read time rather than copied at boot, so a value changed after
      * the container has booted is still honoured. Returning null defers to this package's config.
      *
-     * @param  (Closure(string): ?string)|null  $resolver
+     * @param (Closure(string): ?string)|null $resolver
      */
     public static function resolveRedirectsUsing(?Closure $resolver): void
     {
@@ -187,13 +187,13 @@ class AuthKit
     public static function markTwoFactorVerified(Session $session, string $guard, Authenticatable $user): void
     {
         $session->put(self::TWO_FACTOR_VERIFIED, true);
-        $session->put(self::TWO_FACTOR_VERIFIED_FOR.'.'.$guard, (string) $user->getAuthIdentifier());
+        $session->put(self::TWO_FACTOR_VERIFIED_FOR . '.' . $guard, (string) $user->getAuthIdentifier());
     }
 
     /** The bare flag of an older sign-in counts only where one session guard is configured. */
     public static function twoFactorVerified(Session $session, string $guard, Authenticatable $user): bool
     {
-        if ($session->get(self::TWO_FACTOR_VERIFIED_FOR.'.'.$guard) === (string) $user->getAuthIdentifier()) {
+        if ($session->get(self::TWO_FACTOR_VERIFIED_FOR . '.' . $guard) === (string) $user->getAuthIdentifier()) {
             return true;
         }
 
@@ -274,7 +274,7 @@ class AuthKit
     {
         $middleware = AuthKitServiceProvider::TOKEN_ABILITY_MIDDLEWARE;
 
-        return $abilities === [] ? $middleware : $middleware.':'.implode(',', $abilities);
+        return $abilities === [] ? $middleware : $middleware . ':' . implode(',', $abilities);
     }
 
     /**
@@ -325,14 +325,14 @@ class AuthKit
             $applied = Password::default()->appliedRules();
 
             return [
-                'policy' => 'application',
-                'min_length' => (int) $applied['min'],
-                'max_length' => is_int($applied['max']) ? $applied['max'] : null,
+                'policy'          => 'application',
+                'min_length'      => (int) $applied['min'],
+                'max_length'      => is_int($applied['max']) ? $applied['max'] : null,
                 'checks_breached' => (bool) $applied['uncompromised'],
-                'mixed_case' => (bool) $applied['mixedCase'],
-                'letters' => (bool) $applied['letters'],
-                'numbers' => (bool) $applied['numbers'],
-                'symbols' => (bool) $applied['symbols'],
+                'mixed_case'      => (bool) $applied['mixedCase'],
+                'letters'         => (bool) $applied['letters'],
+                'numbers'         => (bool) $applied['numbers'],
+                'symbols'         => (bool) $applied['symbols'],
                 'scores_strength' => self::scoresPasswordStrength(),
             ];
         }
@@ -340,14 +340,14 @@ class AuthKit
         $policy = self::nistPolicy();
 
         return [
-            'policy' => 'nist',
-            'min_length' => $policy->minLength,
-            'max_length' => $policy->maxLength,
+            'policy'          => 'nist',
+            'min_length'      => $policy->minLength,
+            'max_length'      => $policy->maxLength,
             'checks_breached' => $policy->checkBreached,
-            'mixed_case' => false,
-            'letters' => false,
-            'numbers' => false,
-            'symbols' => false,
+            'mixed_case'      => false,
+            'letters'         => false,
+            'numbers'         => false,
+            'symbols'         => false,
             'scores_strength' => self::scoresPasswordStrength(),
         ];
     }
@@ -435,7 +435,7 @@ class AuthKit
             $guards[] = (string) config(key: 'laranail.authkit-oauth.passport.guard', default: 'passport');
         }
 
-        return 'auth:'.implode(',', array_unique($guards ?: ['sanctum']));
+        return 'auth:' . implode(',', array_unique($guards ?: ['sanctum']));
     }
 
     public static function redirect(string $key, string $default = '/'): string
@@ -517,7 +517,7 @@ class AuthKit
      * the package's generators now read one policy, where two packages could each be configured
      * correctly and still disagree.
      *
-     * @param  list<string>  $contextFields
+     * @param list<string> $contextFields
      */
     private static function strengthRule(array $contextFields): StrongPassword
     {

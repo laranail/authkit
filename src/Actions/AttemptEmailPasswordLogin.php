@@ -4,29 +4,29 @@ declare(strict_types=1);
 
 namespace Simtabi\Laranail\AuthKit\Actions;
 
-use Illuminate\Auth\EloquentUserProvider;
+use NoDiscard;
+use SensitiveParameter;
+use Illuminate\Http\Request;
 use Illuminate\Cache\RateLimiter;
-use Illuminate\Contracts\Auth\Authenticatable;
-use Illuminate\Contracts\Auth\Factory as AuthFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Contracts\Hashing\Hasher;
+use Illuminate\Auth\EloquentUserProvider;
 use Illuminate\Contracts\Auth\UserProvider;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Contracts\Events\Dispatcher;
-use Illuminate\Contracts\Hashing\Hasher;
-use Illuminate\Database\Eloquent\Model;
-use Illuminate\Http\Request;
-use NoDiscard;
-use SensitiveParameter;
+use Simtabi\Laranail\AuthKit\Support\AuthKit;
+use Illuminate\Contracts\Auth\Authenticatable;
+use Simtabi\Laranail\AuthKit\Enums\AuthStatus;
+use Simtabi\Laranail\AuthKit\Support\AuthResult;
+use Illuminate\Contracts\Auth\Factory as AuthFactory;
+use Simtabi\Laranail\AuthKit\Support\EmailVerification;
+use Simtabi\Laranail\AuthKit\Events\AuthenticationFailed;
 use Simtabi\Laranail\AuthKit\Contracts\AccountLockoutInterface;
-use Simtabi\Laranail\AuthKit\Contracts\AttemptEmailPasswordLoginInterface;
 use Simtabi\Laranail\AuthKit\Contracts\LoginRiskAssessorInterface;
-use Simtabi\Laranail\AuthKit\Contracts\PasswordChangeRequirementsInterface;
 use Simtabi\Laranail\AuthKit\Contracts\PasswordNormalizerInterface;
 use Simtabi\Laranail\AuthKit\Contracts\TwoFactorAuthenticationInterface;
-use Simtabi\Laranail\AuthKit\Enums\AuthStatus;
-use Simtabi\Laranail\AuthKit\Events\AuthenticationFailed;
-use Simtabi\Laranail\AuthKit\Support\AuthKit;
-use Simtabi\Laranail\AuthKit\Support\AuthResult;
-use Simtabi\Laranail\AuthKit\Support\EmailVerification;
+use Simtabi\Laranail\AuthKit\Contracts\AttemptEmailPasswordLoginInterface;
+use Simtabi\Laranail\AuthKit\Contracts\PasswordChangeRequirementsInterface;
 
 class AttemptEmailPasswordLogin implements AttemptEmailPasswordLoginInterface
 {
@@ -50,7 +50,7 @@ class AttemptEmailPasswordLogin implements AttemptEmailPasswordLoginInterface
         $password = (string) $request->input('password');
         $ip = $request->ip();
 
-        $key = 'login:'.$guard.':'.mb_strtolower(string: $identifier).':'.($ip ?? '_');
+        $key = 'login:' . $guard . ':' . mb_strtolower(string: $identifier) . ':' . ($ip ?? '_');
         $maxAttempts = (int) $this->config->get(key: 'laranail.authkit.rate_limit.max_attempts', default: 5);
         $decaySeconds = (int) $this->config->get(key: 'laranail.authkit.rate_limit.decay_minutes', default: 1) * 60;
 
@@ -83,9 +83,9 @@ class AttemptEmailPasswordLogin implements AttemptEmailPasswordLoginInterface
             $this->events->dispatch(new AuthenticationFailed(
                 $guard,
                 match ($result->status) {
-                    AuthStatus::Locked => 'locked',
+                    AuthStatus::Locked      => 'locked',
                     AuthStatus::Unconfirmed => 'email_unconfirmed',
-                    default => 'invalid_credentials',
+                    default                 => 'invalid_credentials',
                 },
             ));
         }
@@ -128,7 +128,7 @@ class AttemptEmailPasswordLogin implements AttemptEmailPasswordLoginInterface
 
         // Keyed on the account, not on the address or the IP: the mailbox is what is being spared,
         // and an account reachable from several addresses is still one mailbox per account here.
-        $key = 'authkit:verification-resend:'.$user::class.'|'.$user->getAuthIdentifier();
+        $key = 'authkit:verification-resend:' . $user::class . '|' . $user->getAuthIdentifier();
 
         if ($cooldown > 0 && $this->limiter->tooManyAttempts(key: $key, maxAttempts: 1)) {
             return AuthResult::unconfirmed($user, resendAvailableInSeconds: $this->limiter->availableIn(key: $key));
