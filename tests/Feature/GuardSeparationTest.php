@@ -187,3 +187,17 @@ it('gives two populations with the same id their own rate limits', function (): 
 
     expect($limit($admin))->not->toBe($limit($this->web));
 });
+
+it('leaves an over-age page to its own route to refuse, and takes no replayed remember cookie', function (): void {
+    config()->set('laranail.authkit.sessions.absolute_lifetime_minutes', 60);
+    $response = $this->get('/_web/signin?remember=1');
+    $recaller = $response->getCookie(Auth::guard('web')->getRecallerName());
+    $this->get('/_plain')->assertSee('web');
+
+    $this->travel(61)->minutes();
+    $this->get('/_plain')->assertOk()->assertSee('guest');
+
+    session()->flush();
+    Auth::forgetGuards();
+    $this->withCookie($recaller->getName(), $recaller->getValue())->get('/_plain')->assertSee('guest');
+});

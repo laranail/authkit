@@ -10,11 +10,9 @@ use Illuminate\Auth\SessionGuard;
 use Illuminate\Contracts\Session\Middleware\AuthenticatesSessions;
 use Illuminate\Contracts\Session\Session;
 use Illuminate\Http\Request;
-use Illuminate\Routing\Route;
 use Simtabi\Laranail\AuthKit\Support\AuthKit;
 use Simtabi\Laranail\AuthKit\Support\GuardSignOut;
 use Simtabi\Laranail\AuthKit\Support\SessionGuards;
-use Simtabi\Laranail\AuthKit\Support\SessionLifetime;
 use Simtabi\Laranail\AuthKit\Support\SessionRevocations;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -38,7 +36,6 @@ final readonly class AuthenticateSessions implements AuthenticatesSessions
     public function __construct(
         private SessionGuards $guards,
         private SessionRevocations $revocations,
-        private SessionLifetime $lifetime,
         private GuardSignOut $signOut,
     ) {}
 
@@ -61,8 +58,7 @@ final readonly class AuthenticateSessions implements AuthenticatesSessions
                 continue;
             }
 
-            if ($this->revocations->revoked($session, $name, $user)
-                || (! $this->checksLifetimeItself($request) && $this->lifetime->ended($session, $name))) {
+            if ($this->revocations->revoked($session, $name, $user)) {
                 $expired[$name] = $guard;
 
                 continue;
@@ -119,26 +115,6 @@ final readonly class AuthenticateSessions implements AuthenticatesSessions
         }
 
         return $response;
-    }
-
-    /**
-     * Whether the route has the session lock, which ends an over-age session itself and says why.
-     */
-    private function checksLifetimeItself(Request $request): bool
-    {
-        $route = $request->route();
-
-        if (! $route instanceof Route) {
-            return false;
-        }
-
-        foreach ($route->gatherMiddleware() as $middleware) {
-            if (is_string($middleware) && ($middleware === AuthKit::unlockedMiddleware() || str_ends_with($middleware, '\\RequireUnlockedSession'))) {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     /**

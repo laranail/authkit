@@ -29,6 +29,7 @@ use Illuminate\Database\Events\MigrationStarted;
 use Illuminate\Http\Client\Factory;
 use Illuminate\Http\Request;
 use Illuminate\Notifications\Messages\MailMessage;
+use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Routing\Router;
 use InvalidArgumentException;
 use Laravel\Fortify\Actions\AttemptToAuthenticate;
@@ -56,6 +57,7 @@ use Simtabi\Laranail\AuthKit\Events\PolicySettingChanged;
 use Simtabi\Laranail\AuthKit\Http\Middleware\AuthenticateSessions;
 use Simtabi\Laranail\AuthKit\Http\Middleware\AuthorizeForGuard;
 use Simtabi\Laranail\AuthKit\Http\Middleware\DeprecatedTwoFactorAlias;
+use Simtabi\Laranail\AuthKit\Http\Middleware\EndOverAgeSessions;
 use Simtabi\Laranail\AuthKit\Http\Middleware\RequireActiveAccount;
 use Simtabi\Laranail\AuthKit\Http\Middleware\RequireOwnPasswordConfirmation;
 use Simtabi\Laranail\AuthKit\Http\Middleware\RequirePasswordChange;
@@ -442,10 +444,23 @@ class AuthKitServiceProvider extends PackageServiceProvider
         $this->app->booted(function (): void {
             $router = $this->app->make('router');
 
-            if ($router->hasMiddlewareGroup('web')) {
-                $router->pushMiddlewareToGroup('web', AuthenticateSessions::class);
-                $router->pushMiddlewareToGroup('web', StampPasswordConfirmation::class);
+            if (! $router->hasMiddlewareGroup('web')) {
+                return;
             }
+
+            $router->pushMiddlewareToGroup('web', AuthenticateSessions::class);
+
+            // Ahead of SubstituteBindings, which puts it ahead of the route's `auth` too: Laravel
+            // sorts `auth` to just before the bindings.
+            $group = $router->getMiddlewareGroups()['web'];
+
+            if (! in_array(EndOverAgeSessions::class, $group, true)) {
+                $at = array_search(SubstituteBindings::class, $group, true);
+                array_splice($group, $at === false ? count($group) : (int) $at, 0, [EndOverAgeSessions::class]);
+                $router->middlewareGroup('web', $group);
+            }
+
+            $router->pushMiddlewareToGroup('web', StampPasswordConfirmation::class);
         });
 
         $router = $this->app->make('router');
