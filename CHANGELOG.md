@@ -13,6 +13,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Passwordless sign-in told a registered address from an unregistered one: only the registered one ran out of code guesses (429), and a locked account answered 429 to a wrong code. Both now share the same guess budget, and the lock is reported only to someone presenting the right code.
 - Password sign-in answered faster for an address with no account, or an account with no password, than for a wrong password, because nothing was hashed. It now does the work of one hash in both cases.
 - Account lockout told a registered identifier from an unregistered one through its spellings: after locking `ama@…`, `AMA@…` (or an accented spelling on an accent-insensitive database) answered differently. A spelling in another case is now looked up lowercased, and a row matched only through the database collation is not that account.
+- An email change left the account's other browsers signed in on every session driver but `database`, where no password hash changes and there are no rows to delete. They are now signed out on their next request.
+- A browser signed in to an account with no password stayed signed in after one was set, such as by the address's owner resetting it. It is now signed out.
 
 ### Changed
 

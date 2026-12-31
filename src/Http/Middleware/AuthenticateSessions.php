@@ -10,10 +10,11 @@ use Illuminate\Auth\SessionGuard;
 use Illuminate\Auth\AuthenticationException;
 use Symfony\Component\HttpFoundation\Response;
 use Simtabi\Laranail\AuthKit\Support\SessionGuards;
+use Simtabi\Laranail\AuthKit\Support\SessionRevocations;
 use Illuminate\Contracts\Session\Middleware\AuthenticatesSessions;
 
 /**
- * Ends a browser session whose account's password has changed.
+ * Ends a browser session whose account's password has changed, or whose sessions were revoked.
  *
  * Laravel's `auth.session` middleware does this by comparing the password hash stored in the
  * session with the account's current one, but it checks only the default guard. On a multi-guard
@@ -26,7 +27,10 @@ use Illuminate\Contracts\Session\Middleware\AuthenticatesSessions;
  */
 final readonly class AuthenticateSessions implements AuthenticatesSessions
 {
-    public function __construct(private SessionGuards $guards) {}
+    public function __construct(
+        private SessionGuards $guards,
+        private SessionRevocations $revocations,
+    ) {}
 
     public function handle(Request $request, Closure $next): Response
     {
@@ -45,11 +49,15 @@ final readonly class AuthenticateSessions implements AuthenticatesSessions
                 continue;
             }
 
-            $passwordHash = $user->getAuthPassword();
+            if ($this->revocations->revoked($session, $name, $user)) {
+                $expired[$name] = $guard;
 
-            if (! is_string($passwordHash) || $passwordHash === '') {
                 continue;
             }
+
+            // An account with no password is compared too, as the hash of nothing: the session
+            // must not carry on once somebody, perhaps the address's real owner, sets one.
+            $passwordHash = (string) $user->getAuthPassword();
 
             $key = 'password_hash_' . $name;
             $stored = $session->get($key);
@@ -90,11 +98,7 @@ final readonly class AuthenticateSessions implements AuthenticatesSessions
                 continue;
             }
 
-            $passwordHash = $user->getAuthPassword();
-
-            if (is_string($passwordHash) && $passwordHash !== '') {
-                $session->put('password_hash_' . $name, $guard->hashPasswordForCookie($passwordHash));
-            }
+            $session->put('password_hash_' . $name, $guard->hashPasswordForCookie((string) $user->getAuthPassword()));
         }
 
         return $response;

@@ -302,6 +302,7 @@ class AuthKitServiceProvider extends PackageServiceProvider
             $sessions = $this->app->make(Contracts\SessionStatesInterface::class);
             // A browser's lock and lifetime start afresh at every sign-in.
             $sessions->signedIn($request);
+            $this->stampSession($request, $event->user, $event->guard);
             // Name the owner population in the session payload, so browser-session queries distinguish
             // models/guards sharing a numeric id without changing the framework's sessions schema.
             $this->app->make(\Simtabi\Laranail\AuthKit\Support\SessionOwner::class)->remember($request, $event->user, $event->guard);
@@ -476,6 +477,24 @@ class AuthKitServiceProvider extends PackageServiceProvider
             guard: MigrationGuards::forOperation(...),
             defaultConsequence: 'laranail/authkit::guard.consequences.default',
         ), 'handle']);
+    }
+
+    /** What a browser session is compared against on later requests, written as it signs in. */
+    private function stampSession(\Illuminate\Http\Request $request, \Illuminate\Contracts\Auth\Authenticatable $user, string $name): void
+    {
+        $guard = $this->app->make(AuthFactory::class)->guard($name);
+
+        if (! $request->hasSession() || ! $guard instanceof \Illuminate\Auth\SessionGuard) {
+            return;
+        }
+
+        $this->app->make(\Simtabi\Laranail\AuthKit\Support\SessionRevocations::class)->stamp($request->session(), $name, $user);
+
+        // The guard stores no hash for an account with no password, so the first password set
+        // later would be adopted by this session rather than end it.
+        if ((string) $user->getAuthPassword() === '') {
+            $request->session()->put('password_hash_' . $name, $guard->hashPasswordForCookie(''));
+        }
     }
 
     private function registerVerificationNotification(): void

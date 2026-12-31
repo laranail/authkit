@@ -14,6 +14,9 @@ use Illuminate\Validation\ValidationException;
 use Illuminate\Contracts\Translation\Translator;
 use Illuminate\Notifications\AnonymousNotifiable;
 use Simtabi\Laranail\AuthKit\Events\EmailChanged;
+use Simtabi\Laranail\AuthKit\Support\AccountKey;
+use Simtabi\Laranail\AuthKit\Support\SessionGuards;
+use Simtabi\Laranail\AuthKit\Support\SessionRevocations;
 use Simtabi\Laranail\AuthKit\Enums\SecurityChange;
 use Illuminate\Contracts\Cache\Repository as Cache;
 use Illuminate\Contracts\Config\Repository as Config;
@@ -44,6 +47,9 @@ final class EmailChange implements EmailChangeInterface
         private TokenIssuerRegistryInterface $issuers,
         private BrowserSessionsInterface $sessions,
         private Request $request,
+        private SessionRevocations $revocations,
+        private SessionGuards $sessionGuards,
+        private AccountKey $accounts,
     ) {}
 
     /** Keep the active address unchanged until the new address proves ownership. */
@@ -132,6 +138,9 @@ final class EmailChange implements EmailChangeInterface
                 user: $user,
                 currentSessionId: $this->request->hasSession() ? $this->request->session()->getId() : null,
             );
+            // Rows exist only for the `database` driver; this reaches the other drivers.
+            $this->revocations->revoke($user);
+            $this->keepCurrentBrowser($user);
         }
 
         $this->events->dispatch(new EmailChanged($user::class, (string) $user->getKey()));
@@ -152,6 +161,21 @@ final class EmailChange implements EmailChangeInterface
         });
         if ($removed) {
             $this->events->dispatch(new EmailChangeCancelled($user::class, (string) $user->getKey()));
+        }
+    }
+
+    private function keepCurrentBrowser(Model&Authenticatable $user): void
+    {
+        if (! $this->request->hasSession()) {
+            return;
+        }
+
+        foreach ($this->sessionGuards->all() as $name => $guard) {
+            $signedIn = $guard->user();
+
+            if ($signedIn !== null && $this->accounts->for($signedIn, $name) === $this->accounts->for($user, $name)) {
+                $this->revocations->stamp($this->request->session(), $name, $user);
+            }
         }
     }
 

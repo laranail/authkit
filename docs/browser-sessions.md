@@ -67,7 +67,14 @@ explicitly, such as `guard: 'admin'` from a custom controller. Both halves are n
 what actually stops the other browsers on their next request; deleting the rows is what stops them
 still being listed as active afterwards. A password change performs the same cleanup, and on a
 non-database session driver the package's `web` middleware stack ends other browsers by comparing
-the password hash stored in each session guard with the current password.
+the password hash stored in each session guard with the current password. An account with no
+password is compared as the hash of nothing, so setting its first password ends its other browsers
+too.
+
+A verified email change has no new hash to compare, so it marks the account in the cache and a
+session carrying an older mark is signed out: by the `web` group, and on the package's API routes
+for a first-party SPA. A flushed cache forgets the mark. Routes of your own behind `auth:sanctum`
+alone do not check it; use the `database` session driver where that matters.
 
 ## Signing one device out
 
