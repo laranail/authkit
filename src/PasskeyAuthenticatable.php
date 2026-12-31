@@ -7,6 +7,7 @@ namespace Simtabi\Laranail\AuthKit;
 use Laravel\Passkeys\Passkeys;
 use Laravel\Fortify\Contracts\PasskeyUser;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Simtabi\Laranail\AuthKit\Support\PasskeyOwners;
 use Simtabi\Laranail\AuthKit\Relations\PasskeyMorphMany;
 use Laravel\Passkeys\PasskeyAuthenticatable as BasePasskeyAuthenticatable;
 
@@ -29,6 +30,7 @@ trait PasskeyAuthenticatable
             morphType: 'passkeyable_type',
             foreignKey: 'passkeyable_id',
             localKey: $this->getKeyName(),
+            ownerTypes: PasskeyOwners::types($this),
         );
     }
 }

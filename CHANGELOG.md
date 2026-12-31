@@ -7,6 +7,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Security
+
+- Passkeys belong to the account, not to the class that registered them. With two provider models
+  over one row (`authkit-oauth`'s `PassportUser` beside `User`), deleting or claiming the account
+  through one class left the other's passkeys behind, and each class hid and refused the other's.
+  Models over different tables or connections stay separate. See `docs/upgrading.md`.
+
 ## [0.6.0] - 2026-12-30
 
 A security release. Several changes are breaking: read `docs/upgrading.md` first.

@@ -15,15 +15,22 @@ class PasskeyMorphMany extends HasMany
 
     protected string $morphClass;
 
+    /** @var non-empty-list<string> */
+    protected array $ownerTypes;
+
+    /** @param list<string> $ownerTypes */
     public function __construct(
         Builder $query,
         Model $parent,
         string $morphType,
         string $foreignKey,
         string $localKey,
+        array $ownerTypes = [],
     ) {
         $this->morphType = $morphType;
         $this->morphClass = $parent->getMorphClass();
+        // Reads span every class naming this account; writes record the parent's own.
+        $this->ownerTypes = $ownerTypes ?: [$this->morphClass];
 
         parent::__construct($query, $parent, $foreignKey, $localKey);
     }
@@ -31,7 +38,7 @@ class PasskeyMorphMany extends HasMany
     public function addConstraints()
     {
         if (static::$constraints) {
-            $this->getRelationQuery()->where($this->morphType, $this->morphClass);
+            $this->getRelationQuery()->whereIn($this->morphType, $this->ownerTypes);
 
             parent::addConstraints();
         }
@@ -41,7 +48,7 @@ class PasskeyMorphMany extends HasMany
     {
         parent::addEagerConstraints($models);
 
-        $this->getRelationQuery()->where($this->morphType, $this->morphClass);
+        $this->getRelationQuery()->whereIn($this->morphType, $this->ownerTypes);
     }
 
     public function forceCreate(array $attributes = [])
@@ -69,9 +76,9 @@ class PasskeyMorphMany extends HasMany
 
     public function getRelationExistenceQuery(Builder $query, Builder $parentQuery, $columns = ['*'])
     {
-        return parent::getRelationExistenceQuery($query, $parentQuery, $columns)->where(
+        return parent::getRelationExistenceQuery($query, $parentQuery, $columns)->whereIn(
             $query->qualifyColumn($this->getMorphType()),
-            $this->morphClass,
+            $this->ownerTypes,
         );
     }
 

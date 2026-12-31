@@ -30,6 +30,18 @@ php artisan migrate
 
 Do not publish Fortify's passkey migration tag. Auth Kit owns the polymorphic `passkeys` table, allowing users, administrators, or other authenticatable models to own credentials.
 
+## Two models over one row
+
+An application may have two classes for one account, such as the Passport model
+`laranail/authkit-oauth` recommends beside the Sanctum `User`. A passkey records the class that
+registered it, and Auth Kit treats those classes as one account when each is the `model` of an
+entry in `auth.providers` and they share a connection, table and primary key name. Listing,
+renaming, removing, confirming, signing in, account deletion and account claiming then cover the
+passkeys of both.
+
+Anything else is a separate owner: the same id in another table or on another connection, and a
+class over the same table that no provider names.
+
 ## Relying party and browser client
 
 Configure the relying-party ID and exact allowed browser origins in `config/fortify.php`. They must agree with `APP_URL`, especially for a production HTTPS domain:
