@@ -5,10 +5,10 @@ How a version is cut, and what a release has to carry.
 ## Versioning
 
 Semantic versioning. While pre-1.0 the minor position carries breaking changes, so consumers pin
-with `^0.3`.
+with `^0.7`.
 
-`composer.json` declares `branch-alias` `dev-main → 0.6.x-dev`, so a path or dev checkout satisfies
-a `^0.6` constraint during development.
+`composer.json` declares `branch-alias` `dev-main → 0.7.x-dev`, so a path or dev checkout satisfies
+a `^0.7` constraint during development.
 
 ## Before tagging
 

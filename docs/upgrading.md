@@ -2,7 +2,7 @@
 
 Breaking changes, and what to do about them. Versions not listed here need no action.
 
-**From 0.6.1 to the next release**, read
+**From 0.6.1 to 0.7.0**, read
 [The second security pass](#the-second-security-pass).
 
 **From 0.6.0 to 0.6.1**, read
