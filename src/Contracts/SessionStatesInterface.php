@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Simtabi\Laranail\AuthKit\Contracts;
 
-use SensitiveParameter;
-use Illuminate\Http\Request;
 use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Http\Request;
+use SensitiveParameter;
 use Simtabi\Laranail\AuthKit\Enums\SessionVerdict;
 
 /**
@@ -30,8 +30,10 @@ interface SessionStatesInterface
     /**
      * A browser has just signed in: start its state afresh, so its lifetime counts from now and
      * nothing carries over from an account signed in before it in the same browser.
+     *
+     * `$guard` is the one that signed in, so another guard's state is left alone.
      */
-    public function signedIn(Request $request): void;
+    public function signedIn(Request $request, ?string $guard = null): void;
 
     /** Lock the request's credential now, at the client's request. */
     public function lock(Request $request): void;

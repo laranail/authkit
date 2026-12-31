@@ -4,22 +4,78 @@ declare(strict_types=1);
 
 namespace Simtabi\Laranail\AuthKit\Providers;
 
+use Carbon\CarbonImmutable;
 use Closure;
-use Laravel\Fortify\Fortify;
+use Illuminate\Auth\Events\Failed;
+use Illuminate\Auth\Events\Login;
+use Illuminate\Auth\Events\Verified;
+use Illuminate\Auth\Middleware\RequirePassword;
+use Illuminate\Auth\Notifications\VerifyEmail;
+use Illuminate\Auth\SessionGuard;
+use Illuminate\Cache\RateLimiter;
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Contracts\Auth\Factory as AuthFactory;
+use Illuminate\Contracts\Auth\StatefulGuard;
+use Illuminate\Contracts\Config\Repository as ConfigRepository;
+use Illuminate\Contracts\Events\Dispatcher as EventDispatcher;
+use Illuminate\Contracts\Foundation\Application;
+use Illuminate\Contracts\Notifications\Dispatcher;
+use Illuminate\Contracts\Routing\ResponseFactory;
+use Illuminate\Contracts\Routing\UrlGenerator;
+use Illuminate\Database\DatabaseManager;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Events\MigrationStarted;
+use Illuminate\Http\Client\Factory;
+use Illuminate\Http\Request;
+use Illuminate\Notifications\Messages\MailMessage;
+use Illuminate\Routing\Router;
 use InvalidArgumentException;
+use Laravel\Fortify\Actions\AttemptToAuthenticate;
+use Laravel\Fortify\Actions\ConfirmPassword;
+use Laravel\Fortify\Features;
+use Laravel\Fortify\Fortify;
+use Laravel\Fortify\Http\Controllers\EmailVerificationPromptController;
+use Laravel\Fortify\Http\Controllers\NewPasswordController;
+use Laravel\Fortify\Http\Controllers\VerifyEmailController;
+use Laravel\Fortify\RoutePath;
+use Laravel\Passkeys\Actions\VerifyPasskey;
+use Laravel\Passkeys\Http\Controllers\PasskeyLoginController;
+use Laravel\Passkeys\Http\Controllers\PasskeyRegistrationController;
 use Laravel\Passkeys\Passkeys;
 use Simtabi\Laranail\AuthKit\Actions;
 use Simtabi\Laranail\AuthKit\Channels;
-use Simtabi\Laranail\AuthKit\Services;
+use Simtabi\Laranail\AuthKit\Commands\DoctorCommand;
+use Simtabi\Laranail\AuthKit\Commands\InstallBaseCommand;
+use Simtabi\Laranail\AuthKit\Commands\RequirePasswordChangeCommand;
 use Simtabi\Laranail\AuthKit\Contracts;
-use Simtabi\Laranail\Package\Tools\Package;
+use Simtabi\Laranail\AuthKit\Enums\PolicySetting;
+use Simtabi\Laranail\AuthKit\Events\AuthenticationFailed;
+use Simtabi\Laranail\AuthKit\Events\EmailConfirmed;
+use Simtabi\Laranail\AuthKit\Events\PolicySettingChanged;
+use Simtabi\Laranail\AuthKit\Http\Middleware\AuthenticateSessions;
+use Simtabi\Laranail\AuthKit\Http\Middleware\AuthorizeForGuard;
+use Simtabi\Laranail\AuthKit\Http\Middleware\DeprecatedTwoFactorAlias;
+use Simtabi\Laranail\AuthKit\Http\Middleware\RequireActiveAccount;
+use Simtabi\Laranail\AuthKit\Http\Middleware\RequireOwnPasswordConfirmation;
+use Simtabi\Laranail\AuthKit\Http\Middleware\RequirePasswordChange;
+use Simtabi\Laranail\AuthKit\Http\Middleware\RequirePasswordConfirmation;
+use Simtabi\Laranail\AuthKit\Http\Middleware\RequireTokenAbility;
+use Simtabi\Laranail\AuthKit\Http\Middleware\RequireTwoFactorAuthentication;
+use Simtabi\Laranail\AuthKit\Http\Middleware\RequireUnlockedSession;
+use Simtabi\Laranail\AuthKit\Http\Middleware\StampPasswordConfirmation;
+use Simtabi\Laranail\AuthKit\Listeners\SendSecurityNotices;
 use Simtabi\Laranail\AuthKit\Models\Passkey;
-use Illuminate\Database\Events\MigrationStarted;
-use Illuminate\Contracts\Auth\Factory as AuthFactory;
+use Simtabi\Laranail\AuthKit\Services;
+use Simtabi\Laranail\AuthKit\Support\AccountKey;
+use Simtabi\Laranail\AuthKit\Support\AuthKit;
+use Simtabi\Laranail\AuthKit\Support\CurrentGuard;
 use Simtabi\Laranail\AuthKit\Support\MigrationGuards;
+use Simtabi\Laranail\AuthKit\Support\PasswordConfirmationStamp;
+use Simtabi\Laranail\AuthKit\Support\SessionOwner;
+use Simtabi\Laranail\AuthKit\Support\SessionRevocations;
 use Simtabi\Laranail\Package\Tools\Listeners\GuardMigrations;
-use Illuminate\Contracts\Events\Dispatcher as EventDispatcher;
-use Illuminate\Contracts\Config\Repository as ConfigRepository;
+use Simtabi\Laranail\Package\Tools\Package;
 use Simtabi\Laranail\Package\Tools\Providers\PackageServiceProvider;
 
 class AuthKitServiceProvider extends PackageServiceProvider
@@ -55,9 +111,9 @@ class AuthKitServiceProvider extends PackageServiceProvider
     {
         $package
             ->name('laranail/authkit')
-            ->hasCommand(\Simtabi\Laranail\AuthKit\Commands\DoctorCommand::class)
-            ->hasCommand(\Simtabi\Laranail\AuthKit\Commands\RequirePasswordChangeCommand::class)
-            ->hasCommand(\Simtabi\Laranail\AuthKit\Commands\InstallBaseCommand::class)
+            ->hasCommand(DoctorCommand::class)
+            ->hasCommand(RequirePasswordChangeCommand::class)
+            ->hasCommand(InstallBaseCommand::class)
             ->publish(
                 paths: ['lang' => lang_path('vendor/laranail/authkit')],
                 tag: 'laranail::authkit-translations',
@@ -141,22 +197,22 @@ class AuthKitServiceProvider extends PackageServiceProvider
         // Binding that class to Auth Kit's subclass preserves the route actions while authorizing
         // deletion against the passkey's full polymorphic owner instead of its numeric id alone.
         $this->app->bind(
-            \Laravel\Passkeys\Http\Controllers\PasskeyRegistrationController::class,
+            PasskeyRegistrationController::class,
             \Simtabi\Laranail\AuthKit\Http\Controllers\PasskeyRegistrationController::class,
         );
 
         // The vendor compares a passkey's owner by id alone, at sign-in and at confirmation.
         $this->app->bind(
-            \Laravel\Passkeys\Http\Controllers\PasskeyLoginController::class,
+            PasskeyLoginController::class,
             \Simtabi\Laranail\AuthKit\Http\Controllers\PasskeyLoginController::class,
         );
-        $this->app->bind(\Laravel\Passkeys\Actions\VerifyPasskey::class, static fn (): Actions\VerifyOwnedPasskey => new Actions\VerifyOwnedPasskey);
+        $this->app->bind(VerifyPasskey::class, static fn (): Actions\VerifyOwnedPasskey => new Actions\VerifyOwnedPasskey);
 
         $this->app->singleton(Services\Turnstile::class, function (): Services\Turnstile {
             return new Services\Turnstile(
                 url: (string) config(key: 'laranail.authkit.turnstile.url'),
                 secretKey: (string) config(key: 'laranail.authkit.turnstile.secret_key'),
-                http: $this->app->make(\Illuminate\Http\Client\Factory::class),
+                http: $this->app->make(Factory::class),
             );
         });
         $this->app->singleton(Services\TwoFactorAuthentication::class);
@@ -221,17 +277,17 @@ class AuthKitServiceProvider extends PackageServiceProvider
         // Fortify resolves both from the container, so the browser sign-in and confirmation
         // check passwords as authkit's own paths do. Each defers to Fortify's own class while
         // authkit's password options are off, or while the application set Fortify's callback.
-        $this->app->bind(\Laravel\Fortify\Actions\AttemptToAuthenticate::class, Actions\Fortify\AttemptToAuthenticate::class);
-        $this->app->bind(\Laravel\Fortify\Actions\ConfirmPassword::class, Actions\Fortify\ConfirmPassword::class);
+        $this->app->bind(AttemptToAuthenticate::class, Actions\Fortify\AttemptToAuthenticate::class);
+        $this->app->bind(ConfirmPassword::class, Actions\Fortify\ConfirmPassword::class);
         // Chosen per resolve from `settings.store`, so the value an application's config sets is the
         // one used. An unknown name throws rather than falling back to the config file unnoticed.
-        $this->app->bind(Contracts\SettingsStoreInterface::class, static function (\Illuminate\Contracts\Foundation\Application $app): Contracts\SettingsStoreInterface {
+        $this->app->bind(Contracts\SettingsStoreInterface::class, static function (Application $app): Contracts\SettingsStoreInterface {
             $store = $app->make(ConfigRepository::class)->get('laranail.authkit.settings.store', 'config');
 
             return match ($store) {
-                'config'            => new Services\NullSettingsStore,
+                'config' => new Services\NullSettingsStore,
                 'laranail-settings' => new Services\LaranailSettingsStore($app, $app->make(ConfigRepository::class)),
-                default             => throw new InvalidArgumentException(sprintf(
+                default => throw new InvalidArgumentException(sprintf(
                     "laranail.authkit.settings.store must be 'config' or 'laranail-settings', got %s. Bind SettingsStoreInterface to use another store.",
                     var_export($store, true),
                 )),
@@ -252,10 +308,10 @@ class AuthKitServiceProvider extends PackageServiceProvider
             }
 
             return new Services\LoginRiskAssessor(
-                $app->make(\Illuminate\Database\DatabaseManager::class),
+                $app->make(DatabaseManager::class),
                 $app->make(ConfigRepository::class),
                 $app->make(EventDispatcher::class),
-                $app->make(\Illuminate\Contracts\Notifications\Dispatcher::class),
+                $app->make(Dispatcher::class),
                 $app->make(Contracts\AccountLockoutInterface::class),
                 $checks,
             );
@@ -264,6 +320,19 @@ class AuthKitServiceProvider extends PackageServiceProvider
 
     public function packageBooted(): void
     {
+        // Behind `password.confirm`, and behind any route naming the framework's class: a
+        // confirmation another guard or account gave does not count.
+        $this->app->bind(RequirePassword::class, static function ($app): RequireOwnPasswordConfirmation {
+            $timeout = $app->make(ConfigRepository::class)->get('auth.password_timeout');
+
+            return new RequireOwnPasswordConfirmation(
+                $app->make(ResponseFactory::class),
+                $app->make(UrlGenerator::class),
+                $app->make(PasswordConfirmationStamp::class),
+                is_numeric($timeout) ? (int) $timeout : null,
+            );
+        });
+
         $this->registerRateLimiters();
         $this->loadPackageMigrations();
         $this->registerVerificationNotification();
@@ -272,41 +341,41 @@ class AuthKitServiceProvider extends PackageServiceProvider
 
         // Passkeys, social providers and pending browser MFA may call a session guard directly.
         // Reject those sign-ins too, undoing the guard's staged session/remember-cookie changes.
-        $this->app->make(EventDispatcher::class)->listen(\Illuminate\Auth\Events\Login::class, function (\Illuminate\Auth\Events\Login $event): void {
+        $this->app->make(EventDispatcher::class)->listen(Login::class, function (Login $event): void {
             $lockout = $this->app->make(Contracts\AccountLockoutInterface::class);
             $remaining = $lockout->retryAfter($event->user, $event->guard);
             if ($remaining === 0) {
                 return;
             }
             $guard = $this->app->make(AuthFactory::class)->guard($event->guard);
-            if ($guard instanceof \Illuminate\Contracts\Auth\StatefulGuard) {
+            if ($guard instanceof StatefulGuard) {
                 if (method_exists($guard, 'logoutCurrentDevice')) {
                     $guard->logoutCurrentDevice();
                 } else {
                     $guard->logout();
                 }
             }
-            $this->app->make(EventDispatcher::class)->dispatch(new \Simtabi\Laranail\AuthKit\Events\AuthenticationFailed($event->guard, 'locked'));
+            $this->app->make(EventDispatcher::class)->dispatch(new AuthenticationFailed($event->guard, 'locked'));
             throw $lockout->lockedException($remaining);
         });
 
         // Registered after the lockout listener above, which throws for a locked account, so a
         // rejected sign-in is never recorded as a successful one.
-        $this->app->make(EventDispatcher::class)->listen(\Illuminate\Auth\Events\Login::class, function (\Illuminate\Auth\Events\Login $event): void {
+        $this->app->make(EventDispatcher::class)->listen(Login::class, function (Login $event): void {
             $this->recordLoginRisk($event->user, $event->guard, successful: true);
         });
 
         // A browser sign-in makes room under `sessions.max_per_account` by ending the account's
         // least recently active browsers. Tokens are capped where they are issued.
-        $this->app->make(EventDispatcher::class)->listen(\Illuminate\Auth\Events\Login::class, function (\Illuminate\Auth\Events\Login $event): void {
-            $request = $this->app->make(\Illuminate\Http\Request::class);
+        $this->app->make(EventDispatcher::class)->listen(Login::class, function (Login $event): void {
+            $request = $this->app->make(Request::class);
             $sessions = $this->app->make(Contracts\SessionStatesInterface::class);
             // A browser's lock and lifetime start afresh at every sign-in.
-            $sessions->signedIn($request);
+            $sessions->signedIn($request, $event->guard);
             $this->stampSession($request, $event->user, $event->guard);
             // Name the owner population in the session payload, so browser-session queries distinguish
             // models/guards sharing a numeric id without changing the framework's sessions schema.
-            $this->app->make(\Simtabi\Laranail\AuthKit\Support\SessionOwner::class)->remember($request, $event->user, $event->guard);
+            $this->app->make(SessionOwner::class)->remember($request, $event->user, $event->guard);
             $sessions->enforceBrowserSessionCap($event->user);
         });
 
@@ -314,26 +383,26 @@ class AuthKitServiceProvider extends PackageServiceProvider
         // relaying it once gives a listener one event to watch whichever of them ran. Writing the
         // column does not raise it (markEmailAsVerified() only saves), so an application proving
         // an address that way dispatches Verified itself -- which this relay then carries.
-        $this->app->make(EventDispatcher::class)->listen(\Illuminate\Auth\Events\Verified::class, function (\Illuminate\Auth\Events\Verified $event): void {
+        $this->app->make(EventDispatcher::class)->listen(Verified::class, function (Verified $event): void {
             // The event's user is a MustVerifyEmail, which says nothing about identifiers: the
             // contract declares four address methods and no key. Read it the way Support\AccountKey
             // reads an account, and relay nothing for a user that can name neither -- an event
             // whose userId was an empty string would be worse than no event.
             $user = $event->user;
             $id = match (true) {
-                $user instanceof \Illuminate\Database\Eloquent\Model        => $user->getKey(),
-                $user instanceof \Illuminate\Contracts\Auth\Authenticatable => $user->getAuthIdentifier(),
-                default                                                     => null,
+                $user instanceof Model => $user->getKey(),
+                $user instanceof Authenticatable => $user->getAuthIdentifier(),
+                default => null,
             };
 
             if ($id === null || $id === '') {
                 return;
             }
 
-            $this->app->make(EventDispatcher::class)->dispatch(new \Simtabi\Laranail\AuthKit\Events\EmailConfirmed(
+            $this->app->make(EventDispatcher::class)->dispatch(new EmailConfirmed(
                 $user::class,
                 (string) $id,
-                \Carbon\CarbonImmutable::now()->toIso8601String(),
+                CarbonImmutable::now()->toIso8601String(),
             ));
         });
 
@@ -346,7 +415,7 @@ class AuthKitServiceProvider extends PackageServiceProvider
             });
         }
 
-        $this->app->make(EventDispatcher::class)->listen(\Illuminate\Auth\Events\Failed::class, function (\Illuminate\Auth\Events\Failed $event): void {
+        $this->app->make(EventDispatcher::class)->listen(Failed::class, function (Failed $event): void {
             // The event's $credentials carries the submitted password. Only the resolved user
             // and the guard are passed on; that payload is read nowhere. An unknown identifier
             // leaves $user null and there is no account to attribute the failure to.
@@ -357,7 +426,7 @@ class AuthKitServiceProvider extends PackageServiceProvider
 
         // Tells an account's holder when a way of signing in to it changes. Each listener is
         // resolved when its event fires, and the switch is read then too, not here.
-        $this->app->make(EventDispatcher::class)->subscribe(\Simtabi\Laranail\AuthKit\Listeners\SendSecurityNotices::class);
+        $this->app->make(EventDispatcher::class)->subscribe(SendSecurityNotices::class);
 
         $this->loadTranslationsFrom($this->packagePath('lang'), 'laranail/authkit');
 
@@ -374,7 +443,8 @@ class AuthKitServiceProvider extends PackageServiceProvider
             $router = $this->app->make('router');
 
             if ($router->hasMiddlewareGroup('web')) {
-                $router->pushMiddlewareToGroup('web', \Simtabi\Laranail\AuthKit\Http\Middleware\AuthenticateSessions::class);
+                $router->pushMiddlewareToGroup('web', AuthenticateSessions::class);
+                $router->pushMiddlewareToGroup('web', StampPasswordConfirmation::class);
             }
         });
 
@@ -382,44 +452,44 @@ class AuthKitServiceProvider extends PackageServiceProvider
 
         $router->aliasMiddleware(
             self::TWO_FACTOR_MIDDLEWARE,
-            \Simtabi\Laranail\AuthKit\Http\Middleware\RequireTwoFactorAuthentication::class,
+            RequireTwoFactorAuthentication::class,
         );
 
         $router->aliasMiddleware(
             self::UNLOCKED_MIDDLEWARE,
-            \Simtabi\Laranail\AuthKit\Http\Middleware\RequireUnlockedSession::class,
+            RequireUnlockedSession::class,
         );
 
         $router->aliasMiddleware(
             self::ACTIVE_ACCOUNT_MIDDLEWARE,
-            \Simtabi\Laranail\AuthKit\Http\Middleware\RequireActiveAccount::class,
+            RequireActiveAccount::class,
         );
 
         $router->aliasMiddleware(
             self::PASSWORD_CONFIRMED_MIDDLEWARE,
-            \Simtabi\Laranail\AuthKit\Http\Middleware\RequirePasswordConfirmation::class,
+            RequirePasswordConfirmation::class,
         );
 
         $router->aliasMiddleware(
             self::AUTHORIZE_MIDDLEWARE,
-            \Simtabi\Laranail\AuthKit\Http\Middleware\AuthorizeForGuard::class,
+            AuthorizeForGuard::class,
         );
 
         $router->aliasMiddleware(
             self::PASSWORD_CHANGE_MIDDLEWARE,
-            \Simtabi\Laranail\AuthKit\Http\Middleware\RequirePasswordChange::class,
+            RequirePasswordChange::class,
         );
 
         $router->aliasMiddleware(
             self::TOKEN_ABILITY_MIDDLEWARE,
-            \Simtabi\Laranail\AuthKit\Http\Middleware\RequireTokenAbility::class,
+            RequireTokenAbility::class,
         );
 
         // Deprecated bare alias, kept so routes written against it keep enforcing two-factor.
         // It logs once per process naming the scoped alias above.
         $router->aliasMiddleware(
-            \Simtabi\Laranail\AuthKit\Http\Middleware\DeprecatedTwoFactorAlias::ALIAS,
-            \Simtabi\Laranail\AuthKit\Http\Middleware\DeprecatedTwoFactorAlias::class,
+            DeprecatedTwoFactorAlias::ALIAS,
+            DeprecatedTwoFactorAlias::class,
         );
 
     }
@@ -481,20 +551,20 @@ class AuthKitServiceProvider extends PackageServiceProvider
     }
 
     /** What a browser session is compared against on later requests, written as it signs in. */
-    private function stampSession(\Illuminate\Http\Request $request, \Illuminate\Contracts\Auth\Authenticatable $user, string $name): void
+    private function stampSession(Request $request, Authenticatable $user, string $name): void
     {
         $guard = $this->app->make(AuthFactory::class)->guard($name);
 
-        if (! $request->hasSession() || ! $guard instanceof \Illuminate\Auth\SessionGuard) {
+        if (! $request->hasSession() || ! $guard instanceof SessionGuard) {
             return;
         }
 
-        $this->app->make(\Simtabi\Laranail\AuthKit\Support\SessionRevocations::class)->stamp($request->session(), $name, $user);
+        $this->app->make(SessionRevocations::class)->stamp($request->session(), $name, $user);
 
         // The guard stores no hash for an account with no password, so the first password set
         // later would be adopted by this session rather than end it.
         if ((string) $user->getAuthPassword() === '') {
-            $request->session()->put('password_hash_' . $name, $guard->hashPasswordForCookie(''));
+            $request->session()->put('password_hash_'.$name, $guard->hashPasswordForCookie(''));
         }
     }
 
@@ -512,7 +582,7 @@ class AuthKitServiceProvider extends PackageServiceProvider
             // is accepted; it is also the only way back to the framework's own mail, since the
             // static it sets has no other reset. The ignore's reason must fit one line.
             // @phpstan-ignore argument.type (null clears a static the framework never resets)
-            \Illuminate\Auth\Notifications\VerifyEmail::toMailUsing(null);
+            VerifyEmail::toMailUsing(null);
 
             return;
         }
@@ -525,8 +595,8 @@ class AuthKitServiceProvider extends PackageServiceProvider
             ));
         }
 
-        \Illuminate\Auth\Notifications\VerifyEmail::toMailUsing(
-            static fn (object $notifiable, string $url): \Illuminate\Notifications\Messages\MailMessage => new $notification($url)->toMail($notifiable),
+        VerifyEmail::toMailUsing(
+            static fn (object $notifiable, string $url): MailMessage => new $notification($url)->toMail($notifiable),
         );
     }
 
@@ -572,7 +642,7 @@ class AuthKitServiceProvider extends PackageServiceProvider
      */
     private function registerRateLimiters(): void
     {
-        $limiter = $this->app->make(\Illuminate\Cache\RateLimiter::class);
+        $limiter = $this->app->make(RateLimiter::class);
 
         $limiter->for('laranail-authkit-register', $this->endpointLimit('register', 10, 1));
         $limiter->for('laranail-authkit-login', $this->endpointLimit('login', 10, 1));
@@ -591,19 +661,19 @@ class AuthKitServiceProvider extends PackageServiceProvider
         $limiter->for('laranail-authkit-passkey-management', $this->endpointLimit('passkey_management', 10, 1));
         $limiter->for('laranail-authkit-session-lock', $this->endpointLimit('session_lock', 6, 1));
 
-        $twoFactorChallenge = fn (\Illuminate\Http\Request $request) => \Illuminate\Cache\RateLimiting\Limit::perMinute(
+        $twoFactorChallenge = fn (Request $request) => Limit::perMinute(
             max(1, (int) $this->app->make(ConfigRepository::class)->get('laranail.authkit.two_factor.challenge_attempts_per_minute', 10)),
-        )->by('authkit:2fa-challenge:' . $request->ip());
+        )->by('authkit:2fa-challenge:'.$request->ip());
 
         // Keyed on the account, so one user cannot spend another's allowance behind a shared IP --
         // and falling back to the address only when there is no authenticated user.
-        $passwordless = fn (\Illuminate\Http\Request $request) => \Illuminate\Cache\RateLimiting\Limit::perMinute(
+        $passwordless = fn (Request $request) => Limit::perMinute(
             max(1, (int) $this->app->make(ConfigRepository::class)->get('laranail.authkit.passwordless.attempts_per_minute', 5)),
-        )->by('authkit:passwordless:' . $request->ip());
+        )->by('authkit:passwordless:'.$request->ip());
 
-        $oneTimeCodeSend = fn (\Illuminate\Http\Request $request) => \Illuminate\Cache\RateLimiting\Limit::perMinute(
+        $oneTimeCodeSend = fn (Request $request) => Limit::perMinute(
             max(1, (int) $this->app->make(ConfigRepository::class)->get('laranail.authkit.one_time_code.sends_per_minute', 5)),
-        )->by('authkit:code-send:' . ($request->user()?->getAuthIdentifier() ?? $request->ip()));
+        )->by('authkit:code-send:'.$this->rateLimitSubject($request));
 
         $limiter->for('laranail-authkit-two-factor-challenge', $this->forwardingLimit($limiter, 'authkit-two-factor-challenge', $twoFactorChallenge));
         $limiter->for('laranail-authkit-passwordless', $this->forwardingLimit($limiter, 'authkit-passwordless', $passwordless));
@@ -617,6 +687,18 @@ class AuthKitServiceProvider extends PackageServiceProvider
         $limiter->for('authkit-one-time-code-send', $oneTimeCodeSend);
     }
 
+    /** The signed-in account, named with its guard so two guards' account 1 do not share a budget. */
+    private function rateLimitSubject(Request $request): string
+    {
+        $user = $request->user();
+
+        if ($user === null) {
+            return (string) $request->ip();
+        }
+
+        return $this->app->make(AccountKey::class)->for($user, $this->app->make(CurrentGuard::class)->name());
+    }
+
     /**
      * A budget from `laranail.authkit.throttles.<endpoint>`, read per request.
      *
@@ -625,11 +707,11 @@ class AuthKitServiceProvider extends PackageServiceProvider
      */
     private function endpointLimit(string $endpoint, int $maxAttempts, int $decayMinutes): Closure
     {
-        return function (\Illuminate\Http\Request $request) use ($endpoint, $maxAttempts, $decayMinutes): \Illuminate\Cache\RateLimiting\Limit {
+        return function (Request $request) use ($endpoint, $maxAttempts, $decayMinutes): Limit {
             $budget = $this->app->make(Contracts\AuthKitSettingsInterface::class)->throttle($endpoint, $maxAttempts, $decayMinutes);
 
-            return \Illuminate\Cache\RateLimiting\Limit::perMinutes($budget['decay_minutes'], $budget['max_attempts'])
-                ->by((string) ($request->user()?->getAuthIdentifier() ?? $request->ip()));
+            return Limit::perMinutes($budget['decay_minutes'], $budget['max_attempts'])
+                ->by($this->rateLimitSubject($request));
         };
     }
 
@@ -643,7 +725,7 @@ class AuthKitServiceProvider extends PackageServiceProvider
     {
         $config = $this->app->make(ConfigRepository::class);
         $key = property_exists($event, 'key') && is_string($event->key) ? $event->key : '';
-        $prefix = Services\LaranailSettingsStore::prefix($config) . '.';
+        $prefix = Services\LaranailSettingsStore::prefix($config).'.';
 
         if ($config->get('laranail.authkit.settings.store') !== 'laranail-settings' || ! str_starts_with($key, $prefix)) {
             return;
@@ -651,14 +733,14 @@ class AuthKitServiceProvider extends PackageServiceProvider
 
         $path = substr($key, strlen($prefix));
         $throttle = preg_match('/^throttles\.([a-z0-9_]+)\.(?:max_attempts|decay_minutes)$/', $path, $match) === 1
-            && is_array($config->get('laranail.authkit.throttles.' . $match[1]));
+            && is_array($config->get('laranail.authkit.throttles.'.$match[1]));
 
-        if (\Simtabi\Laranail\AuthKit\Enums\PolicySetting::tryFrom($path) === null && ! $throttle) {
+        if (PolicySetting::tryFrom($path) === null && ! $throttle) {
             return;
         }
 
         $scope = property_exists($event, 'scope') && is_string($event->scope) ? $event->scope : '';
-        $this->app->make(EventDispatcher::class)->dispatch(new \Simtabi\Laranail\AuthKit\Events\PolicySettingChanged($path, $scope));
+        $this->app->make(EventDispatcher::class)->dispatch(new PolicySettingChanged($path, $scope));
     }
 
     /**
@@ -668,9 +750,9 @@ class AuthKitServiceProvider extends PackageServiceProvider
      * provider that boots after this one. Its closure is then what the old name holds, and the
      * routes, which now name the vendor-scoped limiter, still apply it.
      */
-    private function forwardingLimit(\Illuminate\Cache\RateLimiter $limiter, string $deprecatedName, Closure $shipped): Closure
+    private function forwardingLimit(RateLimiter $limiter, string $deprecatedName, Closure $shipped): Closure
     {
-        return static function (\Illuminate\Http\Request $request) use ($limiter, $deprecatedName, $shipped): mixed {
+        return static function (Request $request) use ($limiter, $deprecatedName, $shipped): mixed {
             $registered = $limiter->limiter($deprecatedName);
 
             return $registered !== null && $registered !== $shipped ? $registered($request) : $shipped($request);
@@ -681,7 +763,7 @@ class AuthKitServiceProvider extends PackageServiceProvider
      * Request context is read here, in the provider, so the service takes the address and the
      * client string as arguments and stays free of globals and testable without a request.
      */
-    private function recordLoginRisk(\Illuminate\Contracts\Auth\Authenticatable $user, ?string $guard, bool $successful): void
+    private function recordLoginRisk(Authenticatable $user, ?string $guard, bool $successful): void
     {
         $assessor = $this->app->make(Contracts\LoginRiskAssessorInterface::class);
 
@@ -689,7 +771,7 @@ class AuthKitServiceProvider extends PackageServiceProvider
             return;
         }
 
-        $request = $this->app->make(\Illuminate\Http\Request::class);
+        $request = $this->app->make(Request::class);
 
         $assessor->record(
             $user,
@@ -715,19 +797,19 @@ class AuthKitServiceProvider extends PackageServiceProvider
             }
 
             $config = $this->app->make(ConfigRepository::class);
-            $router = $this->app->make(\Illuminate\Routing\Router::class);
+            $router = $this->app->make(Router::class);
             $views = (bool) $config->get('fortify.views');
             $guard = (string) $config->get('fortify.guard');
-            $auth = $config->get('fortify.auth_middleware', 'auth') . ':' . $guard;
-            $verifies = \Laravel\Fortify\Features::enabled(\Laravel\Fortify\Features::emailVerification());
+            $auth = $config->get('fortify.auth_middleware', 'auth').':'.$guard;
+            $verifies = Features::enabled(Features::emailVerification());
 
             $taken = [];
             foreach ($router->getRoutes()->getRoutes() as $route) {
                 $name = (string) $route->getName();
 
-                if ($name !== '' && ! str_starts_with($name, \Simtabi\Laranail\AuthKit\Support\AuthKit::apiRouteNamePrefix())) {
+                if ($name !== '' && ! str_starts_with($name, AuthKit::apiRouteNamePrefix())) {
                     foreach (['verification.verify', 'verification.notice', 'password.reset'] as $wanted) {
-                        if ($name === $wanted || str_ends_with($name, '.' . $wanted)) {
+                        if ($name === $wanted || str_ends_with($name, '.'.$wanted)) {
                             $taken[$wanted] = true;
                         }
                     }
@@ -736,20 +818,20 @@ class AuthKitServiceProvider extends PackageServiceProvider
 
             $router->group(['middleware' => $config->get('fortify.middleware', ['web'])], static function () use ($router, $taken, $views, $guard, $auth, $verifies, $config): void {
                 if ($verifies && ! isset($taken['verification.verify'])) {
-                    $router->get(\Laravel\Fortify\RoutePath::for('verification.verify', '/email/verify/{id}/{hash}'), [\Laravel\Fortify\Http\Controllers\VerifyEmailController::class, '__invoke'])
-                        ->middleware([$auth, 'signed', 'throttle:' . $config->get('fortify.limiters.verification', '6,1')])
+                    $router->get(RoutePath::for('verification.verify', '/email/verify/{id}/{hash}'), [VerifyEmailController::class, '__invoke'])
+                        ->middleware([$auth, 'signed', 'throttle:'.$config->get('fortify.limiters.verification', '6,1')])
                         ->name('verification.verify');
                 }
 
                 if ($views && $verifies && ! isset($taken['verification.notice'])) {
-                    $router->get(\Laravel\Fortify\RoutePath::for('verification.notice', '/email/verify'), [\Laravel\Fortify\Http\Controllers\EmailVerificationPromptController::class, '__invoke'])
+                    $router->get(RoutePath::for('verification.notice', '/email/verify'), [EmailVerificationPromptController::class, '__invoke'])
                         ->middleware([$auth])
                         ->name('verification.notice');
                 }
 
-                if ($views && \Laravel\Fortify\Features::enabled(\Laravel\Fortify\Features::resetPasswords()) && ! isset($taken['password.reset'])) {
-                    $router->get(\Laravel\Fortify\RoutePath::for('password.reset', '/reset-password/{token}'), [\Laravel\Fortify\Http\Controllers\NewPasswordController::class, 'create'])
-                        ->middleware(['guest:' . $guard])
+                if ($views && Features::enabled(Features::resetPasswords()) && ! isset($taken['password.reset'])) {
+                    $router->get(RoutePath::for('password.reset', '/reset-password/{token}'), [NewPasswordController::class, 'create'])
+                        ->middleware(['guest:'.$guard])
                         ->name('password.reset');
                 }
             });

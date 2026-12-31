@@ -11,6 +11,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Security
 
+- With several guards in one browser, they now stay separate. Signing in on one no longer unlocks another; a second factor or a password confirmation passed on one no longer counts for another; signing out, expiry and revocation end that guard only; and two accounts with the same id no longer share rate limits.
+- `sessions.absolute_lifetime_minutes` now applies to every page behind the `web` group, not only to routes with the session lock.
+- A session resumed from the remember-me cookie now starts locked when `sessions.idle_lock_minutes` or `sessions.absolute_lifetime_minutes` is set, so it cannot restart either clock unproved.
 - `POST /reset-password` (and the browser form) answered "no user with that address" for an unregistered address and "invalid token" for a registered one. Both now answer "invalid token".
 - Passwordless sign-in told a registered address from an unregistered one: only the registered one ran out of code guesses (429), and a locked account answered 429 to a wrong code. Both now share the same guess budget, and the lock is reported only to someone presenting the right code.
 - Password sign-in answered faster for an address with no account, or an account with no password, than for a wrong password, because nothing was hashed. It now does the work of one hash in both cases.
@@ -32,6 +35,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Breaking for custom implementations:** `SessionStatesInterface::signedIn()` takes the guard as an optional second argument.
+- With another guard still signed in, signing out keeps the session's other data and replaces only the session id. With one guard, the whole session is invalidated as before.
+- `password.confirm` resolves to `RequireOwnPasswordConfirmation`, a subclass of Laravel's `RequirePassword`.
 - **Breaking:** with the Eloquent provider, password sign-in accepts an identifier that differs from the stored value only in case or surrounding space. A spelling the database collation alone equates (accents, full-width forms) is refused. A sign-in in another case that a case-sensitive database refused before now succeeds, given the right password.
 - **Breaking:** a locked account can no longer start two-factor enrolment or link a provider with its password. Changing the password and deleting the account stay open to a locked holder, and allow ten wrong passwords an hour per account before answering 429.
 

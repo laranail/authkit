@@ -5,15 +5,18 @@ declare(strict_types=1);
 namespace Simtabi\Laranail\AuthKit\Http\Middleware;
 
 use Closure;
-use Illuminate\Http\Request;
-use Illuminate\Auth\SessionGuard;
-use Illuminate\Contracts\Session\Session;
 use Illuminate\Auth\AuthenticationException;
-use Simtabi\Laranail\AuthKit\Support\AuthKit;
-use Symfony\Component\HttpFoundation\Response;
-use Simtabi\Laranail\AuthKit\Support\SessionGuards;
-use Simtabi\Laranail\AuthKit\Support\SessionRevocations;
+use Illuminate\Auth\SessionGuard;
 use Illuminate\Contracts\Session\Middleware\AuthenticatesSessions;
+use Illuminate\Contracts\Session\Session;
+use Illuminate\Http\Request;
+use Illuminate\Routing\Route;
+use Simtabi\Laranail\AuthKit\Support\AuthKit;
+use Simtabi\Laranail\AuthKit\Support\GuardSignOut;
+use Simtabi\Laranail\AuthKit\Support\SessionGuards;
+use Simtabi\Laranail\AuthKit\Support\SessionLifetime;
+use Simtabi\Laranail\AuthKit\Support\SessionRevocations;
+use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Ends a browser session whose account's password has changed, or whose sessions were revoked.
@@ -35,6 +38,8 @@ final readonly class AuthenticateSessions implements AuthenticatesSessions
     public function __construct(
         private SessionGuards $guards,
         private SessionRevocations $revocations,
+        private SessionLifetime $lifetime,
+        private GuardSignOut $signOut,
     ) {}
 
     public function handle(Request $request, Closure $next): Response
@@ -56,7 +61,8 @@ final readonly class AuthenticateSessions implements AuthenticatesSessions
                 continue;
             }
 
-            if ($this->revocations->revoked($session, $name, $user)) {
+            if ($this->revocations->revoked($session, $name, $user)
+                || (! $this->checksLifetimeItself($request) && $this->lifetime->ended($session, $name))) {
                 $expired[$name] = $guard;
 
                 continue;
@@ -66,7 +72,7 @@ final readonly class AuthenticateSessions implements AuthenticatesSessions
             // must not carry on once somebody, perhaps the address's real owner, sets one.
             $passwordHash = (string) $user->getAuthPassword();
 
-            $key = 'password_hash_' . $name;
+            $key = 'password_hash_'.$name;
             $stored = $session->get($key);
 
             // A session signed in before this middleware was enabled has no hash to compare.
@@ -84,13 +90,15 @@ final readonly class AuthenticateSessions implements AuthenticatesSessions
         }
 
         if ($expired !== []) {
-            foreach ($expired as $guard) {
-                $guard->logoutCurrentDevice();
+            foreach ($expired as $name => $guard) {
+                ($this->signOut)($session, $name, $guard, currentDeviceOnly: true);
             }
 
-            $session->flush();
-
-            throw new AuthenticationException('Unauthenticated.', array_keys($expired));
+            // With another guard still signed in the request goes on; its route refuses it if it
+            // needed one that ended.
+            if (array_filter($guards, static fn (SessionGuard $guard): bool => $guard->check()) === []) {
+                throw new AuthenticationException('Unauthenticated.', array_keys($expired));
+            }
         }
 
         $response = $next($request);
@@ -107,10 +115,30 @@ final readonly class AuthenticateSessions implements AuthenticatesSessions
                 continue;
             }
 
-            $session->put('password_hash_' . $name, $guard->hashPasswordForCookie((string) $user->getAuthPassword()));
+            $session->put('password_hash_'.$name, $guard->hashPasswordForCookie((string) $user->getAuthPassword()));
         }
 
         return $response;
+    }
+
+    /**
+     * Whether the route has the session lock, which ends an over-age session itself and says why.
+     */
+    private function checksLifetimeItself(Request $request): bool
+    {
+        $route = $request->route();
+
+        if (! $route instanceof Route) {
+            return false;
+        }
+
+        foreach ($route->gatherMiddleware() as $middleware) {
+            if (is_string($middleware) && ($middleware === AuthKit::unlockedMiddleware() || str_ends_with($middleware, '\\RequireUnlockedSession'))) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -134,8 +162,8 @@ final readonly class AuthenticateSessions implements AuthenticatesSessions
     }
 
     /**
-     * @param array<string, SessionGuard> $guards
-     * @param array{guard: string, user_id: string} $pending
+     * @param  array<string, SessionGuard>  $guards
+     * @param  array{guard: string, user_id: string}  $pending
      */
     private function passwordDigest(array $guards, array $pending): ?string
     {
@@ -145,8 +173,8 @@ final readonly class AuthenticateSessions implements AuthenticatesSessions
     }
 
     /**
-     * @param array<string, SessionGuard> $guards
-     * @param array{guard: string, user_id: string}|null $pending
+     * @param  array<string, SessionGuard>  $guards
+     * @param  array{guard: string, user_id: string}|null  $pending
      */
     private function endStalePendingSecondFactor(Session $session, array $guards, ?array $pending): void
     {

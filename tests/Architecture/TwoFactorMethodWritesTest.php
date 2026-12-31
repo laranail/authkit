@@ -13,13 +13,13 @@ declare(strict_types=1);
  */
 it('writes the two-factor method only through its enum', function (): void {
     $files = array_filter(
-        iterator_to_array(new RecursiveIteratorIterator(new RecursiveDirectoryIterator(dirname(__DIR__, 2) . '/src'))),
+        iterator_to_array(new RecursiveIteratorIterator(new RecursiveDirectoryIterator(dirname(__DIR__, 2).'/src'))),
         static fn (SplFileInfo $file): bool => $file->getExtension() === 'php',
     );
 
     // Assert the size of what was inspected: a glob that stops matching must fail, not report clean.
-    // 258 files, measured 2026-12-30 with `find src -name '*.php' | wc -l`.
-    expect($files)->toHaveCount(258);
+    // 265 files, measured 2026-12-31 with `find src -name '*.php' | wc -l`.
+    expect($files)->toHaveCount(265);
 
     $literals = [];
     $writes = 0;
@@ -38,7 +38,7 @@ it('writes the two-factor method only through its enum', function (): void {
             // guard that forces code to be written a particular way rather than correctly ends up
             // changed to let the code through, which is the wrong half to give way.
             if (preg_match('/\x27two_factor_method\x27\s*=>\s*\x27/', $line) === 1) {
-                $literals[] = $file->getFilename() . ':' . ($number + 1) . ' ' . trim($line);
+                $literals[] = $file->getFilename().':'.($number + 1).' '.trim($line);
             }
         }
     }
