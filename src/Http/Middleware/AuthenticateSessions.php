@@ -7,7 +7,9 @@ namespace Simtabi\Laranail\AuthKit\Http\Middleware;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Auth\SessionGuard;
+use Illuminate\Contracts\Session\Session;
 use Illuminate\Auth\AuthenticationException;
+use Simtabi\Laranail\AuthKit\Support\AuthKit;
 use Symfony\Component\HttpFoundation\Response;
 use Simtabi\Laranail\AuthKit\Support\SessionGuards;
 use Simtabi\Laranail\AuthKit\Support\SessionRevocations;
@@ -27,6 +29,9 @@ use Illuminate\Contracts\Session\Middleware\AuthenticatesSessions;
  */
 final readonly class AuthenticateSessions implements AuthenticatesSessions
 {
+    /** Which password a pending second factor was proved against. */
+    private const string PENDING_STAMP = 'authkit_two_factor_pending_stamp';
+
     public function __construct(
         private SessionGuards $guards,
         private SessionRevocations $revocations,
@@ -41,6 +46,8 @@ final readonly class AuthenticateSessions implements AuthenticatesSessions
         $guards = $this->guards->all();
         $session = $request->session();
         $expired = [];
+        $pending = $this->pendingSecondFactor($session);
+        $this->endStalePendingSecondFactor($session, $guards, $pending);
 
         foreach ($guards as $name => $guard) {
             $user = $guard->user();
@@ -88,6 +95,8 @@ final readonly class AuthenticateSessions implements AuthenticatesSessions
 
         $response = $next($request);
 
+        $this->stampPendingSecondFactor($session, $guards);
+
         // Refresh from the guards that still hold a user. A password change made during this
         // request has just written the new hash; storing it keeps this browser signed in while
         // every other browser's stored hash stays stale and fails its next request.
@@ -102,6 +111,73 @@ final readonly class AuthenticateSessions implements AuthenticatesSessions
         }
 
         return $response;
+    }
+
+    /**
+     * A sign-in that has proved its password and owes the second factor, as the preset,
+     * authkit-social-login and Fortify's own controllers keep it in the session.
+     *
+     * @return array{guard: string, user_id: string}|null
+     */
+    private function pendingSecondFactor(Session $session): ?array
+    {
+        $pending = $session->get(AuthKit::TWO_FACTOR_PENDING);
+
+        if (is_array($pending) && is_string($pending['guard'] ?? null) && is_scalar($pending['user_id'] ?? null)) {
+            return ['guard' => $pending['guard'], 'user_id' => (string) $pending['user_id']];
+        }
+
+        $id = $session->get('login.id');
+
+        // @facade-call-exempt: Fortify's own guard setting, read per request.
+        return is_scalar($id) ? ['guard' => (string) config('fortify.guard', 'web'), 'user_id' => (string) $id] : null;
+    }
+
+    /**
+     * @param array<string, SessionGuard> $guards
+     * @param array{guard: string, user_id: string} $pending
+     */
+    private function passwordDigest(array $guards, array $pending): ?string
+    {
+        $user = ($guards[$pending['guard']] ?? null)?->getProvider()->retrieveById($pending['user_id']);
+
+        return $user === null ? null : hash('sha256', (string) $user->getAuthPassword());
+    }
+
+    /**
+     * @param array<string, SessionGuard> $guards
+     * @param array{guard: string, user_id: string}|null $pending
+     */
+    private function endStalePendingSecondFactor(Session $session, array $guards, ?array $pending): void
+    {
+        $stamp = $session->get(self::PENDING_STAMP);
+
+        if ($pending === null || ! is_array($stamp) || ($stamp['for'] ?? null) !== $pending) {
+            return;
+        }
+
+        if ($this->passwordDigest($guards, $pending) !== ($stamp['password'] ?? null)) {
+            $session->forget([AuthKit::TWO_FACTOR_PENDING, 'login.id', 'login.remember', self::PENDING_STAMP]);
+        }
+    }
+
+    /** @param array<string, SessionGuard> $guards */
+    private function stampPendingSecondFactor(Session $session, array $guards): void
+    {
+        $pending = $this->pendingSecondFactor($session);
+
+        if ($pending === null) {
+            $session->forget(self::PENDING_STAMP);
+
+            return;
+        }
+
+        $stamp = $session->get(self::PENDING_STAMP);
+
+        // Stamped once, when it first appears: a later password change must not refresh it.
+        if (! is_array($stamp) || ($stamp['for'] ?? null) !== $pending) {
+            $session->put(self::PENDING_STAMP, ['for' => $pending, 'password' => $this->passwordDigest($guards, $pending)]);
+        }
     }
 
     private function matches(SessionGuard $guard, string $passwordHash, string $stored): bool
