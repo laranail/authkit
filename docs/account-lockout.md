@@ -62,6 +62,10 @@ and turn the policy off before rolling the schema back.
   challenge proof counts once against the same counter, and a successful proof clears partial failures
   when the account is not locked. Counts otherwise remain until a successful sign-in, a password reset
   or change, or explicit clearing; request throttle windows do not reset them.
+- A wrong password counts wherever one is asked for: sign-in, password confirmation, two-factor
+  enrolment, provider linking, a password change and account deletion. A locked account is refused
+  at all of these but the last two, where the right password still works. Those two allow
+  ten wrong passwords an hour per account and then answer 429.
 - Reaching the threshold returns a lockout immediately. Further attempts against an active lock
   neither extend it nor add to its count.
 - **The lock lasts until the password is bound again**, as NIST SP 800-63B-4 section 3.2.2 requires:

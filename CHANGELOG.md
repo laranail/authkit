@@ -17,10 +17,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A browser signed in to an account with no password stayed signed in after one was set, such as by the address's owner resetting it. It is now signed out.
 - With two provider models over one row, the class without `MustVerifyEmail` was still treated as verified or unusable in places: a registrant got no confirmation mail and no verification notice, the API code routes answered 404, and the link routes and the sign-in and reset traits failed with a 500. Each now reads and writes verification through the class that has the contract. Laravel's own `verified` middleware still reads the signed-in class only.
 - With several session guards, a session past `sessions.absolute_lifetime_minutes` signed out only the configured guard, so another guard's remember-me cookie signed it straight back in. Every guard signed in to that browser is now signed out.
+- Wrong passwords given to change the password, delete the account, start two-factor enrolment or link a provider were not counted, so a stolen token or an unattended browser could guess without limit. They now count toward account lockout.
 
 ### Changed
 
 - **Breaking:** with the Eloquent provider, password sign-in accepts an identifier that differs from the stored value only in case or surrounding space. A spelling the database collation alone equates (accents, full-width forms) is refused. A sign-in in another case that a case-sensitive database refused before now succeeds, given the right password.
+- **Breaking:** a locked account can no longer start two-factor enrolment or link a provider with its password. Changing the password and deleting the account stay open to a locked holder, and allow ten wrong passwords an hour per account before answering 429.
 
 ## [0.6.1] - 2026-12-30
 

@@ -45,16 +45,23 @@ final class DeleteUser implements DeleteUserInterface
         private \Simtabi\Laranail\AuthKit\Contracts\PasswordNormalizerInterface $passwordForms,
         private \Simtabi\Laranail\AuthKit\Contracts\PasswordHistoryInterface $passwordHistory,
         private \Simtabi\Laranail\AuthKit\Contracts\UsernameHistoryInterface $usernameHistory,
+        private \Simtabi\Laranail\AuthKit\Support\CurrentPasswordGuesses $guesses,
     ) {}
 
     public function execute(Model&Authenticatable $user, string $password): void
     {
-        $user->getConnection()->transaction(function () use ($user, $password): void {
+        // A locked holder may still delete the account, so wrong guesses have their own budget.
+        $this->guesses->assertLeft($user);
+
+        $wrong = false;
+        $delete = function () use ($user, $password, &$wrong): void {
             // Re-read and lock the authenticated row: a password changed since authentication
             // must not allow an old proof to authorize this irreversible operation.
             $current = $user->newQuery()->whereKey($user->getKey())->lockForUpdate()->firstOrFail();
             $hash = $current->getAuthPassword();
             if (! is_string($hash) || $hash === '' || $this->passwordForms->matchingForm($password, $hash) === null) {
+                $wrong = is_string($hash) && $hash !== '';
+
                 throw ValidationException::withMessages([
                     'password' => $this->translator->get('laranail/authkit::messages.current_password_mismatch'),
                 ]);
@@ -115,7 +122,18 @@ final class DeleteUser implements DeleteUserInterface
                     $this->codes->forget($this->identity->for($current, $purpose, $method));
                 }
             }
-        });
+        };
+
+        try {
+            $user->getConnection()->transaction($delete);
+        } catch (ValidationException $exception) {
+            // Counted out here: inside, the count would roll back with the transaction.
+            if ($wrong) {
+                $this->guesses->failed($user);
+            }
+
+            throw $exception;
+        }
 
         $this->events->dispatch(new AccountDeleted($user::class, (string) $user->getAuthIdentifier()));
     }

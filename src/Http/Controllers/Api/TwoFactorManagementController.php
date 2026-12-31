@@ -13,7 +13,7 @@ use Illuminate\Validation\ValidationException;
 use Simtabi\Laranail\AuthKit\Enums\TwoFactorMethod;
 use Simtabi\Laranail\AuthKit\Enums\OneTimeCodePurpose;
 use Simtabi\Laranail\AuthKit\Contracts\OneTimeCodeLimitsInterface;
-use Simtabi\Laranail\AuthKit\Contracts\PasswordNormalizerInterface;
+use Simtabi\Laranail\AuthKit\Contracts\PasswordConfirmationsInterface;
 use Simtabi\Laranail\AuthKit\Exceptions\OneTimeCodeDeliveryException;
 use Simtabi\Laranail\AuthKit\Contracts\TwoFactorAuthenticationInterface;
 use Simtabi\Laranail\AuthKit\Http\Controllers\Concerns\ResolvesAuthenticatedUser;
@@ -46,7 +46,7 @@ final class TwoFactorManagementController
         Request $request,
         TwoFactorAuthenticationInterface $twoFactor,
         OneTimeCodeLimitsInterface $limits,
-        PasswordNormalizerInterface $passwords,
+        PasswordConfirmationsInterface $confirmations,
     ): JsonResponse {
         $validated = $request->validate([
             'password' => ['required', 'string'],
@@ -56,14 +56,9 @@ final class TwoFactorManagementController
         ]);
         $user = $this->authenticatedUser($request);
 
-        // With Unicode normalisation off, the check is the hasher's, exactly as before it existed.
-        $matches = $passwords->enabled()
-            ? $passwords->matchingForm($validated['password'], $user->getAuthPassword()) !== null
-            : $this->hasher->check($validated['password'], $user->getAuthPassword());
-
-        if (! $matches) {
-            throw ValidationException::withMessages(['password' => __('laranail/authkit::messages.incorrect_password')]);
-        }
+        // As a password confirmation: a wrong one counts toward lockout, and a locked account is
+        // refused before the hash is looked at.
+        $confirmations->check($user, $validated['password']);
 
         if ($twoFactor->enabled($user)) {
             abort(409, __('laranail/authkit::messages.two_factor_already_enabled'));
