@@ -21,6 +21,7 @@ use Illuminate\Contracts\Auth\StatefulGuard;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Simtabi\Laranail\AuthKit\Support\Savepoint;
 use Simtabi\Laranail\AuthKit\Support\AccountKey;
+use Simtabi\Laranail\AuthKit\Support\SessionGuards;
 use Simtabi\Laranail\AuthKit\Enums\PolicySetting;
 use Simtabi\Laranail\AuthKit\Enums\SessionVerdict;
 use Simtabi\Laranail\AuthKit\Events\SessionLocked;
@@ -53,6 +54,7 @@ final class SessionStates implements SessionStatesInterface
         private AuthFactory $auth,
         private BrowserSessionsInterface $browserSessions,
         private \Simtabi\Laranail\AuthKit\Contracts\AuthKitSettingsInterface $settings,
+        private SessionGuards $sessionGuards,
     ) {}
 
     public function inspect(Request $request): SessionVerdict
@@ -390,8 +392,15 @@ final class SessionStates implements SessionStatesInterface
 
         $guard = $this->auth->guard((string) $this->config->get('laranail.authkit.guard', 'web'));
 
-        if ($guard instanceof StatefulGuard) {
-            $guard->logout();
+        // Invalidating the session ends every guard's sign-in in it, so each one signed in is
+        // signed out properly too, or its remember-me cookie brings it straight back.
+        $others = array_filter(
+            $this->sessionGuards->all(),
+            static fn (StatefulGuard $other): bool => $other !== $guard && $other->check(),
+        );
+
+        foreach ($guard instanceof StatefulGuard ? [$guard, ...array_values($others)] : $others as $signedIn) {
+            $signedIn->logout();
         }
 
         $request->session()->invalidate();
