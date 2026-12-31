@@ -84,7 +84,7 @@ authkit does not alter the users table for it.
 | --- | --- | --- |
 | `username_set_at` on the user model's table | [The username cooldown](usernames.md#the-cooldown) | `laranail::authkit-username-migrations` |
 
-The password facts need no column: laranail/password's `password_states` row keeps them, so
+The password facts need no column: laranail/password's `laranail_password_states` row keeps them, so
 `composer require laranail/password` and `php artisan migrate` are all it takes.
 
 ```bash
