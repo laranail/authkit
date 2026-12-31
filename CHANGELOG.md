@@ -19,6 +19,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - With several session guards, a session past `sessions.absolute_lifetime_minutes` signed out only the configured guard, so another guard's remember-me cookie signed it straight back in. Every guard signed in to that browser is now signed out.
 - Wrong passwords given to change the password, delete the account, start two-factor enrolment or link a provider were not counted, so a stolen token or an unattended browser could guess without limit. They now count toward account lockout.
 - A password reset link mailed before the holder changed the password still worked afterwards. Changing the password now ends outstanding links.
+- A sign-in waiting for its second factor could still be completed after the password was changed or reset. The challenge now ends with the password it was issued for.
 
 ### Changed
 

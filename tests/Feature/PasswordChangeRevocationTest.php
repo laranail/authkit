@@ -50,3 +50,20 @@ it('ends outstanding reset links when the holder changes the password', function
 
     expect(Password::broker()->tokenExists($this->user->fresh(), $token))->toBeFalse();
 });
+
+it('ends a pending second-factor challenge when the password changes', function (): void {
+    $twoFactor = app(TwoFactorAuthentication::class);
+    $setup = $twoFactor->beginTotp($this->user);
+    $recovery = $twoFactor->confirm($this->user, (new Google2FA)->getCurrentOtp($setup['secret']));
+    cache()->flush();
+
+    $challenge = $this->postJson('api/auth/login', ['email' => $this->user->email, 'password' => $this->password])
+        ->assertStatus(202)->json('data.challenge_token');
+
+    changeOwnPassword();
+    app('auth')->forgetGuards();
+
+    $this->postJson('api/auth/two-factor/challenge', ['challenge_token' => $challenge, 'code' => $recovery[0]])
+        ->assertStatus(422);
+    expect($this->user->tokens()->count())->toBe(0);
+});

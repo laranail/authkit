@@ -32,6 +32,12 @@ final class TwoFactorChallenges implements TwoFactorChallengesInterface
         return 'authkit:two-factor:challenge:' . hash('sha256', $token);
     }
 
+    /** A digest of the password the first factor was proved against, so a new one ends the challenge. */
+    public static function passwordDigest(Authenticatable $user): string
+    {
+        return hash('sha256', (string) $user->getAuthPassword());
+    }
+
     /** @return array{challenge_token: string, expires_in: int} */
     public function issue(Authenticatable $user, string $guard): array
     {
@@ -44,6 +50,7 @@ final class TwoFactorChallenges implements TwoFactorChallengesInterface
             [
                 'user_id'    => $user->getAuthIdentifier(),
                 'guard'      => $guard,
+                'password'   => self::passwordDigest($user),
                 'attempts'   => 0,
                 'expires_at' => $expiresAt->getTimestamp(),
             ],
