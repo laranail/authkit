@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Model;
 use Laravel\Passkeys\Actions\DeletePasskey;
 use Laravel\Passkeys\Contracts\PasskeyUser;
 use Illuminate\Auth\AuthenticationException;
+use Simtabi\Laranail\AuthKit\Support\PasskeyOwners;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Contracts\Auth\Factory as AuthFactory;
 use Laravel\Passkeys\Contracts\PasskeyDeletedResponse;
@@ -68,7 +69,7 @@ final class PasskeyRegistrationController extends BasePasskeyRegistrationControl
         // its class so both forms authorize the same owner, whichever way the row was written.
         $ownerClass = Relation::getMorphedModel($ownerType) ?? $ownerType;
 
-        return ($ownerType === $user->getMorphClass() || $ownerClass === $user::class)
+        return (in_array($ownerType, PasskeyOwners::types($user), true) || $ownerClass === $user::class)
             && (string) $ownerId === (string) $user->getKey();
     }
 }

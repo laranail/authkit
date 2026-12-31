@@ -7,6 +7,18 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Security
+
+- Claiming, deleting or changing the credentials of an account through a second class over its row
+  (`PassportUser`) now revokes the Sanctum tokens its `User` class issued; they stayed live.
+- An unproven address is unproven for every class naming the account. A `PassportUser` without
+  `MustVerifyEmail` could register a passkey, enrol a second factor or link a provider on an
+  account that had never verified its address.
+- Passkeys belong to the account, not to the class that registered them. With two provider models
+  over one row (`authkit-oauth`'s `PassportUser` beside `User`), deleting or claiming the account
+  through one class left the other's passkeys behind, and each class hid and refused the other's.
+  Models over different tables or connections stay separate. See `docs/upgrading.md`.
+
 ## [0.6.0] - 2026-12-30
 
 A security release. Several changes are breaking: read `docs/upgrading.md` first.

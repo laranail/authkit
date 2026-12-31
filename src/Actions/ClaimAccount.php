@@ -12,7 +12,6 @@ use Illuminate\Contracts\Config\Repository;
 use Illuminate\Contracts\Events\Dispatcher;
 use Laravel\Passkeys\Contracts\PasskeyUser;
 use Illuminate\Contracts\Auth\Authenticatable;
-use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Simtabi\Laranail\AuthKit\Enums\TwoFactorMethod;
 use Simtabi\Laranail\AuthKit\Events\AccountClaimed;
 use Simtabi\Laranail\AuthKit\Enums\AccountClaimProof;
@@ -132,10 +131,12 @@ final class ClaimAccount implements ClaimAccountInterface
 
         $user->refresh();
 
-        // Always true here -- `pending()` passed, and it requires the contract -- but said again so
-        // the event's own type holds without a cast.
-        if ($user instanceof MustVerifyEmail) {
-            $this->events->dispatch(new Verified($user));
+        // Never null here -- `pending()` passed, and it asks the same -- but said again so the
+        // event's own type holds without a cast.
+        $subject = EmailVerification::subject($user);
+
+        if ($subject !== null) {
+            $this->events->dispatch(new Verified($subject));
         }
     }
 }

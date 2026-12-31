@@ -2,6 +2,11 @@
 
 Breaking changes, and what to do about them. Versions not listed here need no action.
 
+**From 0.6.0 to the next release**, read
+[Passkeys under two models of one row](#passkeys-under-two-models-of-one-row) and
+[Tokens and verification under two models of one row](#tokens-and-verification-under-two-models-of-one-row)
+if two entries in `auth.providers` name models over the same table. Otherwise there is nothing to do.
+
 **From 0.1.x to 0.2.0**, every section from [PHP 8.5](#php-85) to
 [Coming from `laranail/otp`](#coming-from-laranailotp) applies. The last two sections,
 [Explicit service dependencies](#explicit-service-dependencies) and the move of social login, belong
@@ -30,6 +35,49 @@ Composer line and changes no route, column, setting or response.
 [Constructors gain password collaborators](#constructors-gain-password-collaborators) applies, and
 only to an application that extends or constructs those classes itself. Both new password features
 are off by default.
+
+## Tokens and verification under two models of one row
+
+- **Sanctum tokens are revoked through either class.** A password change or reset, an email change,
+  account deletion and account claiming made through `PassportUser` now end the `User` class's
+  Sanctum tokens. Tokens an earlier release left behind are still live: review them, and delete
+  those of deleted accounts.
+- **Verification is read from either class.** If `User` implements `MustVerifyEmail`, an unverified
+  account is now refused through `PassportUser` too: passkey registration, two-factor enrolment,
+  provider linking and, with `login.require_verified_email`, sign-in. The API's verification-code
+  routes still need the contract on the signed-in class, so implement `MustVerifyEmail` on both if
+  token clients verify addresses. Check accounts that never verified for passkeys or a second factor
+  added through the second class.
+
+## Passkeys under two models of one row
+
+This applies when two `auth.providers` models share a table, such as `User` and `authkit-oauth`'s
+`PassportUser`. No migration is needed: stored rows keep their `passkeyable_type`, and both are now
+read ([Passkeys](passkeys.md#two-models-over-one-row)).
+
+Before upgrading, check the rows an earlier release may have left, because a passkey that was hidden
+starts working again:
+
+- **Accounts deleted through one class** may still have the other class's passkeys. With soft
+  deletes, restoring such an account would bring them back. Delete the passkeys of deleted accounts.
+- **Accounts claimed by their address's owner** may still carry a passkey the earlier registrant
+  added through the other class. Review accounts that hold passkeys of both types, and delete any
+  the owner does not recognise.
+
+```sql
+-- Passkeys whose account is gone (add `OR u.deleted_at IS NOT NULL` with soft deletes).
+SELECT p.* FROM passkeys p
+LEFT JOIN users u ON u.id = p.passkeyable_id
+WHERE p.passkeyable_type IN ('App\Models\User', 'App\Models\PassportUser') AND u.id IS NULL;
+
+-- Accounts holding passkeys under both classes.
+SELECT passkeyable_id FROM passkeys
+WHERE passkeyable_type IN ('App\Models\User', 'App\Models\PassportUser')
+GROUP BY passkeyable_id HAVING COUNT(DISTINCT passkeyable_type) > 1;
+```
+
+Use your own class names, or morph map aliases, and check the escaping your database wants for a
+backslash.
 
 ## Core-only installs no longer mount Fortify's root web routes
 

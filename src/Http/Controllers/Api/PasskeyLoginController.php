@@ -13,6 +13,7 @@ use Laravel\Passkeys\Actions\VerifyPasskey;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Validation\ValidationException;
 use Webauthn\PublicKeyCredentialRequestOptions;
+use Simtabi\Laranail\AuthKit\Support\PasskeyOwners;
 use Simtabi\Laranail\AuthKit\Support\UserModelResolver;
 use Laravel\Passkeys\Exceptions\InvalidPasskeyException;
 use Laravel\Passkeys\Actions\GenerateVerificationOptions;
@@ -66,12 +67,18 @@ final class PasskeyLoginController
             throw ValidationException::withMessages(['credential' => __('laranail/authkit::messages.passkey_not_accepted')]);
         }
 
-        $user = $passkey->user;
         $model = UserModelResolver::resolve();
+        $user = PasskeyOwners::as($passkey, $model);
 
         // A passkey of another authenticatable model -- an administrator's, say -- is real, and is
         // still not a way into this API's accounts.
-        if (! $user instanceof Authenticatable || ! $user instanceof $model || ! Passkeys::allowsLogin($request, $passkey)) {
+        if (! $user instanceof Authenticatable) {
+            throw ValidationException::withMessages(['credential' => __('laranail/authkit::messages.passkey_not_accepted')]);
+        }
+
+        $passkey->setRelation('user', $user);
+
+        if (! Passkeys::allowsLogin($request, $passkey)) {
             throw ValidationException::withMessages(['credential' => __('laranail/authkit::messages.passkey_not_accepted')]);
         }
 

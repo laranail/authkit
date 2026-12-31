@@ -10,7 +10,6 @@ use Illuminate\Cache\RateLimiter;
 use Illuminate\Contracts\Auth\UserProvider;
 use Simtabi\Laranail\AuthKit\Support\AuthKit;
 use Illuminate\Contracts\Auth\Authenticatable;
-use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Simtabi\Laranail\AuthKit\Enums\AuthStatus;
 use Simtabi\Laranail\AuthKit\Support\AuthResult;
 use Illuminate\Contracts\Auth\Factory as AuthFactory;
@@ -103,9 +102,10 @@ class AttemptEmailPasswordLogin implements AttemptEmailPasswordLoginInterface
             return null;
         }
 
-        // The instanceof is redundant beside `pending()`, which asks it too, and is here so the
-        // analyser can narrow to the contract that declares `sendEmailVerificationNotification()`.
-        if (! $user instanceof MustVerifyEmail || ! EmailVerification::pending($user)) {
+        // The class that declares `sendEmailVerificationNotification()`, which may not be `$user`'s.
+        $subject = EmailVerification::subject($user);
+
+        if ($subject === null || $subject->hasVerifiedEmail()) {
             return null;
         }
 
@@ -126,7 +126,7 @@ class AttemptEmailPasswordLogin implements AttemptEmailPasswordLoginInterface
             $this->limiter->hit(key: $key, decaySeconds: $cooldown);
         }
 
-        $user->sendEmailVerificationNotification();
+        $subject->sendEmailVerificationNotification();
 
         return AuthResult::unconfirmed($user, verificationSent: true, resendAvailableInSeconds: $cooldown > 0 ? $cooldown : null);
     }
