@@ -29,6 +29,7 @@ class AttemptEmailPasswordLogin implements AttemptEmailPasswordLoginInterface
         private \Simtabi\Laranail\AuthKit\Contracts\PasswordNormalizerInterface $passwords,
         private \Simtabi\Laranail\AuthKit\Contracts\PasswordChangeRequirementsInterface $passwordChanges,
         private \Simtabi\Laranail\AuthKit\Contracts\TwoFactorAuthenticationInterface $twoFactor,
+        private \Illuminate\Contracts\Hashing\Hasher $hasher,
     ) {}
 
     #[NoDiscard('a verification result that is not acted on lets the request through')]
@@ -155,6 +156,7 @@ class AttemptEmailPasswordLogin implements AttemptEmailPasswordLoginInterface
     {
         $candidates = [];
         $retryAfter = 0;
+        $hashed = false;
         foreach (AuthKit::loginIdentifiers() as $column) {
             $credentials = [$column => $identifier, 'password' => $password];
             $user = $provider->retrieveByCredentials($credentials);
@@ -172,6 +174,7 @@ class AttemptEmailPasswordLogin implements AttemptEmailPasswordLoginInterface
 
                 continue;
             }
+            $hashed = $hashed || (string) $user->getAuthPassword() !== '';
             // With `passwords.normalize_unicode` off this is `validateCredentials()` and nothing
             // more; with it on, a hash of the password as typed is moved onto the normalised form.
             if ($this->passwords->signInForm($provider, $user, $credentials) !== null) {
@@ -198,6 +201,8 @@ class AttemptEmailPasswordLogin implements AttemptEmailPasswordLoginInterface
                 return AuthResult::locked($remaining);
             }
 
+            $this->spendOneHash($password);
+
             $retryAfter = $this->lockout->recordUnknownIdentifierFailure($identifier, $guard);
 
             return $retryAfter > 0 ? AuthResult::locked($retryAfter) : AuthResult::failed();
@@ -205,6 +210,10 @@ class AttemptEmailPasswordLogin implements AttemptEmailPasswordLoginInterface
 
         if ($retryAfter > 0) {
             return AuthResult::locked($retryAfter);
+        }
+        // An account with no password had nothing to check against.
+        if (! $hashed) {
+            $this->spendOneHash($password);
         }
         // Count only a fully failed lookup: a successful username/email collision must not
         // penalize the other candidate, and aliases resolving to the same account count once.
@@ -217,5 +226,14 @@ class AttemptEmailPasswordLogin implements AttemptEmailPasswordLoginInterface
         }
 
         return $retryAfter > 0 ? AuthResult::locked($retryAfter) : AuthResult::failed();
+    }
+
+    /**
+     * Do the work of one password check where there is no hash to check against, so the time an
+     * answer takes does not say whether the address has an account.
+     */
+    private function spendOneHash(#[\SensitiveParameter] string $password): void
+    {
+        $this->hasher->make($password);
     }
 }
