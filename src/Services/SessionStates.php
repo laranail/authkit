@@ -15,6 +15,7 @@ use Illuminate\Database\Query\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\QueryException;
 use Illuminate\Database\DatabaseManager;
+use Laravel\Sanctum\PersonalAccessToken;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Contracts\Auth\StatefulGuard;
@@ -180,7 +181,8 @@ final class SessionStates implements SessionStatesInterface
             return 0;
         }
 
-        $tokens = $user->tokens()->get()->all();
+        $now = now()->getTimestamp();
+        $tokens = array_values(array_filter($user->tokens()->get()->all(), fn (Model $token): bool => $this->isLive($token, $now)));
         $justIssued = $this->possiblyJustIssued($tokens);
 
         // Kept first, then most recently used; a token never used counts from when it was issued,
@@ -425,6 +427,41 @@ final class SessionStates implements SessionStatesInterface
 
         $request->session()->invalidate();
         $request->session()->regenerateToken();
+    }
+
+    /**
+     * Whether a token is still a sign-in: not revoked, and not expired unless a refresh token can
+     * still renew it.
+     */
+    private function isLive(Model $token, int $now): bool
+    {
+        if ($token->getAttribute('revoked')) {
+            return false;
+        }
+
+        $expires = $token->getAttribute('expires_at');
+        $expired = $expires instanceof DateTimeInterface && $expires->getTimestamp() <= $now;
+
+        // Sanctum's own lifetime for every token, which it applies without writing `expires_at`.
+        $lifetime = (int) $this->config->get('sanctum.expiration');
+
+        if ($token instanceof PersonalAccessToken && $lifetime > 0) {
+            $expired = $expired || self::issuedAt($token) + $lifetime * 60 <= $now;
+        }
+
+        if (! $expired) {
+            return true;
+        }
+
+        $refresh = method_exists($token, 'refreshToken') ? $token->loadMissing('refreshToken')->getRelationValue('refreshToken') : null;
+
+        if (! $refresh instanceof Model || $refresh->getAttribute('revoked')) {
+            return false;
+        }
+
+        $until = $refresh->getAttribute('expires_at');
+
+        return ! $until instanceof DateTimeInterface || $until->getTimestamp() > $now;
     }
 
     /**

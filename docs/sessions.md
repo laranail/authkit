@@ -86,7 +86,12 @@ also clears any lock the browser held, for this account or another one.
 With `max_per_account` set, issuing a token beyond the limit revokes the account's least recently
 used tokens and dispatches `TokensRevoked` with scope `evicted`. The token just issued is kept:
 where token ids are random (Passport), every token issued in that same second is, until the next
-sign-in. With the `database` session
+sign-in.
+
+Revoked and expired tokens do not count, except an expired access token whose refresh token still
+works. The cap reads the user model's `tokens()` relation. Passport's leaves out clients with no
+`provider` unless the model belongs to the `api` guard's provider, so on another guard those tokens
+are not capped. With the `database` session
 driver, a browser sign-in does the same to the account's least recently active browsers. With any
 other session driver there are no rows to count, and only tokens are capped.
 

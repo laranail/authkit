@@ -121,3 +121,60 @@ it('never evicts the token just issued when tokens share a second and ids are no
     'digits first on the older' => ['9f2a', 'ab01'],
     'digits first on the newer' => ['ab01', '9f2a'],
 ]);
+
+it('does not count revoked or expired tokens against the cap', function (): void {
+    Schema::create('capped_tokens', function (Blueprint $table): void {
+        $table->id();
+        $table->unsignedBigInteger('user_id');
+        $table->boolean('revoked')->default(false);
+        $table->timestamp('expires_at')->nullable();
+        $table->timestamp('last_used_at')->nullable();
+        $table->timestamps();
+    });
+    Schema::create('capped_refresh_tokens', function (Blueprint $table): void {
+        $table->id();
+        $table->unsignedBigInteger('token_id');
+        $table->boolean('revoked')->default(false);
+        $table->timestamp('expires_at')->nullable();
+    });
+    config()->set('laranail.authkit.sessions.max_per_account', 2);
+    $user = CappedTokenUser::query()->findOrFail(User::factory()->create()->getKey());
+
+    $add = static function (int $id, int $daysAgo, array $columns = [], ?array $refresh = null) use ($user): void {
+        DB::table('capped_tokens')->insert([...['id' => $id, 'user_id' => $user->getKey(), 'created_at' => now()->subDays($daysAgo), 'updated_at' => now()], ...$columns]);
+
+        if ($refresh !== null) {
+            DB::table('capped_refresh_tokens')->insert(['token_id' => $id, ...$refresh]);
+        }
+    };
+
+    $add(1, 9);                                                   // live, the oldest
+    $add(2, 3, ['revoked' => true], ['revoked' => true]);         // logged out or refreshed away
+    $add(3, 2, ['expires_at' => now()->subHour()]);               // expired, nothing to renew it
+    $add(4, 1, ['expires_at' => now()->subHour()], ['revoked' => false, 'expires_at' => now()->subMinute()]);
+    $add(5, 0);                                                   // just issued
+
+    expect(app(SessionStatesInterface::class)->enforceTokenCap($user))->toBe(0)
+        ->and(DB::table('capped_tokens')->count())->toBe(5);
+
+    // An expired access token whose refresh token still works is a sign-in that is still held.
+    $add(6, 5, ['expires_at' => now()->subHour()], ['revoked' => false, 'expires_at' => now()->addDay()]);
+
+    expect(app(SessionStatesInterface::class)->enforceTokenCap($user))->toBe(1)
+        ->and(DB::table('capped_tokens')->pluck('id')->all())->toBe([2, 3, 4, 5, 6]);
+});
+
+it('does not count a token past the global Sanctum expiration', function (): void {
+    config()->set('sanctum.expiration', 60);
+    config()->set('laranail.authkit.sessions.max_per_account', 2);
+    $user = User::factory()->create();
+
+    $live = $user->createToken('live')->accessToken;
+    $expired = $user->createToken('expired')->accessToken;
+    $live->forceFill(['created_at' => now()->subMinutes(30)])->save();
+    $expired->forceFill(['created_at' => now()->subHours(2), 'last_used_at' => now()->subMinutes(10)])->save();
+    $user->createToken('new');
+
+    expect(app(SessionStatesInterface::class)->enforceTokenCap($user))->toBe(0)
+        ->and($user->tokens()->count())->toBe(3);
+});
