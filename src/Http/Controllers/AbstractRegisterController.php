@@ -7,6 +7,7 @@ namespace Simtabi\Laranail\AuthKit\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Auth\Events\Registered;
+use Illuminate\Database\Eloquent\Model;
 use Simtabi\Laranail\AuthKit\Support\AuthKit;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Simtabi\Laranail\AuthKit\Support\EmailVerification;
@@ -36,7 +37,11 @@ abstract class AbstractRegisterController extends AbstractAuthController
 
     protected function handleRegistered(Request $request, Authenticatable $user, LoginUserInterface $loginAction): mixed
     {
-        $loginAction->execute(user: $user, guard: $this->guard());
+        // Registration creates an account of the application's own population. Signing it in on a
+        // guard that loads another one would make the session that guard's user with the same id.
+        if ($this->guardHolds($this->guard(), $user)) {
+            $loginAction->execute(user: $user, guard: $this->guard());
+        }
 
         return $this->registered($request, $user);
     }
@@ -63,5 +68,30 @@ abstract class AbstractRegisterController extends AbstractAuthController
         }
 
         return redirect()->to(path: AuthKit::afterRegistrationRedirect());
+    }
+
+    /** Whether the guard's provider loads this account back from the id a session keeps. */
+    private function guardHolds(string $guard, Authenticatable $user): bool
+    {
+        if ($guard === AuthKit::guard()) {
+            return true;
+        }
+
+        $provider = config("auth.guards.{$guard}.provider");
+
+        if ($provider === config('auth.guards.' . AuthKit::guard() . '.provider')) {
+            return true;
+        }
+
+        $model = config("auth.providers.{$provider}.model");
+
+        if (! is_string($model) || ! is_subclass_of($model, Model::class) || ! $user instanceof Model) {
+            return false;
+        }
+
+        $holder = new $model;
+
+        return $holder->getTable() === $user->getTable()
+            && $holder->getConnection()->getName() === $user->getConnection()->getName();
     }
 }

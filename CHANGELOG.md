@@ -21,6 +21,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A password reset link mailed before the holder changed the password still worked afterwards. Changing the password now ends outstanding links.
 - A sign-in waiting for its second factor could still be completed after the password was changed or reset. The challenge now ends with the password it was issued for.
 - `sessions.idle_lock_minutes` and `sessions.absolute_lifetime_minutes` did nothing for Passport bearer tokens, which are not Eloquent models. They now lock and expire like Sanctum tokens; an expired one is revoked with its refresh token.
+- A registration controller mounted behind a second guard signed the new account in on that guard, so the session became that population's account with the same id, such as an administrator. A registrant is now signed in only on a guard whose provider holds the account.
 
 ### Changed
 
