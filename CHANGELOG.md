@@ -10,6 +10,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Security
 
 - `POST /reset-password` (and the browser form) answered "no user with that address" for an unregistered address and "invalid token" for a registered one. Both now answer "invalid token".
+- Passwordless sign-in told a registered address from an unregistered one: only the registered one ran out of code guesses (429), and a locked account answered 429 to a wrong code. Both now share the same guess budget, and the lock is reported only to someone presenting the right code.
 
 ## [0.6.1] - 2026-12-30
 
