@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Simtabi\Laranail\AuthKit\Actions;
 
 use RuntimeException;
+use SensitiveParameter;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Contracts\Hashing\Hasher;
 use Illuminate\Contracts\Config\Repository;
@@ -46,7 +47,7 @@ final class DeleteUser implements DeleteUserInterface
         private \Simtabi\Laranail\AuthKit\Support\ResetTokens $resetTokens,
     ) {}
 
-    public function execute(Model&Authenticatable $user, string $password): void
+    public function execute(Model&Authenticatable $user, #[SensitiveParameter] string $password): void
     {
         // A locked holder may still delete the account, so wrong guesses have their own budget.
         $this->guesses->assertLeft($user);

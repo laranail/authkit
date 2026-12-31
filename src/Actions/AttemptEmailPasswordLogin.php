@@ -155,7 +155,7 @@ class AttemptEmailPasswordLogin implements AttemptEmailPasswordLoginInterface
      * account and `failed`/422 for an unknown one, an account-enumeration oracle. No risk record
      * or account event is written for a decoy: there is no account.
      */
-    private function retrieve(UserProvider $provider, string $identifier, string $password, string $guard, ?string $ip, ?string $userAgent): AuthResult
+    private function retrieve(UserProvider $provider, string $identifier, #[SensitiveParameter] string $password, string $guard, ?string $ip, ?string $userAgent): AuthResult
     {
         $candidates = [];
         $retryAfter = 0;

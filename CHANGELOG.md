@@ -24,6 +24,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A registration controller mounted behind a second guard signed the new account in on that guard, so the session became that population's account with the same id, such as an administrator. A registrant is now signed in only on a guard whose provider holds the account.
 - A browser waiting for its second factor after a web sign-in could still complete it after the password was changed or reset. The pending sign-in now ends with the password.
 - `sessions.max_per_account` deleted an evicted Passport token but left its refresh token usable. The refresh token is now revoked with it.
+- Three methods taking a password did not mark it `#[\SensitiveParameter]`, so it could appear in a stack trace where `zend.exception_ignore_args` is off.
 
 ### Changed
 
