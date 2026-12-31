@@ -6,12 +6,14 @@ namespace Simtabi\Laranail\AuthKit\Http\Controllers;
 
 use Illuminate\Http\Request;
 use Simtabi\Laranail\AuthKit\Support\AuthKit;
+use Simtabi\Laranail\AuthKit\Support\EmailVerification;
 
 abstract class AbstractEmailVerificationNotificationController extends AbstractAuthController
 {
     public function store(Request $request): mixed
     {
         $user = $this->authenticatedUser($request);
+        $user = EmailVerification::subject($user) ?? $user;
 
         if ($user->hasVerifiedEmail()) {
             return $this->verifiedResponse($request);

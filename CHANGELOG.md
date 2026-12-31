@@ -7,6 +7,36 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Security
+
+- `POST /reset-password` (and the browser form) answered "no user with that address" for an unregistered address and "invalid token" for a registered one. Both now answer "invalid token".
+- Passwordless sign-in told a registered address from an unregistered one: only the registered one ran out of code guesses (429), and a locked account answered 429 to a wrong code. Both now share the same guess budget, and the lock is reported only to someone presenting the right code.
+- Password sign-in answered faster for an address with no account, or an account with no password, than for a wrong password, because nothing was hashed. It now does the work of one hash in both cases.
+- Account lockout told a registered identifier from an unregistered one through its spellings: after locking `ama@…`, `AMA@…` (or an accented spelling on an accent-insensitive database) answered differently. A spelling in another case is now looked up lowercased, and a row matched only through the database collation is not that account.
+- An email change left the account's other browsers signed in on every session driver but `database`, where no password hash changes and there are no rows to delete. They are now signed out on their next request.
+- A browser signed in to an account with no password stayed signed in after one was set, such as by the address's owner resetting it. It is now signed out.
+- With two provider models over one row, the class without `MustVerifyEmail` was still treated as verified or unusable in places: a registrant got no confirmation mail and no verification notice, the API code routes answered 404, and the link routes and the sign-in and reset traits failed with a 500. Each now reads and writes verification through the class that has the contract. Laravel's own `verified` middleware still reads the signed-in class only.
+- With several session guards, a session past `sessions.absolute_lifetime_minutes` signed out only the configured guard, so another guard's remember-me cookie signed it straight back in. Every guard signed in to that browser is now signed out.
+- Wrong passwords given to change the password, delete the account, start two-factor enrolment or link a provider were not counted, so a stolen token or an unattended browser could guess without limit. They now count toward account lockout.
+- A password reset link mailed before the holder changed the password still worked afterwards. Changing the password now ends outstanding links.
+- A sign-in waiting for its second factor could still be completed after the password was changed or reset. The challenge now ends with the password it was issued for.
+- `sessions.idle_lock_minutes` and `sessions.absolute_lifetime_minutes` did nothing for Passport bearer tokens, which are not Eloquent models. They now lock and expire like Sanctum tokens; an expired one is revoked with its refresh token.
+- A registration controller mounted behind a second guard signed the new account in on that guard, so the session became that population's account with the same id, such as an administrator. A registrant is now signed in only on a guard whose provider holds the account.
+- A browser waiting for its second factor after a web sign-in could still complete it after the password was changed or reset. The pending sign-in now ends with the password.
+- `sessions.max_per_account` deleted an evicted Passport token but left its refresh token usable. The refresh token is now revoked with it.
+- Three methods taking a password did not mark it `#[\SensitiveParameter]`, so it could appear in a stack trace where `zend.exception_ignore_args` is off.
+- `sessions.max_per_account` could evict the token just issued when another shared its second and the ids were random, as Passport's are.
+- `sessions.max_per_account` counted revoked and expired tokens, so leftovers of a logout or a refresh pushed out working ones.
+
+### Changed
+
+- **Breaking:** with the Eloquent provider, password sign-in accepts an identifier that differs from the stored value only in case or surrounding space. A spelling the database collation alone equates (accents, full-width forms) is refused. A sign-in in another case that a case-sensitive database refused before now succeeds, given the right password.
+- **Breaking:** a locked account can no longer start two-factor enrolment or link a provider with its password. Changing the password and deleting the account stay open to a locked holder, and allow ten wrong passwords an hour per account before answering 429.
+
+### Added
+
+- `TokenContinuityInterface`, for the adapter that handles a refresh grant: the new token keeps its predecessor's lock, idle time and start, which a refresh otherwise reset.
+
 ## [0.6.1] - 2026-12-30
 
 ### Security

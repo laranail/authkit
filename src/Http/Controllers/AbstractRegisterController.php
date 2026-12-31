@@ -7,9 +7,11 @@ namespace Simtabi\Laranail\AuthKit\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Auth\Events\Registered;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Contracts\Config\Repository;
 use Simtabi\Laranail\AuthKit\Support\AuthKit;
 use Illuminate\Contracts\Auth\Authenticatable;
-use Illuminate\Contracts\Auth\MustVerifyEmail;
+use Simtabi\Laranail\AuthKit\Support\EmailVerification;
 use Simtabi\Laranail\AuthKit\Contracts\LoginUserInterface;
 use Symfony\Component\Routing\Exception\RouteNotFoundException;
 use Laravel\Fortify\Contracts\CreatesNewUsers as FortifyCreateNewUser;
@@ -36,7 +38,11 @@ abstract class AbstractRegisterController extends AbstractAuthController
 
     protected function handleRegistered(Request $request, Authenticatable $user, LoginUserInterface $loginAction): mixed
     {
-        $loginAction->execute(user: $user, guard: $this->guard());
+        // Registration creates an account of the application's own population. Signing it in on a
+        // guard that loads another one would make the session that guard's user with the same id.
+        if ($this->guardHolds($this->guard(), $user)) {
+            $loginAction->execute(user: $user, guard: $this->guard());
+        }
 
         return $this->registered($request, $user);
     }
@@ -49,7 +55,7 @@ abstract class AbstractRegisterController extends AbstractAuthController
         // the application as though the verification requirement did not exist. The route is
         // resolved by name so a host that has moved or renamed it still works, and the
         // registration redirect remains the answer when nothing needs verifying.
-        if ($user instanceof MustVerifyEmail && $user->hasVerifiedEmail() === false) {
+        if (EmailVerification::pending($user)) {
             // Resolved through the URL generator rather than Route::has(), because a frontend
             // package may register this route under a vendor-scoped name. route() consults the
             // missing-named-route resolver and finds it either way; Route::has() asks the route
@@ -63,5 +69,32 @@ abstract class AbstractRegisterController extends AbstractAuthController
         }
 
         return redirect()->to(path: AuthKit::afterRegistrationRedirect());
+    }
+
+    /** Whether the guard's provider loads this account back from the id a session keeps. */
+    private function guardHolds(string $guard, Authenticatable $user): bool
+    {
+        if ($guard === AuthKit::guard()) {
+            return true;
+        }
+
+        // @facade-call-exempt: An abstract base extended by controllers with constructors of their own; a constructor parameter would break them.
+        $config = app(Repository::class);
+        $provider = $config->get("auth.guards.{$guard}.provider");
+
+        if ($provider === $config->get('auth.guards.' . AuthKit::guard() . '.provider')) {
+            return true;
+        }
+
+        $model = $config->get("auth.providers.{$provider}.model");
+
+        if (! is_string($model) || ! is_subclass_of($model, Model::class) || ! $user instanceof Model) {
+            return false;
+        }
+
+        $holder = new $model;
+
+        return $holder->getTable() === $user->getTable()
+            && $holder->getConnection()->getName() === $user->getConnection()->getName();
     }
 }

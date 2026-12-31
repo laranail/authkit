@@ -7,6 +7,7 @@ namespace Simtabi\Laranail\AuthKit\Actions;
 use Throwable;
 use Illuminate\Contracts\Config\Repository;
 use Simtabi\Laranail\AuthKit\Support\AuthKit;
+use Simtabi\Laranail\AuthKit\Support\AccountKey;
 use Illuminate\Contracts\Cache\Repository as Cache;
 use Simtabi\Laranail\AuthKit\Enums\TwoFactorMethod;
 use Simtabi\Laranail\AuthKit\Enums\OneTimeCodePurpose;
@@ -52,6 +53,7 @@ final class StartPasswordlessLogin implements StartPasswordlessLoginInterface
         private OneTimeCodeIdentity $identity,
         private OneTimeCodeLimitsInterface $limits,
         private SendTwoFactorCode $sender,
+        private AccountKey $accounts,
     ) {}
 
     public static function keyFor(string $token): string
@@ -86,6 +88,9 @@ final class StartPasswordlessLogin implements StartPasswordlessLoginInterface
                 ? $this->identity->forUnknown($identifier, OneTimeCodePurpose::Passwordless, $method)
                 : $this->identity->for($user, OneTimeCodePurpose::Passwordless, $method, $guard),
             'channel' => $method->value,
+            // What an unregistered identifier's wrong codes are counted against, in place of the
+            // account a registered one has. A keyed digest, never the address.
+            'budget' => $user === null ? $this->accounts->forUnknownIdentifier($identifier, $guard) : null,
         ], now()->addMinutes($minutes));
 
         return new PasswordlessChallenge(

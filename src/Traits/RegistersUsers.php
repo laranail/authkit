@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Simtabi\Laranail\AuthKit\Traits;
 
 use Illuminate\Contracts\Auth\Authenticatable;
-use Illuminate\Contracts\Auth\MustVerifyEmail;
+use Simtabi\Laranail\AuthKit\Support\EmailVerification;
 use Illuminate\Foundation\Auth\EmailVerificationRequest;
 
 /**
@@ -73,9 +73,7 @@ trait RegistersUsers
      */
     protected function sendConfirmationToUser(Authenticatable $user): void
     {
-        if ($user instanceof MustVerifyEmail) {
-            $user->sendEmailVerificationNotification();
-        }
+        EmailVerification::subject($user)?->sendEmailVerificationNotification();
     }
 
     /** The host controller's hook, run once the address is proven. */

@@ -15,6 +15,7 @@ use Illuminate\Database\Query\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\QueryException;
 use Illuminate\Database\DatabaseManager;
+use Laravel\Sanctum\PersonalAccessToken;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Contracts\Auth\StatefulGuard;
@@ -25,6 +26,7 @@ use Simtabi\Laranail\AuthKit\Enums\PolicySetting;
 use Simtabi\Laranail\AuthKit\Enums\SessionVerdict;
 use Simtabi\Laranail\AuthKit\Events\SessionLocked;
 use Simtabi\Laranail\AuthKit\Events\TokensRevoked;
+use Simtabi\Laranail\AuthKit\Support\SessionGuards;
 use Simtabi\Laranail\AuthKit\Events\SessionUnlocked;
 use Illuminate\Contracts\Auth\Factory as AuthFactory;
 use Simtabi\Laranail\AuthKit\Contracts\SessionStatesInterface;
@@ -53,7 +55,14 @@ final class SessionStates implements SessionStatesInterface
         private AuthFactory $auth,
         private BrowserSessionsInterface $browserSessions,
         private \Simtabi\Laranail\AuthKit\Contracts\AuthKitSettingsInterface $settings,
+        private SessionGuards $sessionGuards,
     ) {}
+
+    /** The row of a token that is not a model: known by its id, so an adapter can name it. */
+    public static function namedTokenKey(string $id): string
+    {
+        return hash('sha256', 'token|oauth|' . $id);
+    }
 
     public function inspect(Request $request): SessionVerdict
     {
@@ -172,19 +181,25 @@ final class SessionStates implements SessionStatesInterface
             return 0;
         }
 
-        $tokens = $user->tokens()->get()->all();
+        $now = now()->getTimestamp();
+        $tokens = array_values(array_filter($user->tokens()->get()->all(), fn (Model $token): bool => $this->isLive($token, $now)));
+        $justIssued = $this->possiblyJustIssued($tokens);
 
-        // Most recently used first; a token never used counts from when it was issued, and a tie
-        // (several issued in the same second) keeps the newest, which is the one just issued.
-        usort($tokens, static fn (Model $a, Model $b): int => [self::usedAt($b), (int) $b->getKey()] <=> [self::usedAt($a), (int) $a->getKey()]);
+        // Kept first, then most recently used; a token never used counts from when it was issued,
+        // and a tie between numbered tokens keeps the higher one, which was issued later.
+        usort($tokens, static fn (Model $a, Model $b): int => [in_array($b, $justIssued, true), self::usedAt($b), $b->getKey()] <=> [in_array($a, $justIssued, true), self::usedAt($a), $a->getKey()]);
 
-        $evicted = array_slice($tokens, $max);
+        $evicted = array_values(array_filter(
+            array_slice($tokens, $max),
+            static fn (Model $token): bool => ! in_array($token, $justIssued, true),
+        ));
 
         if ($evicted === []) {
             return 0;
         }
 
         $keys = array_map(static fn (Model $token): mixed => $token->getKey(), $evicted);
+        array_map($this->revokeRefreshToken(...), $evicted);
         $user->tokens()->whereKey($keys)->delete();
         $this->guarded(fn (): int => $this->query()->whereIn('credential_key', array_map($this->tokenKey(...), $evicted))->delete());
 
@@ -201,9 +216,16 @@ final class SessionStates implements SessionStatesInterface
         return $max === null ? 0 : $this->browserSessions->deleteOldestFor($user, max(0, $max - 1));
     }
 
-    private static function issuedAt(Model $token): int
+    private static function tokenId(object $token): ?string
     {
-        $created = $token->getAttribute('created_at');
+        $id = $token instanceof Model ? $token->getKey() : ($token->oauth_access_token_id ?? null);
+
+        return is_scalar($id) && (string) $id !== '' ? (string) $id : null;
+    }
+
+    private static function issuedAt(object $token): int
+    {
+        $created = $token instanceof Model ? $token->getAttribute('created_at') : ($token->created_at ?? null);
 
         return $created instanceof DateTimeInterface ? $created->getTimestamp() : now()->getTimestamp();
     }
@@ -281,7 +303,7 @@ final class SessionStates implements SessionStatesInterface
     /**
      * The request's credential, or null when it was not signed in by a token or a session.
      *
-     * @return array{key: string, started_at: int, user: Authenticatable, token: Model|null}|null
+     * @return array{key: string, started_at: int, user: Authenticatable, token: object|null}|null
      */
     private function credential(Request $request): ?array
     {
@@ -293,7 +315,9 @@ final class SessionStates implements SessionStatesInterface
 
         $token = method_exists($user, 'currentAccessToken') ? $user->currentAccessToken() : null;
 
-        if ($token instanceof Model && $token->getKey() !== null) {
+        // Sanctum's token is a model; Passport's is not, and names its row in `oauth_access_token_id`.
+        // A transient cookie token has neither and is the browser session's to lock.
+        if (is_object($token) && self::tokenId($token) !== null) {
             return ['key' => $this->tokenKey($token), 'started_at' => self::issuedAt($token), 'user' => $user, 'token' => $token];
         }
 
@@ -321,7 +345,7 @@ final class SessionStates implements SessionStatesInterface
      * now. So a token first used after the idle window is locked on that use, and a row that
      * `model:prune` removed comes back as locked as it would have been.
      *
-     * @param array{key: string, started_at: int, user: Authenticatable, token: Model|null} $credential
+     * @param array{key: string, started_at: int, user: Authenticatable, token: object|null} $credential
      *
      * @return array{started_at: int, last_active_at: int, locked_at: int|null}
      */
@@ -359,7 +383,7 @@ final class SessionStates implements SessionStatesInterface
         return $absolute !== null && $now - $state['started_at'] >= $absolute * 60;
     }
 
-    /** @param array{key: string, started_at: int, user: Authenticatable, token: Model|null} $credential */
+    /** @param array{key: string, started_at: int, user: Authenticatable, token: object|null} $credential */
     private function markLocked(array $credential, int $now, string $reason): void
     {
         $this->guarded(fn (): int => $this->query()->where('credential_key', $credential['key'])->update(['locked_at' => $now]));
@@ -374,7 +398,7 @@ final class SessionStates implements SessionStatesInterface
      * The browser is signed out through its guard rather than by clearing the session alone, so a
      * remember-me cookie cannot sign it straight back in and restart the clock.
      *
-     * @param array{key: string, started_at: int, user: Authenticatable, token: Model|null} $credential
+     * @param array{key: string, started_at: int, user: Authenticatable, token: object|null} $credential
      */
     private function expire(Request $request, array $credential): void
     {
@@ -382,7 +406,7 @@ final class SessionStates implements SessionStatesInterface
         $user = $credential['user'];
 
         if ($credential['token'] !== null) {
-            $credential['token']->delete();
+            $this->endToken($credential['token']);
             $this->events->dispatch(new TokensRevoked($user::class, (string) $user->getAuthIdentifier(), 'expired'));
 
             return;
@@ -390,17 +414,108 @@ final class SessionStates implements SessionStatesInterface
 
         $guard = $this->auth->guard((string) $this->config->get('laranail.authkit.guard', 'web'));
 
-        if ($guard instanceof StatefulGuard) {
-            $guard->logout();
+        // Invalidating the session ends every guard's sign-in in it, so each one signed in is
+        // signed out properly too, or its remember-me cookie brings it straight back.
+        $others = array_filter(
+            $this->sessionGuards->all(),
+            static fn (StatefulGuard $other): bool => $other !== $guard && $other->check(),
+        );
+
+        foreach ($guard instanceof StatefulGuard ? [$guard, ...array_values($others)] : $others as $signedIn) {
+            $signedIn->logout();
         }
 
         $request->session()->invalidate();
         $request->session()->regenerateToken();
     }
 
-    private function tokenKey(Model $token): string
+    /**
+     * Whether a token is still a sign-in: not revoked, and not expired unless a refresh token can
+     * still renew it.
+     */
+    private function isLive(Model $token, int $now): bool
     {
-        return hash('sha256', 'token|' . $token::class . '|' . $token->getKey());
+        if ($token->getAttribute('revoked')) {
+            return false;
+        }
+
+        $expires = $token->getAttribute('expires_at');
+        $expired = $expires instanceof DateTimeInterface && $expires->getTimestamp() <= $now;
+
+        // Sanctum's own lifetime for every token, which it applies without writing `expires_at`.
+        $lifetime = (int) $this->config->get('sanctum.expiration');
+
+        if ($token instanceof PersonalAccessToken && $lifetime > 0) {
+            $expired = $expired || self::issuedAt($token) + $lifetime * 60 <= $now;
+        }
+
+        if (! $expired) {
+            return true;
+        }
+
+        $refresh = method_exists($token, 'refreshToken') ? $token->loadMissing('refreshToken')->getRelationValue('refreshToken') : null;
+
+        if (! $refresh instanceof Model || $refresh->getAttribute('revoked')) {
+            return false;
+        }
+
+        $until = $refresh->getAttribute('expires_at');
+
+        return ! $until instanceof DateTimeInterface || $until->getTimestamp() > $now;
+    }
+
+    /**
+     * The tokens that could be the one just issued, which the cap never evicts.
+     *
+     * Numbered tokens need no help: the latest has the highest id. A random id, as Passport's are,
+     * says nothing about order, so every token of the newest second is kept; any excess goes at the
+     * next sign-in.
+     *
+     * @param list<Model> $tokens
+     *
+     * @return list<Model>
+     */
+    private function possiblyJustIssued(array $tokens): array
+    {
+        if ($tokens === [] || $tokens[0]->getIncrementing()) {
+            return [];
+        }
+
+        $newest = max(array_map(self::issuedAt(...), $tokens));
+
+        return array_values(array_filter($tokens, static fn (Model $token): bool => self::issuedAt($token) === $newest));
+    }
+
+    private function tokenKey(object $token): string
+    {
+        $id = (string) self::tokenId($token);
+
+        return $token instanceof Model ? hash('sha256', 'token|' . $token::class . '|' . $id) : self::namedTokenKey($id);
+    }
+
+    /** Passport: a token's refresh token too, or it issues a successor with a new lifetime. */
+    private function revokeRefreshToken(object $token): void
+    {
+        if ($token instanceof Model && ! method_exists($token, 'refreshToken')) {
+            return;
+        }
+
+        $refresh = $token instanceof Model ? $token->loadMissing('refreshToken')->getRelationValue('refreshToken') : ($token->refreshToken ?? null);
+
+        if (is_object($refresh) && method_exists($refresh, 'revoke')) {
+            $refresh->revoke();
+        }
+    }
+
+    private function endToken(object $token): void
+    {
+        $this->revokeRefreshToken($token);
+
+        if ($token instanceof Model) {
+            $token->delete();
+        } elseif (method_exists($token, 'revoke')) {
+            $token->revoke();
+        }
     }
 
     private function accountKey(Authenticatable $user): string

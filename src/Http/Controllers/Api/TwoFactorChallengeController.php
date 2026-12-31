@@ -63,6 +63,14 @@ final class TwoFactorChallengeController
 
             $model = UserModelResolver::resolve($challenge['guard']);
             $user = $model::query()->find($challenge['user_id']);
+            // Proved against a password that has since been replaced: sign in again.
+            if ($user !== null && isset($challenge['password'])
+                && ! hash_equals((string) $challenge['password'], \Simtabi\Laranail\AuthKit\Services\TwoFactorChallenges::passwordDigest($user))) {
+                $this->cache->forget($key);
+
+                throw ValidationException::withMessages(['code' => __('laranail/authkit::messages.challenge_expired')]);
+            }
+
             if ($user !== null) {
                 $this->lockout->assertUnlocked($user, $challenge['guard']);
                 // Keyed on the account, outside the code row. Issuing a new code resets the store's

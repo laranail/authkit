@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Simtabi\Laranail\AuthKit\Actions\Fortify;
 
+use SensitiveParameter;
 use Laravel\Fortify\Fortify;
 use Illuminate\Contracts\Auth\StatefulGuard;
 use Illuminate\Contracts\Auth\Authenticatable;
@@ -24,7 +25,7 @@ final class ConfirmPassword extends FortifyConfirmPassword
      *
      * @return bool
      */
-    public function __invoke(StatefulGuard $guard, $user, ?string $password = null)
+    public function __invoke(StatefulGuard $guard, $user, #[SensitiveParameter] ?string $password = null)
     {
         if (Fortify::$confirmPasswordsUsingCallback !== null || $password === null
             || ! $user instanceof Authenticatable || ! $this->passwords->enabled()) {

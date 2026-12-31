@@ -6,10 +6,12 @@ namespace Simtabi\Laranail\AuthKit\Actions;
 
 use NoDiscard;
 use Throwable;
+use Illuminate\Cache\RateLimiter;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Validation\ValidationException;
+use Illuminate\Contracts\Translation\Translator;
 use Illuminate\Contracts\Cache\Repository as Cache;
 use Simtabi\Laranail\AuthKit\Services\AccountLockout;
 use Simtabi\Laranail\AuthKit\Support\UserModelResolver;
@@ -26,6 +28,7 @@ use Simtabi\Laranail\AuthKit\Contracts\LoginRiskAssessorInterface;
 use Simtabi\Laranail\AuthKit\Contracts\OneTimeCodeLimitsInterface;
 use Simtabi\Laranail\AuthKit\Contracts\TwoFactorChallengesInterface;
 use Simtabi\Laranail\AuthKit\Contracts\TwoFactorAuthenticationInterface;
+use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
 use Simtabi\Laranail\AuthKit\Contracts\CompletePasswordlessLoginInterface;
 
 /**
@@ -65,6 +68,8 @@ final class CompletePasswordlessLogin implements CompletePasswordlessLoginInterf
         private TwoFactorChallengesInterface $challenges,
         private IssueTokenForUserInterface $issuer,
         private \Simtabi\Laranail\AuthKit\Contracts\ClaimAccountInterface $claims,
+        private RateLimiter $limiter,
+        private Translator $translator,
     ) {}
 
     #[NoDiscard('a verification result that is not acted on lets the request through')]
@@ -83,11 +88,13 @@ final class CompletePasswordlessLogin implements CompletePasswordlessLoginInterf
 
         $user = $entry['user_id'] === null ? null : $this->resolve($entry);
 
-        // Before the code is checked, so a locked account is refused the same way the challenge
-        // endpoint refuses it -- and only for a real account, because asking about a decoy would
-        // query a table with nothing to find and tell the caller so through its timing.
-        if ($user !== null) {
-            $this->lockout->assertUnlocked($user, (string) $entry['guard']);
+        // Both kinds of identifier run out of guesses at the same count and answer the same way;
+        // bounding only the registered one would say which it is.
+        $decoyBudget = $user === null ? 'authkit:one-time-code:verify-unknown:' . ($entry['budget'] ?? $entry['identifier']) : null;
+
+        if ($user === null) {
+            $this->assertDecoyCanVerify((string) $decoyBudget);
+        } else {
             $this->limits->assertCanVerify($user);
         }
 
@@ -102,6 +109,11 @@ final class CompletePasswordlessLogin implements CompletePasswordlessLoginInterf
                 // the password's, and feeding it here hands an attacker a denial of service
                 // against an account they cannot otherwise touch.
                 $this->limits->recordVerifyFailure($user);
+            } elseif ($user === null) {
+                $this->limiter->hit(
+                    (string) $decoyBudget,
+                    max(1, (int) $this->config->get('laranail.authkit.one_time_code.verify_window_minutes', 10)) * 60,
+                );
             }
 
             $this->events->dispatch(new PasswordlessCodeRejected('invalid_code'));
@@ -110,6 +122,10 @@ final class CompletePasswordlessLogin implements CompletePasswordlessLoginInterf
                 'code' => __('laranail/authkit::messages.invalid_verification_code'),
             ]);
         }
+
+        // After the code, so only its holder learns that the account is locked: asked first, a
+        // wrong code would answer 429 for a locked account and 422 for an unregistered address.
+        $this->lockout->assertUnlocked($user, (string) $entry['guard']);
 
         $this->cache->forget($key);
         $this->limits->clearVerifyFailures($user);
@@ -160,6 +176,21 @@ final class CompletePasswordlessLogin implements CompletePasswordlessLoginInterf
             name: 'api-passwordless',
             // Named rather than defaulted, because this is the line the class exists to protect.
             twoFactorVerified: false,
+        ));
+    }
+
+    /** The unregistered identifier's copy of `OneTimeCodeLimits::assertCanVerify()`. */
+    private function assertDecoyCanVerify(string $key): void
+    {
+        if (! $this->limiter->tooManyAttempts($key, max(1, (int) $this->config->get('laranail.authkit.one_time_code.verify_max_attempts', 10)))) {
+            return;
+        }
+
+        $seconds = max(1, $this->limiter->availableIn($key));
+
+        throw new TooManyRequestsHttpException($seconds, $this->translator->get(
+            'laranail/authkit::messages.one_time_code_too_many',
+            ['seconds' => $seconds],
         ));
     }
 

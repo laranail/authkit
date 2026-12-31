@@ -35,6 +35,7 @@ final class IdentityLinking implements IdentityLinkingInterface
         private \Illuminate\Contracts\Config\Repository $config,
         private \Simtabi\Laranail\AuthKit\Contracts\PasswordNormalizerInterface $passwords,
         private SingleUseLock $singleUseLock,
+        private \Simtabi\Laranail\AuthKit\Contracts\AccountLockoutInterface $lockout,
     ) {}
 
     public function issueIntent(Request $request, Authenticatable $user, string $guard, string $provider): string
@@ -162,7 +163,18 @@ final class IdentityLinking implements IdentityLinkingInterface
             return false;
         }
 
+        // Counted as a password confirmation is: no unlimited guessing, and no proof from a
+        // locked account.
+        $lockoutGuard = (string) $this->config->get('laranail.authkit.guard', 'web');
+        $this->lockout->assertUnlocked($user, $lockoutGuard);
+
         if ($this->passwords->acceptedForm($this->auth->guard($guard)->getProvider(), $user, ['password' => $password]) === null) {
+            $retryAfter = $this->lockout->recordFailure($user, $lockoutGuard);
+
+            if ($retryAfter > 0) {
+                throw $this->lockout->lockedException($retryAfter);
+            }
+
             return false;
         }
 

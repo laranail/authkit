@@ -6,6 +6,13 @@ Use `CreateNewUser` for registration. It implements Fortify's `CreatesNewUsers` 
 
 Extend `AbstractRegisterController` to connect registration to an application route. Override `registered()` when the default JSON response does not fit the application.
 
+## Registration behind another guard
+
+Registration creates accounts of the application's own user model, and Auth Kit's core mounts no
+routes for additional guards. A controller you mount behind a guard with another provider creates
+the account but does not sign it in there. Mounts that take sign-ups of their own population come
+from `laranail/authkit-preset`, which refuses them unless the mount's `registration` option is on.
+
 ## Who may register
 
 Every path that creates an account asks `RegistrationPolicyInterface` first: the registration form

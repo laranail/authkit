@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Simtabi\Laranail\AuthKit\Actions;
 
 use RuntimeException;
+use SensitiveParameter;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Contracts\Hashing\Hasher;
 use Illuminate\Contracts\Config\Repository;
@@ -17,14 +18,12 @@ use Illuminate\Contracts\Auth\CanResetPassword;
 use Illuminate\Contracts\Translation\Translator;
 use Simtabi\Laranail\AuthKit\Enums\TwoFactorMethod;
 use Simtabi\Laranail\AuthKit\Events\AccountDeleted;
-use Illuminate\Contracts\Auth\PasswordBrokerFactory;
 use Simtabi\Laranail\AuthKit\Events\AccountDeleting;
 use Simtabi\Laranail\AuthKit\Enums\OneTimeCodePurpose;
 use Simtabi\Laranail\AuthKit\Contracts\DeleteUserInterface;
 use Simtabi\Laranail\AuthKit\Contracts\EmailChangeInterface;
 use Simtabi\Laranail\AuthKit\Contracts\BrowserSessionsInterface;
 use Simtabi\Laranail\AuthKit\Contracts\TokenIssuerRegistryInterface;
-use Illuminate\Auth\Passwords\PasswordBroker as ConcretePasswordBroker;
 
 final class DeleteUser implements DeleteUserInterface
 {
@@ -33,7 +32,6 @@ final class DeleteUser implements DeleteUserInterface
         private Repository $config,
         private Dispatcher $events,
         private Translator $translator,
-        private PasswordBrokerFactory $passwords,
         private TokenIssuerRegistryInterface $issuers,
         private BrowserSessionsInterface $sessions,
         private EmailChangeInterface $emailChanges,
@@ -45,16 +43,24 @@ final class DeleteUser implements DeleteUserInterface
         private \Simtabi\Laranail\AuthKit\Contracts\PasswordNormalizerInterface $passwordForms,
         private \Simtabi\Laranail\AuthKit\Contracts\PasswordHistoryInterface $passwordHistory,
         private \Simtabi\Laranail\AuthKit\Contracts\UsernameHistoryInterface $usernameHistory,
+        private \Simtabi\Laranail\AuthKit\Support\CurrentPasswordGuesses $guesses,
+        private \Simtabi\Laranail\AuthKit\Support\ResetTokens $resetTokens,
     ) {}
 
-    public function execute(Model&Authenticatable $user, string $password): void
+    public function execute(Model&Authenticatable $user, #[SensitiveParameter] string $password): void
     {
-        $user->getConnection()->transaction(function () use ($user, $password): void {
+        // A locked holder may still delete the account, so wrong guesses have their own budget.
+        $this->guesses->assertLeft($user);
+
+        $wrong = false;
+        $delete = function () use ($user, $password, &$wrong): void {
             // Re-read and lock the authenticated row: a password changed since authentication
             // must not allow an old proof to authorize this irreversible operation.
             $current = $user->newQuery()->whereKey($user->getKey())->lockForUpdate()->firstOrFail();
             $hash = $current->getAuthPassword();
             if (! is_string($hash) || $hash === '' || $this->passwordForms->matchingForm($password, $hash) === null) {
+                $wrong = is_string($hash) && $hash !== '';
+
                 throw ValidationException::withMessages([
                     'password' => $this->translator->get('laranail/authkit::messages.current_password_mismatch'),
                 ]);
@@ -115,35 +121,24 @@ final class DeleteUser implements DeleteUserInterface
                     $this->codes->forget($this->identity->for($current, $purpose, $method));
                 }
             }
-        });
+        };
+
+        try {
+            $user->getConnection()->transaction($delete);
+        } catch (ValidationException $exception) {
+            // Counted out here: inside, the count would roll back with the transaction.
+            if ($wrong) {
+                $this->guesses->failed($user);
+            }
+
+            throw $exception;
+        }
 
         $this->events->dispatch(new AccountDeleted($user::class, (string) $user->getAuthIdentifier()));
     }
 
     private function deleteResetTokens(Model&Authenticatable&CanResetPassword $user): void
     {
-        foreach ((array) $this->config->get('auth.passwords', []) as $name => $broker) {
-            $provider = $broker['provider'] ?? null;
-            $model = is_string($provider) ? $this->config->get('auth.providers.' . $provider . '.model') : null;
-            if (! is_string($model) || ! is_subclass_of($model, Model::class)) {
-                continue;
-            }
-            $brokerUser = new $model;
-            if ($brokerUser instanceof Authenticatable
-                && $brokerUser->getTable() === $user->getTable()
-                && $brokerUser->getConnection()->getName() === $user->getConnection()->getName()
-                && $brokerUser->getAuthIdentifierName() === $user->getAuthIdentifierName()) {
-                $broker = $this->passwords->broker($name);
-
-                // `deleteToken()` is on the concrete `Illuminate\Auth\Passwords\PasswordBroker`,
-                // not on the `PasswordBroker` contract this factory is typed to return -- the
-                // contract declares only `sendResetLink()` and `reset()`. Laravel's own broker has
-                // it, so the unguarded call worked; a custom broker would have been a PHP error in
-                // the middle of a deletion, after rows had already gone.
-                if ($broker instanceof ConcretePasswordBroker) {
-                    $broker->deleteToken($user);
-                }
-            }
-        }
+        $this->resetTokens->forget($user);
     }
 }

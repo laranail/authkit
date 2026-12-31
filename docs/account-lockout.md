@@ -47,6 +47,9 @@ and turn the policy off before rolling the schema back.
 - Known-account credential failures count once per fully failed lookup. A request that resolves the
   same user through two columns counts once. A successful overlapping username/email candidate
   does not penalize another account.
+- Both sides treat the same spellings as one identifier: case and surrounding space do not matter,
+  anything else does. With the Eloquent provider, a row that only the database's collation matches
+  (an accent, a full-width letter) is not that account.
 - Unknown identifiers count too, under a decoy row keyed on an HMAC-SHA256 digest of the guard and
   the lowercased, trimmed identifier using `app.key`. The decoy uses the same threshold, duration,
   transaction and storage as a real account's counter. With the same number of failures, a known and
@@ -59,6 +62,10 @@ and turn the policy off before rolling the schema back.
   challenge proof counts once against the same counter, and a successful proof clears partial failures
   when the account is not locked. Counts otherwise remain until a successful sign-in, a password reset
   or change, or explicit clearing; request throttle windows do not reset them.
+- A wrong password counts wherever one is asked for: sign-in, password confirmation, two-factor
+  enrolment, provider linking, a password change and account deletion. A locked account is refused
+  at all of these but the last two, where the right password still works. Those two allow
+  ten wrong passwords an hour per account and then answer 429.
 - Reaching the threshold returns a lockout immediately. Further attempts against an active lock
   neither extend it nor add to its count.
 - **The lock lasts until the password is bound again**, as NIST SP 800-63B-4 section 3.2.2 requires:
@@ -84,6 +91,8 @@ and turn the policy off before rolling the schema back.
 - **Probing has storage cost.** Each distinct unknown identifier that fails writes one inert decoy
   row, just as each known account's failures write a counter row. Keep the login route throttled and
   monitor the lockout table as security state; the decoy rows are never used to authenticate.
+  Nothing prunes them. A decoy row is made to look like a real one, and a lock with no expiry must
+  last until a reset, so no rule can delete old decoys without also releasing real accounts.
 - An authorized application or operator can clear an account through the service below. There is
   no unauthenticated or public unlock endpoint: the holder's way back is a password reset.
 

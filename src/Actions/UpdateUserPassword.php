@@ -6,11 +6,14 @@ namespace Simtabi\Laranail\AuthKit\Actions;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Validation\ValidationException;
+use Illuminate\Contracts\Auth\CanResetPassword;
 use Simtabi\Laranail\AuthKit\Support\AccountKey;
 use Simtabi\Laranail\AuthKit\Support\ActiveGuard;
 use Laravel\Fortify\Contracts\UpdatesUserPasswords;
 use Simtabi\Laranail\AuthKit\Support\SessionGuards;
 use Simtabi\Laranail\AuthKit\Contracts\EmailChangeInterface;
+use Simtabi\Laranail\AuthKit\Support\CurrentPasswordGuesses;
 use Simtabi\Laranail\AuthKit\Contracts\AccountLockoutInterface;
 use Simtabi\Laranail\AuthKit\Contracts\UserValidationInterface;
 use Simtabi\Laranail\AuthKit\Contracts\BrowserSessionsInterface;
@@ -36,6 +39,8 @@ class UpdateUserPassword implements UpdatesUserPasswords
         private SessionGuards $sessionGuards,
         private AccountKey $accounts,
         private EmailChangeInterface $emailChanges,
+        private CurrentPasswordGuesses $guesses,
+        private \Simtabi\Laranail\AuthKit\Support\ResetTokens $resetTokens,
     ) {}
 
     /**
@@ -58,12 +63,7 @@ class UpdateUserPassword implements UpdatesUserPasswords
             $rules['password'][] = $notReused;
         }
 
-        $this->validation->validate(
-            input: $input,
-            rules: $rules,
-            messages: UpdatePasswordRequest::messagesFor(),
-            errorBag: 'updatePassword',
-        );
+        $this->validateCountingGuesses($user, $input, $rules);
 
         // Hashed, and handed to logoutOtherDevices() below, in the one form: the guard checks the
         // password against the hash it has just been given before it rotates anything.
@@ -85,6 +85,11 @@ class UpdateUserPassword implements UpdatesUserPasswords
         });
 
         $this->issuers->revokeAll($user);
+
+        // A reset link mailed before the change must not undo it.
+        if ($user instanceof CanResetPassword) {
+            $this->resetTokens->forget($user);
+        }
 
         // A pending address change was authorized under the old password. If the password changed
         // because the account was compromised, the proof already mailed to the new address must
@@ -142,5 +147,38 @@ class UpdateUserPassword implements UpdatesUserPasswords
         $this->chosenPasswords->record($user);
 
         $this->events->dispatch(new \Simtabi\Laranail\AuthKit\Events\PasswordUpdated($user::class, (string) $user->getAuthIdentifier(), 'update'));
+    }
+
+    /**
+     * Validate, counting a wrong current password as a failed sign-in is counted.
+     *
+     * A locked holder may still change the password, since proving it here is what lifts the lock,
+     * so the guesses have a budget of their own ({@see CurrentPasswordGuesses}).
+     *
+     * @param array<string, mixed> $input
+     * @param array<string, mixed> $rules
+     */
+    private function validateCountingGuesses(Authenticatable $user, array $input, array $rules): void
+    {
+        $this->guesses->assertLeft($user);
+
+        try {
+            $this->validation->validate(
+                input: $input,
+                rules: $rules,
+                messages: UpdatePasswordRequest::messagesFor(),
+                errorBag: 'updatePassword',
+            );
+        } catch (ValidationException $exception) {
+            $current = $input['current_password'] ?? null;
+
+            if (is_string($current) && $current !== '' && isset($exception->errors()['current_password'])) {
+                $this->guesses->failed($user);
+            }
+
+            throw $exception;
+        }
+
+        $this->guesses->succeeded($user);
     }
 }
