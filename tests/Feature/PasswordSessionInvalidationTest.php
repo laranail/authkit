@@ -3,19 +3,19 @@
 declare(strict_types=1);
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Notification;
-use Illuminate\Notifications\AnonymousNotifiable;
-use Simtabi\Laranail\AuthKit\Contracts\EmailChangeInterface;
-use Simtabi\Laranail\AuthKit\Notifications\VerifyEmailChange;
 use Workbench\App\Models\User;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Testing\TestResponse;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Notification;
 use Simtabi\Laranail\AuthKit\Tests\TestCase;
+use Illuminate\Notifications\AnonymousNotifiable;
 use Simtabi\Laranail\AuthKit\Actions\ResetUserPassword;
 use Simtabi\Laranail\AuthKit\Actions\UpdateUserPassword;
 use Simtabi\Laranail\Package\Tools\Testing\TestCredentials;
+use Simtabi\Laranail\AuthKit\Contracts\EmailChangeInterface;
+use Simtabi\Laranail\AuthKit\Notifications\VerifyEmailChange;
 
 /**
  * A password reset or change is an account recovery step, so every browser already signed in to

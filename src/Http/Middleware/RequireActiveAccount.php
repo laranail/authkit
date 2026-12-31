@@ -7,9 +7,9 @@ namespace Simtabi\Laranail\AuthKit\Http\Middleware;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Auth\AuthenticationException;
+use Symfony\Component\HttpFoundation\Response;
 use Simtabi\Laranail\AuthKit\Support\SessionGuards;
 use Simtabi\Laranail\AuthKit\Support\SessionRevocations;
-use Symfony\Component\HttpFoundation\Response;
 use Simtabi\Laranail\AuthKit\Contracts\AccountStatusInterface;
 
 /**

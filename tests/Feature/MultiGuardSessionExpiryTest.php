@@ -60,7 +60,7 @@ it('does not let an expired session on a second guard return through its remembe
     $signIn = expiryRequest('/_test/expiry/sign-in', [])->assertOk();
     $recaller = auth('admin')->getRecallerName();
     $cookies = [
-        $recaller                       => (string) $signIn->getCookie($recaller, decrypt: false)?->getValue(),
+        $recaller                         => (string) $signIn->getCookie($recaller, decrypt: false)?->getValue(),
         (string) config('session.cookie') => (string) $signIn->getCookie((string) config('session.cookie'), decrypt: false)?->getValue(),
     ];
 

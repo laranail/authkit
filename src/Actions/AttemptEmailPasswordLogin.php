@@ -5,10 +5,11 @@ declare(strict_types=1);
 namespace Simtabi\Laranail\AuthKit\Actions;
 
 use NoDiscard;
+use SensitiveParameter;
 use Illuminate\Http\Request;
 use Illuminate\Cache\RateLimiter;
-use Illuminate\Auth\EloquentUserProvider;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Auth\EloquentUserProvider;
 use Illuminate\Contracts\Auth\UserProvider;
 use Simtabi\Laranail\AuthKit\Support\AuthKit;
 use Illuminate\Contracts\Auth\Authenticatable;
@@ -240,7 +241,7 @@ class AttemptEmailPasswordLogin implements AttemptEmailPasswordLoginInterface
      *
      * @return array{?Authenticatable, array<string, string>}
      */
-    private function find(UserProvider $provider, string $column, string $identifier, #[\SensitiveParameter] string $password): array
+    private function find(UserProvider $provider, string $column, string $identifier, #[SensitiveParameter] string $password): array
     {
         foreach (array_unique([$identifier, mb_strtolower($identifier)]) as $spelling) {
             $credentials = [$column => $spelling, 'password' => $password];
@@ -271,7 +272,7 @@ class AttemptEmailPasswordLogin implements AttemptEmailPasswordLoginInterface
      * Do the work of one password check where there is no hash to check against, so the time an
      * answer takes does not say whether the address has an account.
      */
-    private function spendOneHash(#[\SensitiveParameter] string $password): void
+    private function spendOneHash(#[SensitiveParameter] string $password): void
     {
         $this->hasher->make($password);
     }

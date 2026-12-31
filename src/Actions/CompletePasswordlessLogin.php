@@ -8,11 +8,10 @@ use NoDiscard;
 use Throwable;
 use Illuminate\Cache\RateLimiter;
 use Illuminate\Contracts\Config\Repository;
-use Illuminate\Contracts\Translation\Translator;
-use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Validation\ValidationException;
+use Illuminate\Contracts\Translation\Translator;
 use Illuminate\Contracts\Cache\Repository as Cache;
 use Simtabi\Laranail\AuthKit\Services\AccountLockout;
 use Simtabi\Laranail\AuthKit\Support\UserModelResolver;
@@ -29,6 +28,7 @@ use Simtabi\Laranail\AuthKit\Contracts\LoginRiskAssessorInterface;
 use Simtabi\Laranail\AuthKit\Contracts\OneTimeCodeLimitsInterface;
 use Simtabi\Laranail\AuthKit\Contracts\TwoFactorChallengesInterface;
 use Simtabi\Laranail\AuthKit\Contracts\TwoFactorAuthenticationInterface;
+use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
 use Simtabi\Laranail\AuthKit\Contracts\CompletePasswordlessLoginInterface;
 
 /**

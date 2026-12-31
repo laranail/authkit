@@ -16,10 +16,15 @@ final class SharedAccountVerifyEmailRequest extends VerifyEmailRequest
     public function authorize(): bool
     {
         $user = $this->user();
-        $subject = EmailVerification::subject($user);
 
-        return $user !== null && $subject !== null
-            && hash_equals((string) $user->getAuthIdentifier(), (string) $this->route('id'))
+        if ($user === null) {
+            return false;
+        }
+
+        // A model with the methods but not the contract verified by link before, and still does.
+        $subject = EmailVerification::subject($user) ?? $user;
+
+        return hash_equals((string) $user->getAuthIdentifier(), (string) $this->route('id'))
             && hash_equals(sha1($subject->getEmailForVerification()), (string) $this->route('hash'));
     }
 }

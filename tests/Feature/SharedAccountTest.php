@@ -4,27 +4,27 @@ declare(strict_types=1);
 
 use Laravel\Sanctum\HasApiTokens;
 use Illuminate\Support\Facades\URL;
-use Illuminate\Support\Facades\Route;
-use Illuminate\Validation\ValidationException;
-use Simtabi\Laranail\AuthKit\Traits\AuthenticatesUsers;
-use Simtabi\Laranail\AuthKit\Traits\RegistersUsers;
-use Simtabi\Laranail\AuthKit\Notifications\OneTimeCode;
-use Simtabi\Laranail\AuthKit\Http\Controllers\AbstractRegisterController;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Route;
 use Workbench\App\Models\VerifyingUser;
 use Laravel\Sanctum\PersonalAccessToken;
 use Laravel\Fortify\Contracts\PasskeyUser;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Auth\Notifications\VerifyEmail;
+use Illuminate\Validation\ValidationException;
 use Illuminate\Auth\Access\AuthorizationException;
+use Simtabi\Laranail\AuthKit\Traits\RegistersUsers;
 use Simtabi\Laranail\AuthKit\PasskeyAuthenticatable;
 use Simtabi\Laranail\AuthKit\Enums\AccountClaimProof;
 use Illuminate\Foundation\Auth\User as Authenticatable;
+use Simtabi\Laranail\AuthKit\Notifications\OneTimeCode;
 use Simtabi\Laranail\AuthKit\Support\EmailVerification;
+use Simtabi\Laranail\AuthKit\Traits\AuthenticatesUsers;
 use Simtabi\Laranail\AuthKit\Contracts\DeleteUserInterface;
 use Simtabi\Laranail\Package\Tools\Testing\TestCredentials;
 use Simtabi\Laranail\AuthKit\Contracts\ClaimAccountInterface;
 use Simtabi\Laranail\AuthKit\Contracts\TokenIssuerRegistryInterface;
+use Simtabi\Laranail\AuthKit\Http\Controllers\AbstractRegisterController;
 
 /** The `users` row again, holding neither Sanctum tokens nor the verification contract. */
 class PlainSecondUser extends Authenticatable implements PasskeyUser
@@ -178,7 +178,7 @@ it('sends and follows a verification link through the class without the contract
     $this->postJson('api/auth/email/verification-notification')->assertOk();
     Notification::assertSentTimes(VerifyEmail::class, 1);
 
-    $this->getJson(URL::temporarySignedRoute(\Simtabi\Laranail\AuthKit\Support\AuthKit::apiRouteNamePrefix() . 'verification.verify', now()->addHour(), [
+    $this->getJson(URL::temporarySignedRoute(Simtabi\Laranail\AuthKit\Support\AuthKit::apiRouteNamePrefix() . 'verification.verify', now()->addHour(), [
         'id' => $this->user->getKey(), 'hash' => sha1((string) $this->user->email),
     ]))->assertOk();
 
@@ -193,6 +193,11 @@ it('resends the link from the sign-in and reset traits through the class without
     {
         use AuthenticatesUsers;
 
+        public function check(Illuminate\Contracts\Auth\Authenticatable $user): void
+        {
+            $this->assertAddressIsProven($user);
+        }
+
         protected function guard(): Illuminate\Contracts\Auth\StatefulGuard
         {
             return auth('web');
@@ -201,11 +206,6 @@ it('resends the link from the sign-in and reset traits through the class without
         protected function credentials(Illuminate\Http\Request $request): array
         {
             return [];
-        }
-
-        public function check(Illuminate\Contracts\Auth\Authenticatable $user): void
-        {
-            $this->assertAddressIsProven($user);
         }
     };
 

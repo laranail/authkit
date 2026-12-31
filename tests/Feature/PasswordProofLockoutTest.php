@@ -6,9 +6,9 @@ use Workbench\App\Models\User;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
 use Simtabi\Laranail\AuthKit\Contracts\DeleteUserInterface;
+use Simtabi\Laranail\Package\Tools\Testing\TestCredentials;
 use Simtabi\Laranail\AuthKit\Contracts\AccountLockoutInterface;
 use Simtabi\Laranail\AuthKit\Contracts\IdentityLinkingInterface;
-use Simtabi\Laranail\Package\Tools\Testing\TestCredentials;
 use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
 
 trait PasswordProofEnvironment

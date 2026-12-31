@@ -5,15 +5,15 @@ declare(strict_types=1);
 namespace Simtabi\Laranail\AuthKit\Actions;
 
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Validation\ValidationException;
 use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Validation\ValidationException;
 use Illuminate\Contracts\Auth\CanResetPassword;
 use Simtabi\Laranail\AuthKit\Support\AccountKey;
-use Simtabi\Laranail\AuthKit\Support\CurrentPasswordGuesses;
 use Simtabi\Laranail\AuthKit\Support\ActiveGuard;
 use Laravel\Fortify\Contracts\UpdatesUserPasswords;
 use Simtabi\Laranail\AuthKit\Support\SessionGuards;
 use Simtabi\Laranail\AuthKit\Contracts\EmailChangeInterface;
+use Simtabi\Laranail\AuthKit\Support\CurrentPasswordGuesses;
 use Simtabi\Laranail\AuthKit\Contracts\AccountLockoutInterface;
 use Simtabi\Laranail\AuthKit\Contracts\UserValidationInterface;
 use Simtabi\Laranail\AuthKit\Contracts\BrowserSessionsInterface;

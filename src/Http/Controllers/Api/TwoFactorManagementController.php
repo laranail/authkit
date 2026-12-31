@@ -12,8 +12,9 @@ use Illuminate\Contracts\Config\Repository;
 use Illuminate\Validation\ValidationException;
 use Simtabi\Laranail\AuthKit\Enums\TwoFactorMethod;
 use Simtabi\Laranail\AuthKit\Enums\OneTimeCodePurpose;
+use Simtabi\Laranail\AuthKit\Contracts\AccountLockoutInterface;
 use Simtabi\Laranail\AuthKit\Contracts\OneTimeCodeLimitsInterface;
-use Simtabi\Laranail\AuthKit\Contracts\PasswordConfirmationsInterface;
+use Simtabi\Laranail\AuthKit\Contracts\PasswordNormalizerInterface;
 use Simtabi\Laranail\AuthKit\Exceptions\OneTimeCodeDeliveryException;
 use Simtabi\Laranail\AuthKit\Contracts\TwoFactorAuthenticationInterface;
 use Simtabi\Laranail\AuthKit\Http\Controllers\Concerns\ResolvesAuthenticatedUser;
@@ -46,7 +47,9 @@ final class TwoFactorManagementController
         Request $request,
         TwoFactorAuthenticationInterface $twoFactor,
         OneTimeCodeLimitsInterface $limits,
-        PasswordConfirmationsInterface $confirmations,
+        PasswordNormalizerInterface $passwords,
+        AccountLockoutInterface $lockout,
+        Repository $config,
     ): JsonResponse {
         $validated = $request->validate([
             'password' => ['required', 'string'],
@@ -56,9 +59,25 @@ final class TwoFactorManagementController
         ]);
         $user = $this->authenticatedUser($request);
 
-        // As a password confirmation: a wrong one counts toward lockout, and a locked account is
-        // refused before the hash is looked at.
-        $confirmations->check($user, $validated['password']);
+        // As a password confirmation: a locked account is refused before the hash is looked at,
+        // and a wrong password counts toward lockout.
+        $guard = (string) $config->get('laranail.authkit.guard', 'web');
+        $lockout->assertUnlocked($user, $guard);
+
+        // With Unicode normalisation off, the check is the hasher's, exactly as before it existed.
+        $matches = $passwords->enabled()
+            ? $passwords->matchingForm($validated['password'], $user->getAuthPassword()) !== null
+            : $this->hasher->check($validated['password'], $user->getAuthPassword());
+
+        if (! $matches) {
+            $retryAfter = $lockout->recordFailure($user, $guard);
+
+            if ($retryAfter > 0) {
+                throw $lockout->lockedException($retryAfter);
+            }
+
+            throw ValidationException::withMessages(['password' => __('laranail/authkit::messages.incorrect_password')]);
+        }
 
         if ($twoFactor->enabled($user)) {
             abort(409, __('laranail/authkit::messages.two_factor_already_enabled'));
