@@ -16,6 +16,8 @@ class CappedToken extends Model
 {
     protected $table = 'capped_tokens';
 
+    protected $casts = ['revoked' => 'bool', 'expires_at' => 'datetime'];
+
     public function refreshToken(): HasOne
     {
         return $this->hasOne(CappedRefreshToken::class, 'token_id');
@@ -27,6 +29,8 @@ class CappedRefreshToken extends Model
     public $timestamps = false;
 
     protected $table = 'capped_refresh_tokens';
+
+    protected $casts = ['revoked' => 'bool', 'expires_at' => 'datetime'];
 
     public function revoke(): bool
     {
@@ -69,3 +73,51 @@ it('revokes the refresh token of a token the cap evicts', function (): void {
         ->and((bool) DB::table('capped_refresh_tokens')->where('token_id', 1)->value('revoked'))->toBeTrue()
         ->and((bool) DB::table('capped_refresh_tokens')->where('token_id', 2)->value('revoked'))->toBeFalse();
 });
+
+/** Passport names its tokens with random hex, so the id says nothing about which came last. */
+class CappedHexToken extends Model
+{
+    public $incrementing = false;
+
+    protected $table = 'capped_hex_tokens';
+
+    protected $keyType = 'string';
+}
+
+class CappedHexUser extends User
+{
+    protected $table = 'users';
+
+    public function tokens(): HasMany
+    {
+        return $this->hasMany(CappedHexToken::class, 'user_id');
+    }
+}
+
+it('never evicts the token just issued when tokens share a second and ids are not numbers', function (string $older, string $newest): void {
+    Schema::create('capped_hex_tokens', function (Blueprint $table): void {
+        $table->string('id')->primary();
+        $table->unsignedBigInteger('user_id');
+        $table->timestamps();
+    });
+    config()->set('laranail.authkit.sessions.max_per_account', 1);
+    $user = CappedHexUser::query()->findOrFail(User::factory()->create()->getKey());
+    $this->freezeSecond();
+
+    DB::table('capped_hex_tokens')->insert(['id' => $older, 'user_id' => $user->getKey(), 'created_at' => now(), 'updated_at' => now()]);
+    DB::table('capped_hex_tokens')->insert(['id' => $newest, 'user_id' => $user->getKey(), 'created_at' => now(), 'updated_at' => now()]);
+
+    app(SessionStatesInterface::class)->enforceTokenCap($user);
+
+    expect(DB::table('capped_hex_tokens')->where('id', $newest)->exists())->toBeTrue();
+
+    // The next sign-in brings the account back within its cap.
+    $this->travel(1)->seconds();
+    DB::table('capped_hex_tokens')->insert(['id' => 'c0ffee', 'user_id' => $user->getKey(), 'created_at' => now(), 'updated_at' => now()]);
+    app(SessionStatesInterface::class)->enforceTokenCap($user);
+
+    expect(DB::table('capped_hex_tokens')->pluck('id')->all())->toBe(['c0ffee']);
+})->with([
+    'digits first on the older' => ['9f2a', 'ab01'],
+    'digits first on the newer' => ['ab01', '9f2a'],
+]);

@@ -181,12 +181,16 @@ final class SessionStates implements SessionStatesInterface
         }
 
         $tokens = $user->tokens()->get()->all();
+        $justIssued = $this->possiblyJustIssued($tokens);
 
-        // Most recently used first; a token never used counts from when it was issued, and a tie
-        // (several issued in the same second) keeps the newest, which is the one just issued.
-        usort($tokens, static fn (Model $a, Model $b): int => [self::usedAt($b), (int) $b->getKey()] <=> [self::usedAt($a), (int) $a->getKey()]);
+        // Kept first, then most recently used; a token never used counts from when it was issued,
+        // and a tie between numbered tokens keeps the higher one, which was issued later.
+        usort($tokens, static fn (Model $a, Model $b): int => [in_array($b, $justIssued, true), self::usedAt($b), $b->getKey()] <=> [in_array($a, $justIssued, true), self::usedAt($a), $a->getKey()]);
 
-        $evicted = array_slice($tokens, $max);
+        $evicted = array_values(array_filter(
+            array_slice($tokens, $max),
+            static fn (Model $token): bool => ! in_array($token, $justIssued, true),
+        ));
 
         if ($evicted === []) {
             return 0;
@@ -421,6 +425,28 @@ final class SessionStates implements SessionStatesInterface
 
         $request->session()->invalidate();
         $request->session()->regenerateToken();
+    }
+
+    /**
+     * The tokens that could be the one just issued, which the cap never evicts.
+     *
+     * Numbered tokens need no help: the latest has the highest id. A random id, as Passport's are,
+     * says nothing about order, so every token of the newest second is kept; any excess goes at the
+     * next sign-in.
+     *
+     * @param list<Model> $tokens
+     *
+     * @return list<Model>
+     */
+    private function possiblyJustIssued(array $tokens): array
+    {
+        if ($tokens === [] || $tokens[0]->getIncrementing()) {
+            return [];
+        }
+
+        $newest = max(array_map(self::issuedAt(...), $tokens));
+
+        return array_values(array_filter($tokens, static fn (Model $token): bool => self::issuedAt($token) === $newest));
     }
 
     private function tokenKey(object $token): string

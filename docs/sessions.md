@@ -84,7 +84,9 @@ also clears any lock the browser held, for this account or another one.
 ## How many an account may hold
 
 With `max_per_account` set, issuing a token beyond the limit revokes the account's least recently
-used tokens and dispatches `TokensRevoked` with scope `evicted`. With the `database` session
+used tokens and dispatches `TokensRevoked` with scope `evicted`. The token just issued is kept:
+where token ids are random (Passport), every token issued in that same second is, until the next
+sign-in. With the `database` session
 driver, a browser sign-in does the same to the account's least recently active browsers. With any
 other session driver there are no rows to count, and only tokens are capped.
 
