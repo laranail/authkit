@@ -47,6 +47,9 @@ function wrongCodes(string $email, int $times): array
 }
 
 it('bounds wrong codes the same for a registered and an unregistered address', function (): void {
+    // Retry-after counts down by the second, so both sides must share one instant.
+    $this->freezeTime();
+
     $known = wrongCodes('ama@example.com', 5);
     $unknown = wrongCodes('nobody@example.com', 5);
 
