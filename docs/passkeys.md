@@ -39,6 +39,9 @@ entry in `auth.providers` and they share a connection, table and primary key nam
 renaming, removing, confirming, signing in, account deletion and account claiming then cover the
 passkeys of both.
 
+The same rule covers the account's Sanctum tokens and whether its address is proven
+([pre-registered accounts](pre-registered-accounts.md)).
+
 Anything else is a separate owner: the same id in another table or on another connection, and a
 class over the same table that no provider names.
 

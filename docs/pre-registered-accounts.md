@@ -61,6 +61,11 @@ real and signed in, and the one thing it lacks is a proven address.
 
 ## What it needs from the application
 
+With two provider models over one row, such as `User` and `authkit-oauth`'s `PassportUser`, it is
+enough that one implements the contract: the gate reads it for both
+([Passkeys](passkeys.md#two-models-over-one-row)). Laravel's own `verified` middleware still reads
+only the signed-in class.
+
 The user model must implement `Illuminate\Contracts\Auth\MustVerifyEmail`. That is how an
 application tells Laravel it verifies addresses, and `Support\EmailVerification` asks exactly what
 `EnsureEmailIsVerified` asks. A model without the contract has no proven addresses and no unproven

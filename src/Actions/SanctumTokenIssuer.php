@@ -7,8 +7,10 @@ namespace Simtabi\Laranail\AuthKit\Actions;
 use DateTimeInterface;
 use InvalidArgumentException;
 use Laravel\Sanctum\HasApiTokens;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Simtabi\Laranail\AuthKit\Support\TokenResult;
+use Simtabi\Laranail\AuthKit\Support\SharedAccounts;
 use Simtabi\Laranail\AuthKit\Contracts\TokenIssuerInterface;
 use Laravel\Sanctum\PersonalAccessToken as SanctumPersonalAccessToken;
 
@@ -59,7 +61,7 @@ class SanctumTokenIssuer implements TokenIssuerInterface
     }
 
     /**
-     * Revoke every Sanctum token the given user holds, through the user's own `tokens()` relation.
+     * Revoke every Sanctum token the account holds, through `tokens()` relations only.
      *
      * Only a model that uses Sanctum's `HasApiTokens` can hold one. Querying the token table by a
      * morph type taken from configuration instead deleted another model's tokens whenever ids
@@ -68,11 +70,15 @@ class SanctumTokenIssuer implements TokenIssuerInterface
      */
     public function revokeAll(Authenticatable $user): void
     {
-        if (! in_array(HasApiTokens::class, class_uses_recursive($user), true)) {
-            return;
-        }
+        // The account's other classes too: claiming or deleting it through a Passport model must
+        // end the Sanctum tokens its `User` class issued.
+        $accounts = $user instanceof Model ? [$user, ...SharedAccounts::of($user)] : [$user];
 
-        $user->tokens()->delete();
+        foreach ($accounts as $account) {
+            if ($account instanceof Model && method_exists($account, 'tokens') && in_array(HasApiTokens::class, class_uses_recursive($account), true)) {
+                $account->tokens()->delete();
+            }
+        }
     }
 
     /**

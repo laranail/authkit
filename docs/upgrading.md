@@ -3,8 +3,9 @@
 Breaking changes, and what to do about them. Versions not listed here need no action.
 
 **From 0.6.0 to the next release**, read
-[Passkeys under two models of one row](#passkeys-under-two-models-of-one-row) if two entries in
-`auth.providers` name models over the same table. Otherwise there is nothing to do.
+[Passkeys under two models of one row](#passkeys-under-two-models-of-one-row) and
+[Tokens and verification under two models of one row](#tokens-and-verification-under-two-models-of-one-row)
+if two entries in `auth.providers` name models over the same table. Otherwise there is nothing to do.
 
 **From 0.1.x to 0.2.0**, every section from [PHP 8.5](#php-85) to
 [Coming from `laranail/otp`](#coming-from-laranailotp) applies. The last two sections,
@@ -34,6 +35,19 @@ Composer line and changes no route, column, setting or response.
 [Constructors gain password collaborators](#constructors-gain-password-collaborators) applies, and
 only to an application that extends or constructs those classes itself. Both new password features
 are off by default.
+
+## Tokens and verification under two models of one row
+
+- **Sanctum tokens are revoked through either class.** A password change or reset, an email change,
+  account deletion and account claiming made through `PassportUser` now end the `User` class's
+  Sanctum tokens. Tokens an earlier release left behind are still live: review them, and delete
+  those of deleted accounts.
+- **Verification is read from either class.** If `User` implements `MustVerifyEmail`, an unverified
+  account is now refused through `PassportUser` too: passkey registration, two-factor enrolment,
+  provider linking and, with `login.require_verified_email`, sign-in. The API's verification-code
+  routes still need the contract on the signed-in class, so implement `MustVerifyEmail` on both if
+  token clients verify addresses. Check accounts that never verified for passkeys or a second factor
+  added through the second class.
 
 ## Passkeys under two models of one row
 
