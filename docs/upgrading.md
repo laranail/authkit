@@ -175,11 +175,11 @@ switch, and the same four environments are permitted.
 ## Password facts live in the password state row
 
 Whether an account's password was chosen, and whether a change is forced, are now kept in
-laranail/password's `password_states` row, one per account, instead of two columns on the
+laranail/password's `laranail_password_states` row, one per account, instead of two columns on the
 users table. **The columns are no longer read or written, and the migration that added them is gone.**
 
 - **Install laranail/password**: `composer require laranail/password`, then `php
-  artisan migrate`, which creates `password_states`. The package needs 0.2.0 or later, the first
+  artisan migrate`, which creates `laranail_password_states`. The package needs 0.1.0 or later, the first
   release that ships it. It stays a suggestion, not a requirement: without it nothing stores
   either fact, `chosen()` answers null, no account reads as flagged, and flagging one fails saying
   what to install.

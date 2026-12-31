@@ -173,7 +173,7 @@ authkit-social-login asks it before unlinking an account's last provider. A page
 "Set a password" rather than "Change password". Accounts that existed before it was recorded answer
 `null` until they next choose a password.
 
-The state is laranail/password's `password_states` row, one per account, reached as
+The state is laranail/password's `laranail_password_states` row, one per account, reached as
 `$user->passwordState()` once the model uses its `HasPasswordHistory` trait. Nothing is added to the
 users table:
 
@@ -190,7 +190,7 @@ earlier release could add is no longer read: [move what it held](upgrading.md#pa
 NIST SP 800-63B-4 asks for a forced change on evidence that a password is compromised. authkit flags
 the account; the flag holds it to the routes that change a password until it does.
 
-The flag, and the reason it was set, live in the same `password_states` row, so installing
+The flag, and the reason it was set, live in the same `laranail_password_states` row, so installing
 laranail/password and running `php artisan migrate` is all it takes and the users table is
 untouched:
 
