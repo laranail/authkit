@@ -35,7 +35,7 @@ factor added later cannot route around it:
 | --- | --- | --- |
 | `IssueTokenForUserInterface` | every token the API issues: password, emailed code, passkey, two-factor challenge, registration, authkit-social-login's token callback | `403` with `account_unavailable` |
 | `LoginUserInterface` | every browser sign-in that goes through it, including authkit-social-login's | `403` |
-| Fortify's sign-in step | Fortify's own browser form | the form, with `account_unavailable` on the identifier field, still signed out |
+| Fortify's sign-in step | Fortify's own browser form when its routes are explicitly mounted | the form, with `account_unavailable` on the identifier field, still signed out |
 | `laranail-authkit-active` middleware | tokens and sessions issued before the account was disabled | `403` with `account_unavailable` |
 
 The answer is given only after the credential has been proven, so it tells nobody without the

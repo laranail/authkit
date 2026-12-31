@@ -8,6 +8,7 @@ use Throwable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Contracts\Config\Repository;
 use Laravel\Passkeys\Contracts\PasskeyUser;
+use Illuminate\Contracts\Cache\LockProvider;
 use Illuminate\Database\Schema\Builder as Schema;
 use Illuminate\Database\ConnectionResolverInterface;
 use Simtabi\Laranail\Package\Tools\Commands\Command;
@@ -60,6 +61,7 @@ final class DoctorCommand extends Command
         // Every account route checks it, whether or not a session setting is on.
         $this->checkConfiguredTable($config, $db, 'sessions', 'Session state table');
         $this->checkSettingsStore($config);
+        $this->checkSingleUseLock($config);
 
         $this->warnUnless('Session driver', $config->get('session.driver') === 'database', sprintf(
             'The session driver is [%s], so the API lists no browser sessions and answers supported: false. Use the database driver to list them.',
@@ -144,6 +146,44 @@ final class DoctorCommand extends Command
         ));
 
         $this->check('Two-factor columns', $missing === [], sprintf('[%s] lacks %s. Run php artisan migrate.', $table, implode(', ', $missing)));
+    }
+
+    /**
+     * Single-use two-factor codes/challenges and identity-link intents need an atomic cache lock.
+     *
+     * A store without `LockProvider` used to degrade silently, leaving a concurrent double-spend
+     * window. Runtime now fails closed by default, so a lockless store is a failed check rather than
+     * a warning; an operator who explicitly opted out sees the reduced guarantee as a warning.
+     */
+    private function checkSingleUseLock(Repository $config): void
+    {
+        $required = (bool) $config->get('laranail.authkit.single_use.require_lock', true);
+
+        try {
+            $store = $this->laravel->make(\Illuminate\Contracts\Cache\Factory::class)->store()->getStore();
+        } catch (Throwable $exception) {
+            $this->check('Cache locking', false, sprintf('The cache store could not be resolved: %s', $exception->getMessage()));
+
+            return;
+        }
+
+        if ($store instanceof LockProvider) {
+            $this->check('Cache locking', true, '');
+
+            return;
+        }
+
+        $name = str_contains($store::class, '@anonymous') ? 'custom cache store' : $store::class;
+        $problem = sprintf(
+            'The cache store [%s] cannot provide atomic locks, so single-use two-factor codes, challenges and identity-link intents cannot be consumed safely. Use a lock-capable store (array, database, file, redis or memcached)',
+            $name,
+        );
+
+        if ($required) {
+            $this->check('Cache locking', false, $problem . ', or set laranail.authkit.single_use.require_lock=false to accept concurrent reuse.');
+        } else {
+            $this->warnUnless('Cache locking', false, $problem . '; single_use.require_lock is false, so those flows run unlocked and concurrent reuse is possible.');
+        }
     }
 
     /** Asked of the normaliser itself, so the doctor and a sign-in can never disagree on intl. */

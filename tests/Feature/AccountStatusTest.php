@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Laravel\Sanctum\Sanctum;
 use Workbench\App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
+use Simtabi\Laranail\AuthKit\Tests\Support\FortifyRoutes;
 use Simtabi\Laranail\AuthKit\Contracts\LoginUserInterface;
 use Simtabi\Laranail\Package\Tools\Testing\TestCredentials;
 use Simtabi\Laranail\AuthKit\Contracts\AccountStatusInterface;
@@ -102,12 +103,13 @@ it('refuses a token issued before the account was disabled, and honours it again
 
 it('lets a disabled account sign out', function (): void {
     $user = statusAccount(disabled: true);
-    Sanctum::actingAs($user);
+    Sanctum::actingAs($user, ['*']);
 
     $this->postJson('api/auth/logout')->assertSuccessful();
 });
 
 it('signs a disabled account straight back out of Fortify\'s browser sign-in', function (): void {
+    FortifyRoutes::mount();
     statusAccount(disabled: true);
 
     $this->post('/login', ['email' => 'kwame@example.com', 'password' => TestCredentials::password()])
@@ -117,6 +119,7 @@ it('signs a disabled account straight back out of Fortify\'s browser sign-in', f
 });
 
 it('signs an enabled account in through Fortify\'s browser sign-in', function (): void {
+    FortifyRoutes::mount();
     $user = statusAccount(disabled: false);
 
     $this->post('/login', ['email' => 'kwame@example.com', 'password' => TestCredentials::password()]);

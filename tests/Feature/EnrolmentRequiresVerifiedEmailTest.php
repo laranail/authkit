@@ -62,7 +62,7 @@ function enrolmentLinkRequest(): Request
 }
 
 it('refuses to begin two-factor enrolment before the address is verified', function (): void {
-    Sanctum::actingAs(enrolmentAccount(verified: false));
+    Sanctum::actingAs(enrolmentAccount(verified: false), ['*']);
 
     $this->postJson('api/auth/user/two-factor', ['password' => TestCredentials::password(), 'method' => 'totp'])
         ->assertForbidden();
@@ -103,7 +103,7 @@ it('refuses to store a passkey for an account whose address is not verified', fu
 });
 
 it('refuses passkey registration options before the address is verified', function (): void {
-    Sanctum::actingAs(enrolmentAccount(verified: false));
+    Sanctum::actingAs(enrolmentAccount(verified: false), ['*']);
 
     $this->postJson('api/auth/user/confirm-password', ['password' => TestCredentials::password()])->assertOk();
     $this->postJson('api/auth/user/passkeys/options')->assertForbidden();

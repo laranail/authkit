@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Simtabi\Laranail\AuthKit\Support;
 
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Auth\Access\AuthorizationException;
 
@@ -12,7 +13,8 @@ use Illuminate\Auth\Access\AuthorizationException;
  * middleware asks it.
  *
  * An application says it verifies addresses by implementing `MustVerifyEmail` on its user model;
- * `EnsureEmailIsVerified` reads exactly that, and so does this. A model without the contract has
+ * `EnsureEmailIsVerified` reads exactly that, and so does this, for every class naming the same
+ * row. A model without the contract has
  * no proven addresses and no unproven ones either, so nothing here changes how it behaves -- which
  * also means this protection needs the contract, and `docs/pre-registered-accounts.md` says so.
  *
@@ -25,7 +27,30 @@ final class EmailVerification
 {
     public static function pending(?object $user): bool
     {
-        return $user instanceof MustVerifyEmail && ! $user->hasVerifiedEmail();
+        $subject = self::subject($user);
+
+        return $subject !== null && ! $subject->hasVerifiedEmail();
+    }
+
+    /**
+     * The account as the class that says its address must be proven: the user itself, or another
+     * class naming the same row ({@see SharedAccounts}). Null when none of them does.
+     */
+    public static function subject(?object $user): ?MustVerifyEmail
+    {
+        if ($user instanceof MustVerifyEmail) {
+            return $user;
+        }
+
+        if ($user instanceof Model) {
+            foreach (SharedAccounts::of($user) as $account) {
+                if ($account instanceof MustVerifyEmail) {
+                    return $account;
+                }
+            }
+        }
+
+        return null;
     }
 
     /**

@@ -96,10 +96,17 @@ in the response that returned it. The record binds the user, their model class, 
 provider and a hash of the session or access token the attempt began from, and all of them are
 compared again on the way back.
 
-Spending is a read-and-delete taken under an atomic lock where the cache store offers one. A
-replayed callback therefore finds nothing, which is the refusal that matters: without it, one
-intercepted callback URL could be replayed to attach the same identity repeatedly, or attach it
-after the user believed the attempt had failed.
+Spending is a read-and-delete taken under an atomic cache lock. A replayed callback therefore finds
+nothing, which is the refusal that matters: without it, one intercepted callback URL could be
+replayed to attach the same identity repeatedly, or attach it after the user believed the attempt
+had failed.
+
+The configured cache store must be a Laravel `LockProvider` — `array`, `database`, `file`, `redis`
+and `memcached` are; `apc`, `session` and `storage` are not. On a store that cannot lock,
+`consumeIntent()` fails closed with `SingleUseLockException` rather than opening a concurrent-reuse
+window. `php artisan laranail::authkit.doctor` reports the store, and
+`laranail.authkit.single_use.require_lock=false` is the explicit opt-out that accepts the old
+unlocked fallback.
 
 A client presenting neither a session nor an access token binds on the user alone. That is weaker,
 but it still cannot cross accounts, because the user is compared too.
@@ -124,6 +131,9 @@ where an API wants a 403, and both are the same refusal.
 // config/laranail/authkit.php
 'identity_linking' => [
     'intent_ttl_minutes' => 10,
+],
+'single_use' => [
+    'require_lock' => true,
 ],
 ```
 

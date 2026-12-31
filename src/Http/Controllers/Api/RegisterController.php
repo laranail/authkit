@@ -7,7 +7,6 @@ namespace Simtabi\Laranail\AuthKit\Http\Controllers\Api;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Auth\Events\Registered;
-use Simtabi\Laranail\AuthKit\Support\AuthKit;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Simtabi\Laranail\AuthKit\Contracts\LoginUserInterface;
 use Simtabi\Laranail\AuthKit\Contracts\IssueTokenForUserInterface;
@@ -39,11 +38,6 @@ class RegisterController extends AbstractRegisterController
             'token' => $tokenResult->token,
             'user'  => $this->presentUser($tokenResult->user),
         ], code: 201);
-    }
-
-    protected function guard(): string
-    {
-        return AuthKit::guard();
     }
 
     protected function registered(Request $request, Authenticatable $user): JsonResponse

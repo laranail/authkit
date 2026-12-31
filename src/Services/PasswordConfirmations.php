@@ -31,6 +31,7 @@ final class PasswordConfirmations implements PasswordConfirmationsInterface
         private \Simtabi\Laranail\AuthKit\Contracts\OneTimeCodesInterface $codes,
         private OneTimeCodeIdentity $identity,
         private \Simtabi\Laranail\AuthKit\Contracts\OneTimeCodeLimitsInterface $limits,
+        private \Simtabi\Laranail\AuthKit\Contracts\TwoFactorAuthenticationInterface $twoFactor,
     ) {}
 
     public function confirm(Request $request, Authenticatable $user, #[SensitiveParameter] string $password): int
@@ -87,7 +88,10 @@ final class PasswordConfirmations implements PasswordConfirmationsInterface
             throw ValidationException::withMessages(['password' => __('laranail/authkit::messages.incorrect_password')]);
         }
 
-        $this->lockout->recordSuccess($user, $guard);
+        // As at sign-in: only the second factor clears the count of an account that has one.
+        if (! $this->twoFactor->enabled($user)) {
+            $this->lockout->recordSuccess($user, $guard);
+        }
     }
 
     public function isFresh(Request $request): bool
@@ -145,10 +149,13 @@ final class PasswordConfirmations implements PasswordConfirmationsInterface
         $user = $request->user();
         $token = $user !== null && method_exists($user, 'currentAccessToken') ? $user->currentAccessToken() : null;
 
-        if (! $token instanceof Model || $token->getKey() === null) {
+        // Sanctum's token is a model; Passport's is not, and names its row in `oauth_access_token_id`.
+        $id = $token instanceof Model ? $token->getKey() : (is_object($token) ? $token->oauth_access_token_id ?? null : null);
+
+        if (! is_scalar($id)) {
             return null;
         }
 
-        return 'laranail-authkit:password-confirmed:' . hash('sha256', $token::class . '|' . $token->getKey());
+        return 'laranail-authkit:password-confirmed:' . hash('sha256', $token::class . '|' . $id);
     }
 }

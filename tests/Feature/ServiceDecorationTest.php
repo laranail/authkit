@@ -27,6 +27,7 @@ dataset('service seams', [
     'password confirmation' => [Contracts\PasswordConfirmationsInterface::class, Services\PasswordConfirmations::class],
     'passkey ceremonies'    => [Contracts\PasskeyCeremoniesInterface::class, Services\PasskeyCeremonies::class],
     'session states'        => [Contracts\SessionStatesInterface::class, Services\SessionStates::class],
+    'token continuity'      => [Contracts\TokenContinuityInterface::class, Services\TokenContinuity::class],
     'policy settings'       => [Contracts\AuthKitSettingsInterface::class, Services\AuthKitSettings::class],
     'settings store'        => [Contracts\SettingsStoreInterface::class, Services\NullSettingsStore::class],
     'password normaliser'   => [Contracts\PasswordNormalizerInterface::class, Services\PasswordNormalizer::class],
@@ -97,6 +98,20 @@ it('routes the package\'s own calls through an application\'s decorator', functi
             return $this->inner->recordFailure($user, $guard);
         }
 
+        public function retryAfterUnknownIdentifier(string $identifier, string $guard): int
+        {
+            $this->calls[] = __FUNCTION__;
+
+            return $this->inner->retryAfterUnknownIdentifier($identifier, $guard);
+        }
+
+        public function recordUnknownIdentifierFailure(string $identifier, string $guard): int
+        {
+            $this->calls[] = __FUNCTION__;
+
+            return $this->inner->recordUnknownIdentifierFailure($identifier, $guard);
+        }
+
         public function recordSuccess(Authenticatable $user, string $guard): int
         {
             $this->calls[] = __FUNCTION__;
@@ -128,4 +143,12 @@ it('routes the package\'s own calls through an application\'s decorator', functi
 
     expect($calls->getArrayCopy())->toContain('retryAfter')
         ->and(array_count_values($calls->getArrayCopy())['recordFailure'] ?? 0)->toBe(1);
+
+    $calls->exchangeArray([]);
+
+    $this->postJson('/api/auth/login', ['email' => 'unknown@example.test', 'password' => TestCredentials::password('wrong')])
+        ->assertStatus(422);
+
+    expect($calls->getArrayCopy())->toContain('retryAfterUnknownIdentifier')
+        ->and(array_count_values($calls->getArrayCopy())['recordUnknownIdentifierFailure'] ?? 0)->toBe(1);
 });

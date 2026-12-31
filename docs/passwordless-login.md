@@ -59,7 +59,7 @@ POST /api/auth/passwordless/verify
 | No factor enrolled | `200` with a bearer token |
 | A factor enrolled | `202 mfa_required`, the ordinary challenge |
 | Wrong, expired or unregistered | `422` |
-| Account locked | `429` |
+| Right code, account locked | `429` |
 
 ## Why the response never says whether an account exists
 
@@ -78,10 +78,15 @@ one layer down, so the non-disclosure is **structural**:
 - A delivery failure for a *known* identifier is also swallowed, because reporting it would separate
   "registered but undeliverable" from "not registered".
 
-**What is not equalised, stated plainly.** A lockout check and a verification budget have nothing to
-look up for an account that does not exist, so the account-scoped queries differ by two. Timing
-equalisation is best-effort and is not asserted; the guaranteed properties are the identical status,
-body and header set, no notification, no event, and a bounded query difference that a test pins.
+Wrong codes run out at the same count, `one_time_code.verify_max_attempts`, and answer the same
+`429`: a registered address is counted per account, an unregistered one per submitted identifier. A
+locked account is told so only once the right code is presented.
+
+**What is not equalised, stated plainly.** Sending a code takes longer than not sending one, so
+queue the notification if response timing matters; timing equalisation is best-effort and is not
+asserted. One account reached by two identifiers shares one guess budget, which two unregistered
+identifiers do not. The guaranteed properties are the identical status, body and header set, no
+notification and no event.
 
 **The cost to a real user.** Someone who mistypes their address is told a code was sent and waits
 for one that will never arrive. There is no server-side fix that keeps the property. The mitigations

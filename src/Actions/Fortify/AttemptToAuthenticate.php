@@ -14,8 +14,8 @@ use Laravel\Fortify\Actions\AttemptToAuthenticate as FortifyAttemptToAuthenticat
 /**
  * Fortify's own sign-in step, as authkit's password options need it.
  *
- * Bound in place of Fortify's class, so the `POST /login` an application without the preset serves
- * checks a password the way `AttemptEmailPasswordLogin` does: with `passwords.normalize_unicode` on,
+ * Bound in place of Fortify's class, so an explicitly mounted `POST /login` checks a password the
+ * way `AttemptEmailPasswordLogin` does: with `passwords.normalize_unicode` on,
  * the normalised form first and the form as received second, moving a hash of the latter onto the
  * former; and with `passwords.require_change_when_breached` on, flagging a breached password once it
  * has signed in. With both off it does exactly what Fortify's does. An application's own

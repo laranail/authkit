@@ -140,9 +140,9 @@ With it on, authkit uses NFKC:
 - **Every password authkit sets** -- at registration, reset, change, and when signing other browsers
   out -- is hashed from its NFKC form.
 - **Every password authkit checks** -- sign-in through the API, `AttemptEmailPasswordLogin` and
-  Fortify's own `POST /login`, the current-password rule, password confirmation in the browser and
-  over the API, session unlock, account deletion, two-factor enrolment and identity linking -- is
-  checked in its NFKC form first, then as received.
+  Fortify's own `POST /login` when its browser routes are explicitly mounted, the current-password
+  rule, password confirmation in the browser and over the API, session unlock, account deletion,
+  two-factor enrolment and identity linking -- is checked in its NFKC form first, then as received.
 - **A hash written before the switch** therefore still verifies. When only the form as received
   matches, the hash is rewritten from the NFKC form during that successful sign-in, through the
   guard's user provider. That is not a password change: no `PasswordUpdated` event fires, and no
@@ -173,7 +173,7 @@ authkit-social-login asks it before unlinking an account's last provider. A page
 "Set a password" rather than "Change password". Accounts that existed before it was recorded answer
 `null` until they next choose a password.
 
-The state is laranail/password's `password_states` row, one per account, reached as
+The state is laranail/password's `laranail_password_states` row, one per account, reached as
 `$user->passwordState()` once the model uses its `HasPasswordHistory` trait. Nothing is added to the
 users table:
 
@@ -190,7 +190,7 @@ earlier release could add is no longer read: [move what it held](upgrading.md#pa
 NIST SP 800-63B-4 asks for a forced change on evidence that a password is compromised. authkit flags
 the account; the flag holds it to the routes that change a password until it does.
 
-The flag, and the reason it was set, live in the same `password_states` row, so installing
+The flag, and the reason it was set, live in the same `laranail_password_states` row, so installing
 laranail/password and running `php artisan migrate` is all it takes and the users table is
 untouched:
 
@@ -243,8 +243,8 @@ password that has just signed in is looked up in Have I Been Pwned, by the first
 its SHA-1 hash as at registration, and a hit flags the account with reason `breached`. The sign-in
 itself succeeds; the flag does the rest. An unreachable service flags no one. Off by default, because
 it adds a network call to every password sign-in. It covers authkit's own sign-in and Fortify's
-`POST /login`; a sign-in through an application's `Fortify::authenticateUsing()` callback is the
-application's to check.
+`POST /login` when its browser routes are explicitly mounted; a sign-in through an application's
+`Fortify::authenticateUsing()` callback is the application's to check.
 
 ## Refusing a password used before
 
@@ -349,9 +349,11 @@ Off by default: NIST SP 800-63B-4 asks for length and a blocklist, not a score.
 A reset is how someone takes an account back. With `end_sessions_on_reset` on, which is the default,
 the reset revokes every API token and deletes the account's rows from the sessions table, so a
 browser an intruder signed in from is signed out. Without the database session driver there are no
-rows to delete. The cleared remember token still stops "remember me" cookies, but an open session
-lasts until it expires. Add Laravel's `auth.session` middleware to end those sessions on their next
-request.
+rows to delete, so the package's `web` middleware stack checks the password hash stored in every
+signed-in session guard and ends any session whose hash no longer matches the account. The cleared
+remember token stops "remember me" cookies too. A password change does the same for every browser
+except the one that made the change, including a change made over a bearer token or on a guard other
+than the default.
 
 ---
 

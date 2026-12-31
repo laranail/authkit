@@ -2,10 +2,22 @@
 
 Breaking changes, and what to do about them. Versions not listed here need no action.
 
+**From 0.6.1 to the next release**, read
+[The second security pass](#the-second-security-pass).
+
+**From 0.6.0 to 0.6.1**, read
+[Passkeys under two models of one row](#passkeys-under-two-models-of-one-row) and
+[Tokens and verification under two models of one row](#tokens-and-verification-under-two-models-of-one-row)
+if two entries in `auth.providers` name models over the same table. Otherwise there is nothing to do.
+
 **From 0.1.x to 0.2.0**, every section from [PHP 8.5](#php-85) to
 [Coming from `laranail/otp`](#coming-from-laranailotp) applies. The last two sections,
 [Explicit service dependencies](#explicit-service-dependencies) and the move of social login, belong
 to 0.1.x.
+
+**From 0.5.2 to 0.6.0**, read every section from
+[Core-only installs no longer mount Fortify's root web routes](#core-only-installs-no-longer-mount-fortifys-root-web-routes)
+to [Smaller changes in the security release](#smaller-changes-in-the-security-release).
 
 **From 0.4.0 to the next release**, read
 [One-time passwords run on `laranail/otp`](#one-time-passwords-run-on-laranailotp). It needs one
@@ -26,6 +38,147 @@ Composer line and changes no route, column, setting or response.
 [Constructors gain password collaborators](#constructors-gain-password-collaborators) applies, and
 only to an application that extends or constructs those classes itself. Both new password features
 are off by default.
+
+## The second security pass
+
+Behaviour that changes:
+
+- **Sign-in identifiers.** With the Eloquent provider, an identifier in another case or with
+  surrounding space signs in to the account stored lowercased. A spelling only the database
+  collation equates with the stored one (an accent, a full-width letter) is refused.
+- **Wrong passwords count.** Two-factor enrolment and provider linking now refuse a locked account,
+  and every place that asks for a password counts a wrong one toward lockout. Changing the password
+  and deleting the account allow ten wrong ones an hour.
+- **Browsers are signed out** after an email change on every session driver, and after the first
+  password of a password-less account is set. The email change mark is kept in the cache.
+- **Session limits reach Passport tokens.** With `sessions.idle_lock_minutes` or
+  `absolute_lifetime_minutes` set, Passport clients now meet them: an old token may be locked or
+  expired on its first request after upgrading.
+- **A password change** ends outstanding reset links and pending second-factor challenges, in the
+  browser as well as the API.
+- **A registration controller behind another guard** no longer signs the new account in there when
+  that guard's provider holds other accounts.
+
+If you construct these classes yourself or extend them, their constructors take more collaborators:
+`AuthenticateSessions`, `RequireActiveAccount`, `EmailChange`, `SessionStates`, `DeleteUser`,
+`UpdateUserPassword`, `IdentityLinking`, `AttemptEmailPasswordLogin`, `StartPasswordlessLogin` and
+`CompletePasswordlessLogin`. `AbstractVerifyEmailController::__invoke()` takes
+`SharedAccountVerifyEmailRequest`, a subclass of Fortify's request.
+
+## Tokens and verification under two models of one row
+
+- **Sanctum tokens are revoked through either class.** A password change or reset, an email change,
+  account deletion and account claiming made through `PassportUser` now end the `User` class's
+  Sanctum tokens. Tokens an earlier release left behind are still live: review them, and delete
+  those of deleted accounts.
+- **Verification is read from either class.** If `User` implements `MustVerifyEmail`, an unverified
+  account is now refused through `PassportUser` too: passkey registration, two-factor enrolment,
+  provider linking and, with `login.require_verified_email`, sign-in. Check accounts that never verified for passkeys or a second factor
+  added through the second class.
+
+## Passkeys under two models of one row
+
+This applies when two `auth.providers` models share a table, such as `User` and `authkit-oauth`'s
+`PassportUser`. No migration is needed: stored rows keep their `passkeyable_type`, and both are now
+read ([Passkeys](passkeys.md#two-models-over-one-row)).
+
+Before upgrading, check the rows an earlier release may have left, because a passkey that was hidden
+starts working again:
+
+- **Accounts deleted through one class** may still have the other class's passkeys. With soft
+  deletes, restoring such an account would bring them back. Delete the passkeys of deleted accounts.
+- **Accounts claimed by their address's owner** may still carry a passkey the earlier registrant
+  added through the other class. Review accounts that hold passkeys of both types, and delete any
+  the owner does not recognise.
+
+```sql
+-- Passkeys whose account is gone (add `OR u.deleted_at IS NOT NULL` with soft deletes).
+SELECT p.* FROM passkeys p
+LEFT JOIN users u ON u.id = p.passkeyable_id
+WHERE p.passkeyable_type IN ('App\Models\User', 'App\Models\PassportUser') AND u.id IS NULL;
+
+-- Accounts holding passkeys under both classes.
+SELECT passkeyable_id FROM passkeys
+WHERE passkeyable_type IN ('App\Models\User', 'App\Models\PassportUser')
+GROUP BY passkeyable_id HAVING COUNT(DISTINCT passkeyable_type) > 1;
+```
+
+Use your own class names, or morph map aliases, and check the escaping your database wants for a
+backslash.
+
+## Core-only installs no longer mount Fortify's root web routes
+
+`laranail/authkit` now calls `Fortify::ignoreRoutes()` during registration. A core-only install no
+longer exposes Fortify's application-root `POST /login`, `/logout`, password confirmation, profile,
+password, email-verification or passkey routes. Those routes bypassed AuthKit's TOTP challenge and
+durable account lockout. The core REST API and `laranail/authkit-preset`'s prefixed browser routes
+are unchanged.
+
+An application that relied on Fortify's root routes without the preset must mount its own browser
+routes explicitly, or adopt the preset. AuthKit's password and account checks remain bound into
+Fortify's sign-in and confirmation actions for explicitly mounted Fortify routes, but Fortify's own
+login pipeline still does not enforce AuthKit's TOTP challenge or durable account lockout.
+## Unknown identifiers count toward a decoy lockout
+
+With account lockout enabled, password sign-in now records failures for identifiers that resolve no
+account under a decoy counter in the same lockout table. Previously a known account crossed the
+threshold with a `locked`/`429` response while an unknown identifier always answered `failed`/`422`,
+so the response revealed whether an account existed. A decoy uses the same threshold, duration,
+transaction and storage, and its key is an HMAC-SHA256 digest of the guard and the lowercased,
+trimmed identifier using `app.key`; the table still stores no raw submitted identifier. A decoy
+emits no `AccountLocked` or `AccountUnlocked` event. `AuthenticationFailed` still fires with reason
+`locked` once the decoy reaches its threshold, matching a known account.
+
+- **`AccountLockoutInterface` gains two methods**:
+  `retryAfterUnknownIdentifier(string $identifier, string $guard): int` and
+  `recordUnknownIdentifierFailure(string $identifier, string $guard): int`. A custom
+  implementation of the interface must add both; a decorator must add both as forwards to `$inner`,
+  as it does every other method. `Services\AccountLockout` implements them.
+- **Unknown identifiers now create lockout rows.** They are inert decoy rows: they never resolve to
+  an account, cannot be cleared by a password reset, and are orphaned if `app.key` rotates. A
+  deployment that inspects the lockout table for real account counters should account for them.
+- **A response is still observable for an account someone else already locked.** That account
+  answers `locked` on its first attempt while an untouched unknown identifier answers `failed`.
+  Triggering the threshold yourself no longer distinguishes the two. See
+  [Account lockout](account-lockout.md) for this and the targeted-lockout tradeoff.
+
+## API tokens are held to their abilities
+
+Every protected API route now asks for `user:read`, `user:update-profile` or
+`user:update-password` (see [API routes](api-routes.md)). A token without it gets `403` with
+`data.reason: insufficient_token_abilities`. A wildcard token is unaffected. Logout asks for
+nothing: a token may always revoke itself. Password confirmation accepts either `update` ability.
+
+- If `laranail.authkit.tokens.abilities` is missing from a published config, is empty or is not an
+  array, new tokens now carry **no** abilities. Add the three above (or `*`, knowingly).
+- Tokens already issued with your own ability names lose AuthKit's endpoints: reissue them.
+- In tests, `Sanctum::actingAs($user)` mocks a token with no abilities: pass the ones needed.
+
+## Email and profile changes need a password confirmation
+
+`POST`, verify and `DELETE` on `/user/email-change` and `PUT /user/profile-information`, even for a
+name alone, answer `423` until `POST /user/confirm-password` succeeds. Confirming a new address
+revokes every token, the caller's included, so the client signs in again, and ends other sessions
+(database session driver only).
+
+## Single-use flows need a lock-capable cache
+
+With the `apc`, `session` or `storage` cache store, two-factor confirmation, challenges and identity
+linking now refuse (`503` on the API challenge). Run `php artisan laranail::authkit.doctor`. To keep
+the unlocked behaviour, set `laranail.authkit.single_use.require_lock` to `false`.
+
+## Smaller changes in the security release
+
+- `verifyChallenge()` on `TwoFactorAuthenticationInterface` takes `?string $guard`, and
+  `LogoutOtherBrowserSessionsInterface::execute()` takes `?string $guard`. Custom implementations
+  must add them.
+- `AttemptEmailPasswordLogin`, `PasswordConfirmations`, `TwoFactorAuthentication`,
+  `UpdateUserPassword`, `EmailChange` and the two logout actions have new constructor arguments.
+- An account with a second factor keeps its failure count until the factor succeeds; a correct
+  password alone no longer clears it.
+- A custom passkey model is not checked by owner type. AuthKit binds `VerifyPasskey` and the vendor
+  passkey login and registration controllers to its own subclasses.
+- A core-only application that relied on the `login` route name for guest redirects must define one.
 
 ## One-time passwords run on `laranail/otp`
 
@@ -97,11 +250,11 @@ switch, and the same four environments are permitted.
 ## Password facts live in the password state row
 
 Whether an account's password was chosen, and whether a change is forced, are now kept in
-laranail/password's `password_states` row, one per account, instead of two columns on the
+laranail/password's `laranail_password_states` row, one per account, instead of two columns on the
 users table. **The columns are no longer read or written, and the migration that added them is gone.**
 
 - **Install laranail/password**: `composer require laranail/password`, then `php
-  artisan migrate`, which creates `password_states`. The package needs 0.2.0 or later, the first
+  artisan migrate`, which creates `laranail_password_states`. The package needs 0.1.0 or later, the first
   release that ships it. It stays a suggestion, not a requirement: without it nothing stores
   either fact, `chosen()` answers null, no account reads as flagged, and flagging one fails saying
   what to install.

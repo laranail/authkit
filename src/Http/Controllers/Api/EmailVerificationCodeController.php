@@ -14,6 +14,7 @@ use Illuminate\Validation\ValidationException;
 use Simtabi\Laranail\AuthKit\Enums\TwoFactorMethod;
 use Simtabi\Laranail\AuthKit\Enums\OneTimeCodePurpose;
 use Simtabi\Laranail\AuthKit\Actions\SendTwoFactorCode;
+use Simtabi\Laranail\AuthKit\Support\EmailVerification;
 use Simtabi\Laranail\AuthKit\Services\OneTimeCodeIdentity;
 use Simtabi\Laranail\AuthKit\Contracts\OneTimeCodesInterface;
 use Simtabi\Laranail\AuthKit\Contracts\OneTimeCodeLimitsInterface;
@@ -97,9 +98,10 @@ final class EmailVerificationCodeController
 
     private function verifiable(Request $request): MustVerifyEmail&\Illuminate\Contracts\Auth\Authenticatable
     {
-        $user = $this->authenticatedUser($request);
+        // The class that carries the contract, which may not be the signed-in one.
+        $user = EmailVerification::subject($this->authenticatedUser($request));
 
-        abort_unless($user instanceof MustVerifyEmail, 404);
+        abort_unless($user instanceof \Illuminate\Contracts\Auth\Authenticatable, 404);
 
         return $user;
     }

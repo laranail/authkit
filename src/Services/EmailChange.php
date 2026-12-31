@@ -4,26 +4,33 @@ declare(strict_types=1);
 
 namespace Simtabi\Laranail\AuthKit\Services;
 
+use Illuminate\Http\Request;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Contracts\Encryption\Encrypter;
 use Illuminate\Contracts\Routing\UrlGenerator;
 use Illuminate\Validation\ValidationException;
 use Illuminate\Contracts\Translation\Translator;
+use Simtabi\Laranail\AuthKit\Support\AccountKey;
 use Illuminate\Notifications\AnonymousNotifiable;
 use Simtabi\Laranail\AuthKit\Events\EmailChanged;
 use Simtabi\Laranail\AuthKit\Enums\SecurityChange;
 use Illuminate\Contracts\Cache\Repository as Cache;
+use Simtabi\Laranail\AuthKit\Support\SessionGuards;
 use Illuminate\Contracts\Config\Repository as Config;
 use Illuminate\Contracts\Events\Dispatcher as Events;
+use Simtabi\Laranail\AuthKit\Support\SessionRevocations;
 use Simtabi\Laranail\AuthKit\Events\EmailChangeCancelled;
 use Simtabi\Laranail\AuthKit\Events\EmailChangeRequested;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Simtabi\Laranail\AuthKit\Contracts\EmailChangeInterface;
 use Simtabi\Laranail\AuthKit\Notifications\VerifyEmailChange;
 use Simtabi\Laranail\AuthKit\Contracts\UserValidationInterface;
+use Simtabi\Laranail\AuthKit\Contracts\BrowserSessionsInterface;
 use Simtabi\Laranail\AuthKit\Contracts\SecurityNoticesInterface;
 use Illuminate\Contracts\Notifications\Dispatcher as Notifications;
+use Simtabi\Laranail\AuthKit\Contracts\TokenIssuerRegistryInterface;
 
 final class EmailChange implements EmailChangeInterface
 {
@@ -37,6 +44,12 @@ final class EmailChange implements EmailChangeInterface
         private Translator $translator,
         private Events $events,
         private SecurityNoticesInterface $notices,
+        private TokenIssuerRegistryInterface $issuers,
+        private BrowserSessionsInterface $sessions,
+        private Request $request,
+        private SessionRevocations $revocations,
+        private SessionGuards $sessionGuards,
+        private AccountKey $accounts,
     ) {}
 
     /** Keep the active address unchanged until the new address proves ownership. */
@@ -93,11 +106,14 @@ final class EmailChange implements EmailChangeInterface
                     $this->fail('email_change_invalid');
                 }
                 $this->assertAvailable($current, $record['email']);
-                $current->forceFill(['email' => $record['email']]);
+                $attributes = ['email' => $record['email']];
                 if ($current instanceof MustVerifyEmail || array_key_exists('email_verified_at', $current->getAttributes())) {
-                    $current->forceFill(['email_verified_at' => now()]);
+                    $attributes['email_verified_at'] = now();
                 }
-                $current->save();
+                if (array_key_exists('remember_token', $current->getAttributes())) {
+                    $attributes['remember_token'] = null;
+                }
+                $current->forceFill($attributes)->save();
                 $this->cache->forget($this->key($current));
 
                 return (string) $record['original'];
@@ -111,6 +127,22 @@ final class EmailChange implements EmailChangeInterface
         }
 
         $user->refresh();
+
+        // The address is a sign-in identifier, so a change is a credential change. Revoke every
+        // issued token and sign out the other browsers: a session or token that was hijacked to
+        // start the change must not survive it. The current browser keeps its session (its
+        // remember-me cookie is invalidated by clearing the token above).
+        if ($user instanceof Authenticatable) {
+            $this->issuers->revokeAll($user);
+            $this->sessions->deleteOthersFor(
+                user: $user,
+                currentSessionId: $this->request->hasSession() ? $this->request->session()->getId() : null,
+            );
+            // Rows exist only for the `database` driver; this reaches the other drivers.
+            $this->revocations->revoke($user);
+            $this->keepCurrentBrowser($user);
+        }
+
         $this->events->dispatch(new EmailChanged($user::class, (string) $user->getKey()));
 
         // To the address that was replaced, not the new one: if the change was not the holder's,
@@ -129,6 +161,21 @@ final class EmailChange implements EmailChangeInterface
         });
         if ($removed) {
             $this->events->dispatch(new EmailChangeCancelled($user::class, (string) $user->getKey()));
+        }
+    }
+
+    private function keepCurrentBrowser(Model&Authenticatable $user): void
+    {
+        if (! $this->request->hasSession()) {
+            return;
+        }
+
+        foreach ($this->sessionGuards->all() as $name => $guard) {
+            $signedIn = $guard->user();
+
+            if ($signedIn !== null && $this->accounts->for($signedIn, $name) === $this->accounts->for($user, $name)) {
+                $this->revocations->stamp($this->request->session(), $name, $user);
+            }
         }
     }
 

@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Simtabi\Laranail\AuthKit\Http\Controllers;
 
 use Illuminate\Http\JsonResponse;
-use Simtabi\Laranail\AuthKit\Support\AuthKit;
 use Illuminate\Contracts\Auth\Authenticatable;
+use Simtabi\Laranail\AuthKit\Support\ActiveGuard;
 use Simtabi\Laranail\AuthKit\Contracts\UserPresenterInterface;
 use Simtabi\Laranail\AuthKit\Http\Controllers\Concerns\ResolvesAuthenticatedUser;
 
@@ -16,7 +16,8 @@ abstract class AbstractAuthController
 
     protected function guard(): string
     {
-        return AuthKit::guard();
+        // @facade-call-exempt: Abstract controllers are extended by sibling packages with constructors of their own; a constructor dependency would break them.
+        return app(ActiveGuard::class)->resolve();
     }
 
     /**

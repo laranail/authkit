@@ -7,13 +7,17 @@ namespace Simtabi\Laranail\AuthKit\Actions;
 use DateTimeInterface;
 use InvalidArgumentException;
 use Laravel\Sanctum\HasApiTokens;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Simtabi\Laranail\AuthKit\Support\TokenResult;
+use Simtabi\Laranail\AuthKit\Support\SharedAccounts;
 use Simtabi\Laranail\AuthKit\Contracts\TokenIssuerInterface;
 use Laravel\Sanctum\PersonalAccessToken as SanctumPersonalAccessToken;
 
 class SanctumTokenIssuer implements TokenIssuerInterface
 {
+    private const string TWO_FACTOR_VERIFIED = 'two-factor:verified';
+
     public function __construct(
         private \Illuminate\Contracts\Config\Repository $config,
     ) {}
@@ -25,10 +29,13 @@ class SanctumTokenIssuer implements TokenIssuerInterface
         ?DateTimeInterface $expiresAt = null,
         bool $twoFactorVerified = false,
     ): TokenResult {
-        $tokenAbilities = $abilities ?? $this->defaultAbilities();
+        $tokenAbilities = array_values(array_filter(
+            $abilities ?? $this->defaultAbilities(),
+            fn (mixed $ability): bool => $ability !== self::TWO_FACTOR_VERIFIED,
+        ));
 
-        if ($twoFactorVerified && ! in_array('two-factor:verified', $tokenAbilities, true)) {
-            $tokenAbilities[] = 'two-factor:verified';
+        if ($twoFactorVerified) {
+            $tokenAbilities[] = self::TWO_FACTOR_VERIFIED;
         }
 
         if (! method_exists($user, 'createToken')) {
@@ -54,7 +61,7 @@ class SanctumTokenIssuer implements TokenIssuerInterface
     }
 
     /**
-     * Revoke every Sanctum token the given user holds, through the user's own `tokens()` relation.
+     * Revoke every Sanctum token the account holds, through `tokens()` relations only.
      *
      * Only a model that uses Sanctum's `HasApiTokens` can hold one. Querying the token table by a
      * morph type taken from configuration instead deleted another model's tokens whenever ids
@@ -63,11 +70,15 @@ class SanctumTokenIssuer implements TokenIssuerInterface
      */
     public function revokeAll(Authenticatable $user): void
     {
-        if (! in_array(HasApiTokens::class, class_uses_recursive($user), true)) {
-            return;
-        }
+        // The account's other classes too: claiming or deleting it through a Passport model must
+        // end the Sanctum tokens its `User` class issued.
+        $accounts = $user instanceof Model ? [$user, ...SharedAccounts::of($user)] : [$user];
 
-        $user->tokens()->delete();
+        foreach ($accounts as $account) {
+            if ($account instanceof Model && method_exists($account, 'tokens') && in_array(HasApiTokens::class, class_uses_recursive($account), true)) {
+                $account->tokens()->delete();
+            }
+        }
     }
 
     /**
@@ -77,14 +88,18 @@ class SanctumTokenIssuer implements TokenIssuerInterface
      * account compromise; a token with no expiry recovered from a log or an old backup never stops
      * working, and Sanctum's own `sanctum.expiration` is null by default.
      *
+     * Abilities fail closed: a missing key, an empty array, or a non-array value issues a token
+     * with no abilities instead of silently widening it to the wildcard. `*` is kept only when
+     * the configuration explicitly contains it.
+     *
      * @return array<int, string>
      */
     private function defaultAbilities(): array
     {
-        $abilities = $this->config->get('laranail.authkit.tokens.abilities', ['*']);
+        $abilities = $this->config->get('laranail.authkit.tokens.abilities');
 
-        if (! is_array($abilities) || $abilities === []) {
-            return ['*'];
+        if (! is_array($abilities)) {
+            return [];
         }
 
         return array_values(array_filter($abilities, is_string(...)));

@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace Simtabi\Laranail\AuthKit\Services;
 
 use Illuminate\Http\Request;
-use Illuminate\Contracts\Cache\LockProvider;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Simtabi\Laranail\AuthKit\Support\LinkIntent;
+use Simtabi\Laranail\AuthKit\Support\SingleUseLock;
 use Illuminate\Contracts\Auth\Factory as AuthFactory;
 use Simtabi\Laranail\AuthKit\Enums\IdentityLinkFailure;
 use Illuminate\Contracts\Cache\Repository as CacheRepository;
@@ -34,6 +34,8 @@ final class IdentityLinking implements IdentityLinkingInterface
         private AuthFactory $auth,
         private \Illuminate\Contracts\Config\Repository $config,
         private \Simtabi\Laranail\AuthKit\Contracts\PasswordNormalizerInterface $passwords,
+        private SingleUseLock $singleUseLock,
+        private \Simtabi\Laranail\AuthKit\Contracts\AccountLockoutInterface $lockout,
     ) {}
 
     public function issueIntent(Request $request, Authenticatable $user, string $guard, string $provider): string
@@ -102,18 +104,19 @@ final class IdentityLinking implements IdentityLinkingInterface
      * Read the record and delete it in the same breath, so a token spends exactly once.
      *
      * `Repository::pull()` is a get followed by a forget, which leaves a window two simultaneous
-     * callbacks could both read. Where the store offers atomic locks the spend is taken under one;
-     * where it does not, the window stands and is smaller than the round trip that would exploit
-     * it. Both are single-use for any sequential replay, which is the attack this defends.
+     * callbacks could both read. The spend is therefore taken under an atomic lock. On a cache
+     * store that cannot lock, consumption fails closed by default instead of leaving that window
+     * open; `laranail.authkit.single_use.require_lock` can explicitly accept the old unlocked
+     * fallback for a store such as `apc`, `session` or `storage`.
      *
      * @return array<string, mixed>|null
      */
     private function spend(string $token): ?array
     {
         $key = $this->key($token);
-        $store = $this->cache->getStore();
+        $store = $this->singleUseLock->providerFor($this->cache);
 
-        if (! $store instanceof LockProvider) {
+        if ($store === null) {
             $record = $this->cache->pull($key);
 
             return is_array($record) ? $record : null;
@@ -121,11 +124,15 @@ final class IdentityLinking implements IdentityLinkingInterface
 
         $lock = $store->lock($key . ':spend', 5);
 
-        return $lock->block(3, function () use ($key): ?array {
-            $record = $this->cache->pull($key);
+        try {
+            return $lock->block(3, function () use ($key): ?array {
+                $record = $this->cache->pull($key);
 
-            return is_array($record) ? $record : null;
-        });
+                return is_array($record) ? $record : null;
+            });
+        } catch (\Illuminate\Contracts\Cache\LockTimeoutException) {
+            return null;
+        }
     }
 
     /**
@@ -156,7 +163,18 @@ final class IdentityLinking implements IdentityLinkingInterface
             return false;
         }
 
+        // Counted as a password confirmation is: no unlimited guessing, and no proof from a
+        // locked account.
+        $lockoutGuard = (string) $this->config->get('laranail.authkit.guard', 'web');
+        $this->lockout->assertUnlocked($user, $lockoutGuard);
+
         if ($this->passwords->acceptedForm($this->auth->guard($guard)->getProvider(), $user, ['password' => $password]) === null) {
+            $retryAfter = $this->lockout->recordFailure($user, $lockoutGuard);
+
+            if ($retryAfter > 0) {
+                throw $this->lockout->lockedException($retryAfter);
+            }
+
             return false;
         }
 

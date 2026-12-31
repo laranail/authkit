@@ -233,6 +233,19 @@ class AuthKit
     }
 
     /**
+     * The middleware that requires the current API token to carry the given abilities/scopes.
+     *
+     * Accepts Sanctum abilities and Passport scopes alike; a wildcard token satisfies any
+     * requirement, and an empty list of required abilities is refused fail-closed.
+     */
+    public static function tokenAbilityMiddleware(string ...$abilities): string
+    {
+        $middleware = \Simtabi\Laranail\AuthKit\Providers\AuthKitServiceProvider::TOKEN_ABILITY_MIDDLEWARE;
+
+        return $abilities === [] ? $middleware : $middleware . ':' . implode(',', $abilities);
+    }
+
+    /**
      * The rules a new password must satisfy, spliced between `string` and `confirmed`.
      *
      * Static for the reason the requests' own `rulesFor()` are: Fortify calls the actions without

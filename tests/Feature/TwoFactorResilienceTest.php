@@ -5,14 +5,17 @@ declare(strict_types=1);
 use Workbench\App\Models\User;
 use Illuminate\Cache\ArrayStore;
 use Illuminate\Cache\Repository;
+use Laravel\Fortify\RecoveryCode;
 use Illuminate\Contracts\Cache\Lock;
-use Illuminate\Contracts\Cache\Store;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Contracts\Cache\LockProvider;
 use Illuminate\Contracts\Cache\LockTimeoutException;
+use Simtabi\Laranail\AuthKit\Tests\Support\LocklessStore;
+use Simtabi\Laranail\AuthKit\Services\TwoFactorChallenges;
 use Simtabi\Laranail\Package\Tools\Testing\TestCredentials;
 use Simtabi\Laranail\AuthKit\Services\TwoFactorAuthentication;
+use Simtabi\Laranail\AuthKit\Exceptions\SingleUseLockException;
 
 trait TwoFactorEnabledEnvironment
 {
@@ -31,99 +34,13 @@ beforeEach(function (): void {
 });
 
 /**
- * A cache store that is not a `LockProvider`. Three of the twelve stores Laravel ships are in this
- * category — `ApcStore`, `SessionStore` and `StorageStore` — and `Cache::lock()` on any of them
- * fails with PHP's `Error: Call to undefined method`, which surfaces as a 500 on the two-factor
- * challenge. Not `BadMethodCallException`, as an earlier revision of this comment said: none of
- * those stores declares `lock()` or `__call`, and `Repository::__call` forwards straight to the
- * store, so nothing is left to translate the call into an exception type.
+ * A cache store that is not a `LockProvider`, covering Laravel's `apc`, `session` and `storage`
+ * stores. `Cache::lock()` on one of them fails with PHP's `Error: Call to undefined method`, which
+ * surfaces as a 500 rather than a cache exception.
  */
-function withoutLockSupport(): void
+function withoutLockSupport(string $name = 'locklessprobe'): void
 {
-    $store = new class implements Store
-    {
-        /** @var array<string, mixed> */
-        private array $items = [];
-
-        public function get($key)
-        {
-            return $this->items[$key] ?? null;
-        }
-
-        public function many(array $keys)
-        {
-            $out = [];
-            foreach ($keys as $k) {
-                $out[$k] = $this->get($k);
-            }
-
-            return $out;
-        }
-
-        public function put($key, $value, $seconds)
-        {
-            $this->items[$key] = $value;
-
-            return true;
-        }
-
-        public function putMany(array $values, $seconds)
-        {
-            foreach ($values as $k => $v) {
-                $this->put($k, $v, $seconds);
-            }
-
-            return true;
-        }
-
-        public function increment($key, $value = 1)
-        {
-            return $this->items[$key] = (int) ($this->items[$key] ?? 0) + $value;
-        }
-
-        public function decrement($key, $value = 1)
-        {
-            return $this->increment($key, -$value);
-        }
-
-        public function forever($key, $value)
-        {
-            return $this->put($key, $value, 0);
-        }
-
-        public function touch($key, $seconds)
-        {
-            return true;
-        }
-
-        public function forget($key)
-        {
-            unset($this->items[$key]);
-
-            return true;
-        }
-
-        public function flush()
-        {
-            $this->items = [];
-
-            return true;
-        }
-
-        public function getPrefix()
-        {
-            return '';
-        }
-    };
-
-    expect($store)->not->toBeInstanceOf(LockProvider::class);
-
-    // Register it as a real driver rather than swapping the facade root: the facade must stay a
-    // CacheManager, because code elsewhere calls manager methods such as driver().
-    Cache::extend('locklessprobe', fn (): Repository => Cache::repository($store));
-    config()->set('cache.stores.locklessprobe', ['driver' => 'locklessprobe']);
-    config()->set('cache.default', 'locklessprobe');
-    Cache::forgetDriver('locklessprobe');
+    LocklessStore::activate($name);
 
     expect(Cache::getStore())->not->toBeInstanceOf(LockProvider::class);
 }
@@ -157,9 +74,65 @@ it('starts a fresh enrolment when the pending secret cannot be decrypted', funct
         ->and($setup['qr_code_url'])->toContain('otpauth://');
 });
 
-// `IdentityLinking::spend()` checks `instanceof LockProvider` and degrades; these two sites called
-// `Cache::lock()` unconditionally. Same codebase, same concern, two answers.
-it('verifies without a lock when the cache store cannot provide one', function (): void {
+// A store without locks used to degrade silently, leaving concurrent requests free to spend one
+// recovery code or challenge twice. The default now refuses before the read/verify/write sequence.
+it('refuses to verify a two-factor challenge when the cache store cannot lock', function (): void {
+    $recovery = RecoveryCode::generate();
+    $this->user->forceFill([
+        'two_factor_method'         => 'totp',
+        'two_factor_secret'         => Crypt::encryptString('JBSWY3DPEHPK3PXP'),
+        'two_factor_recovery_codes' => Crypt::encryptString(json_encode([$recovery], JSON_THROW_ON_ERROR)),
+        'two_factor_confirmed_at'   => now(),
+    ])->save();
+
+    withoutLockSupport();
+
+    $twoFactor = app(TwoFactorAuthentication::class);
+
+    expect(fn () => $twoFactor->verifyChallenge($this->user->fresh(), $recovery))
+        ->toThrow(SingleUseLockException::class)
+        // Fail closed, not consume: the same recovery code is still there for a correctly
+        // configured store or a retry after the operator fixes the cache.
+        ->and($twoFactor->recoveryCodes($this->user->fresh()))->toBe([$recovery]);
+});
+
+it('refuses to confirm enrolment when the cache store cannot lock', function (): void {
+    withoutLockSupport();
+
+    $twoFactor = app(TwoFactorAuthentication::class);
+    $setup = $twoFactor->beginTotp($this->user);
+
+    expect(fn () => $twoFactor->confirm($this->user->fresh(), (new PragmaRX\Google2FA\Google2FA)->getCurrentOtp($setup['secret'])))
+        ->toThrow(SingleUseLockException::class)
+        ->and($twoFactor->enabled($this->user->fresh()))->toBeFalse();
+});
+
+it('refuses a lockless challenge endpoint with 503 and leaves the challenge unconsumed', function (): void {
+    $recovery = RecoveryCode::generate();
+    $this->user->forceFill([
+        'two_factor_method'         => 'totp',
+        'two_factor_secret'         => Crypt::encryptString('JBSWY3DPEHPK3PXP'),
+        'two_factor_recovery_codes' => Crypt::encryptString(json_encode([$recovery], JSON_THROW_ON_ERROR)),
+        'two_factor_confirmed_at'   => now(),
+    ])->save();
+
+    withoutLockSupport();
+
+    $token = bin2hex(random_bytes(32));
+    $key = TwoFactorChallenges::keyFor($token);
+    cache()->put($key, ['user_id' => $this->user->id, 'guard' => 'web'], now()->addMinutes(5));
+
+    $this->postJson(route('laranail-auth-api.two-factor.challenge'), [
+        'challenge_token' => $token,
+        'code'            => $recovery,
+    ])->assertStatus(503)->assertJsonPath('status', 'error');
+
+    expect(cache()->get($key))->toBeArray()
+        ->and(app(TwoFactorAuthentication::class)->recoveryCodes($this->user->fresh()))->toBe([$recovery]);
+});
+
+it('verifies without a lock only when the operator explicitly opts out', function (): void {
+    config()->set('laranail.authkit.single_use.require_lock', false);
     withoutLockSupport();
 
     $twoFactor = app(TwoFactorAuthentication::class);
@@ -248,6 +221,7 @@ function withLockThatTimesOut(): void
     config()->set('cache.stores.locktimeoutprobe', ['driver' => 'locktimeoutprobe']);
     config()->set('cache.default', 'locktimeoutprobe');
     Cache::forgetDriver('locktimeoutprobe');
+    app()->forgetInstance('cache.store');
 
     expect(Cache::getStore())->toBeInstanceOf(LockProvider::class);
 }

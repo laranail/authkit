@@ -1,7 +1,8 @@
 # Logout
 
 API logout revokes the current token through the configured token issuer registry. Browser logout
-ends the configured guard's session and rotates the CSRF token.
+ends the active guard's session and rotates the CSRF token; on an additional guard mount, that
+is the mount's guard rather than the configured primary one.
 
 ## API
 

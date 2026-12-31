@@ -30,6 +30,21 @@ php artisan migrate
 
 Do not publish Fortify's passkey migration tag. Auth Kit owns the polymorphic `passkeys` table, allowing users, administrators, or other authenticatable models to own credentials.
 
+## Two models over one row
+
+An application may have two classes for one account, such as the Passport model
+`laranail/authkit-oauth` recommends beside the Sanctum `User`. A passkey records the class that
+registered it, and Auth Kit treats those classes as one account when each is the `model` of an
+entry in `auth.providers` and they share a connection, table and primary key name. Listing,
+renaming, removing, confirming, signing in, account deletion and account claiming then cover the
+passkeys of both.
+
+The same rule covers the account's Sanctum tokens and whether its address is proven
+([pre-registered accounts](pre-registered-accounts.md)).
+
+Anything else is a separate owner: the same id in another table or on another connection, and a
+class over the same table that no provider names.
+
 ## Relying party and browser client
 
 Configure the relying-party ID and exact allowed browser origins in `config/fortify.php`. They must agree with `APP_URL`, especially for a production HTTPS domain:
@@ -43,9 +58,9 @@ Configure the relying-party ID and exact allowed browser origins in `config/fort
 ],
 ```
 
-Auth Kit does not ship JavaScript. Install `@laravel/passkeys` and connect the browser client to Fortify's canonical passkey endpoints, which use the stateful guard and session. A client without a session -- a mobile app, a desktop app, another server's front end -- uses the token API below instead.
+Auth Kit does not ship JavaScript. Install `@laravel/passkeys` and connect the browser client to the browser passkey endpoints mounted by `laranail/authkit-preset` under its configured prefix, which use the stateful guard and session. A core-only install mounts no Fortify root browser routes; an application serving its own browser surface mounts those endpoints explicitly. A client without a session -- a mobile app, a desktop app, another server's front end -- uses the token API below instead.
 
-Keep `passkeys` in `laranail.authkit.fortify.features` to enable Fortify's passkey routes. Fortify's `confirmPassword` option and `passkeys` limiter continue to govern management operations.
+Keep `passkeys` in `laranail.authkit.fortify.features` to enable the passkey feature and its token API. When Fortify's browser routes are mounted explicitly, Fortify's `confirmPassword` option and `passkeys` limiter continue to govern management operations.
 
 ## Over the token API
 

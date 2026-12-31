@@ -32,16 +32,29 @@ final class TwoFactorChallenges implements TwoFactorChallengesInterface
         return 'authkit:two-factor:challenge:' . hash('sha256', $token);
     }
 
+    /** A digest of the password the first factor was proved against, so a new one ends the challenge. */
+    public static function passwordDigest(Authenticatable $user): string
+    {
+        return hash('sha256', (string) $user->getAuthPassword());
+    }
+
     /** @return array{challenge_token: string, expires_in: int} */
     public function issue(Authenticatable $user, string $guard): array
     {
         $token = bin2hex(random_bytes(32));
         $minutes = max(1, (int) $this->config->get('laranail.authkit.two_factor.challenge_expiration_minutes', 5));
+        $expiresAt = now()->addMinutes($minutes);
 
         $this->cache->put(
             self::keyFor($token),
-            ['user_id' => $user->getAuthIdentifier(), 'guard' => $guard],
-            now()->addMinutes($minutes),
+            [
+                'user_id'    => $user->getAuthIdentifier(),
+                'guard'      => $guard,
+                'password'   => self::passwordDigest($user),
+                'attempts'   => 0,
+                'expires_at' => $expiresAt->getTimestamp(),
+            ],
+            $expiresAt,
         );
 
         return ['challenge_token' => $token, 'expires_in' => $minutes * 60];

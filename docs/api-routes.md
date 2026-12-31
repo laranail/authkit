@@ -26,7 +26,7 @@ The routes are registered when `laranail.authkit.api.enabled` is true; their def
 | `PUT /api/auth/user/password`                    | Password updates   | configured token guards               | Uses AuthKit's password-update action.                                                |
 | `GET /api/auth/user/password` | Password updates | configured token guards | Whether the holder chose the password, whether a change is required, and with `passwords.history` on, when it changed. See [passwords](passwords.md#when-the-password-changed). |
 | `DELETE /api/auth/user` | Account deletion | configured token guards, current password, [throttled](#throttles) | `204`; deletes the authenticated account and cleans up authentication data. See [account deletion](account-deletion.md). |
-| `PUT /api/auth/user/profile-information`         | Profile management | configured token guards               | Uses AuthKit's profile-update action.                                                 |
+| `PUT /api/auth/user/profile-information`         | Profile management | configured token guards, fresh password confirmation, [throttled](#throttles) | Uses AuthKit's profile-update action, which starts a verified email change when the address differs. |
 | `GET /api/auth/user/username` | Profile management | configured token guards | The current handle, when it may next change, and with `usernames.history` on, when it changed. Never the earlier handles. See [usernames](usernames.md#reading-the-status). |
 
 ### Account, tokens and sessions
@@ -114,14 +114,18 @@ the password is checked.
 Account lockout is on by default and enforced across login and new token issuance.
 JSON login returns `429` and `status: locked`; this differs from request throttling. A lock that
 lasts until a password reset answers `data.retry_after: null` and no `Retry-After`; a timed lock
-answers both with its seconds. See [account lockout](account-lockout.md) for recovery and authorized
-clearing.
+answers both with its seconds. Unknown identifiers cross the threshold under a keyed decoy lockout,
+so the `locked` response is not an account-existence oracle. See
+[account lockout](account-lockout.md) for recovery, authorized clearing and the remaining tradeoffs.
 
 ### Verified email change
 
 The profile feature also exposes pending email request, status, verification and cancellation
-endpoints. The active address stays unchanged until the new address is verified. See
-[profile management](profile-management.md) for paths, payloads and frontend mail-link integration.
+endpoints. The active address stays unchanged until the new address is verified. Starting or
+verifying a change, and updating profile information, need a fresh [password confirmation](#password-confirmation);
+confirmation revokes all tokens, clears the account's other browser sessions and clears the remember
+token. See [profile management](profile-management.md) for paths, payloads, revocation details and
+frontend mail-link integration.
 
 ### Two-factor endpoints
 
@@ -140,7 +144,9 @@ behind `laranail.authkit.two_factor.enabled`:
 
 The challenge endpoint uses `laranail-authkit-two-factor-challenge` (10 a minute per address) and the
 code endpoint `laranail-authkit-one-time-code-send` (5 a minute per account); the other management
-endpoints share `laranail-authkit-two-factor-management`. See [throttles](#throttles).
+endpoints share `laranail-authkit-two-factor-management`. A failed challenge proof also counts
+toward [account lockout](account-lockout.md), and a challenge token is invalidated after
+`two_factor.challenge_max_attempts` failures. See [throttles](#throttles).
 
 ## The user in a response
 
@@ -221,6 +227,8 @@ Register, login and logout are always present when the API is enabled; the rest 
 limiter, counted separately — see [throttles](#throttles). Authentication failures from the login action return `422`; rate-limit responses return `429`.
 
 Send an issued token as `Authorization: Bearer <token>`. A plaintext token is returned only at registration or login; store it using the client platform's secure mechanism, never log it, and remove it when logout succeeds. Issued tokens are scoped and time-limited by default rather than wildcard and eternal: `laranail.authkit.tokens.abilities` sets the scope and `expires_after_minutes` the lifetime, and a caller may narrow either per token. A wildcard token can do anything its owner can, so a leaked one is a full account compromise rather than a bounded one.
+
+Token abilities and OAuth scopes are enforced on every token-authenticated endpoint. Read-only `GET` endpoints require `user:read`; profile, email-change, email-verification and two-factor management mutations require `user:update-profile`; password update, account deletion, token/session/passkey management and session lock/unlock require `user:update-password`; password confirmation accepts `user:update-password` or `user:update-profile`; logout requires none, since a token may always revoke itself. A wildcard (`*`) token satisfies every requirement, and a token with no abilities is refused with `403` and `data.reason: insufficient_token_abilities`. `two-factor:verified` remains a separate marker checked by the two-factor middleware. Applications can apply the same check to their own routes with `laranail-authkit-token-ability:<ability>` (or `AuthKit::tokenAbilityMiddleware('<ability>')`); it understands both Sanctum token abilities and Passport OAuth scopes.
 
 Change the prefix with `AUTHKIT_API_PREFIX` and adjust `laranail.authkit.api.middleware` for application-wide API policy. Route names carry the `laranail-auth-api.` prefix, since route names are a flat global registry; `AUTHKIT_API_ROUTE_NAME_PREFIX` changes it. Passkey ceremonies remain browser/session flows, not API token authentication. Web URLs and rendered views are documented by `laranail/authkit-preset`.
 

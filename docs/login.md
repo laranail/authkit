@@ -52,7 +52,10 @@ address and validating one as an address rejects every username before the looku
 
 Request throttling remains keyed on the submitted identifier, IP and guard. Optional
 [account lockout](account-lockout.md) instead follows the resolved account across identifiers and
-login surfaces, and persists independently of throttle windows.
+login surfaces, and persists independently of throttle windows. An identifier that resolves no
+account is counted under a keyed decoy lockout with the same threshold and duration, so the locked
+response does not reveal whether the account exists. Decoys emit no `AccountLocked` or
+`AccountUnlocked` event.
 
 Those two stop an attempt. Optional [suspicious login detection](suspicious-login.md) does the
 opposite: it lets the sign-in through and reports it, scoring each success against the account's

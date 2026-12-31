@@ -84,7 +84,14 @@ also clears any lock the browser held, for this account or another one.
 ## How many an account may hold
 
 With `max_per_account` set, issuing a token beyond the limit revokes the account's least recently
-used tokens and dispatches `TokensRevoked` with scope `evicted`. With the `database` session
+used tokens and dispatches `TokensRevoked` with scope `evicted`. The token just issued is kept:
+where token ids are random (Passport), every token issued in that same second is, until the next
+sign-in.
+
+Revoked and expired tokens do not count, except an expired access token whose refresh token still
+works. The cap reads the user model's `tokens()` relation. Passport's leaves out clients with no
+`provider` unless the model belongs to the `api` guard's provider, so on another guard those tokens
+are not capped. With the `database` session
 driver, a browser sign-in does the same to the account's least recently active browsers. With any
 other session driver there are no rows to count, and only tokens are capped.
 
@@ -147,6 +154,18 @@ made on request with no idle lock set, which the row alone remembers, so such a 
 - **A token an application issues to a script** reaches the same routes, and a script cannot answer
   a password prompt. Keep such routes outside `laranail-authkit-unlocked`, or leave
   `idle_lock_minutes` unset.
+
+## Token refresh
+
+A refresh grant issues a new token, which starts unlocked with a new lifetime. The adapter that
+handles the grant keeps the limits by calling `TokenContinuityInterface`:
+
+```php
+$continuity->continueToken($user, $previousTokenId, $nextTokenId, $previousIssuedAt);
+```
+
+The ids are `oauth_access_token_id` values, as Passport names its tokens. Without that call, a
+client passes the idle lock and the absolute lifetime by refreshing.
 
 ---
 
