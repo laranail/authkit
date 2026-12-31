@@ -18,6 +18,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - With two provider models over one row, the class without `MustVerifyEmail` was still treated as verified or unusable in places: a registrant got no confirmation mail and no verification notice, the API code routes answered 404, and the link routes and the sign-in and reset traits failed with a 500. Each now reads and writes verification through the class that has the contract. Laravel's own `verified` middleware still reads the signed-in class only.
 - With several session guards, a session past `sessions.absolute_lifetime_minutes` signed out only the configured guard, so another guard's remember-me cookie signed it straight back in. Every guard signed in to that browser is now signed out.
 - Wrong passwords given to change the password, delete the account, start two-factor enrolment or link a provider were not counted, so a stolen token or an unattended browser could guess without limit. They now count toward account lockout.
+- A password reset link mailed before the holder changed the password still worked afterwards. Changing the password now ends outstanding links.
 
 ### Changed
 

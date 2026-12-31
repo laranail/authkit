@@ -7,6 +7,7 @@ namespace Simtabi\Laranail\AuthKit\Actions;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Validation\ValidationException;
 use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Contracts\Auth\CanResetPassword;
 use Simtabi\Laranail\AuthKit\Support\AccountKey;
 use Simtabi\Laranail\AuthKit\Support\CurrentPasswordGuesses;
 use Simtabi\Laranail\AuthKit\Support\ActiveGuard;
@@ -39,6 +40,7 @@ class UpdateUserPassword implements UpdatesUserPasswords
         private AccountKey $accounts,
         private EmailChangeInterface $emailChanges,
         private CurrentPasswordGuesses $guesses,
+        private \Simtabi\Laranail\AuthKit\Support\ResetTokens $resetTokens,
     ) {}
 
     /**
@@ -83,6 +85,11 @@ class UpdateUserPassword implements UpdatesUserPasswords
         });
 
         $this->issuers->revokeAll($user);
+
+        // A reset link mailed before the change must not undo it.
+        if ($user instanceof CanResetPassword) {
+            $this->resetTokens->forget($user);
+        }
 
         // A pending address change was authorized under the old password. If the password changed
         // because the account was compromised, the proof already mailed to the new address must
