@@ -2,7 +2,7 @@
 
 Breaking changes, and what to do about them. Versions not listed here need no action.
 
-**From 0.6.0 to the next release**, read
+**From 0.6.0 to 0.6.1**, read
 [Passkeys under two models of one row](#passkeys-under-two-models-of-one-row) and
 [Tokens and verification under two models of one row](#tokens-and-verification-under-two-models-of-one-row)
 if two entries in `auth.providers` name models over the same table. Otherwise there is nothing to do.
