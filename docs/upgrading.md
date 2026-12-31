@@ -44,9 +44,7 @@ are off by default.
   those of deleted accounts.
 - **Verification is read from either class.** If `User` implements `MustVerifyEmail`, an unverified
   account is now refused through `PassportUser` too: passkey registration, two-factor enrolment,
-  provider linking and, with `login.require_verified_email`, sign-in. The API's verification-code
-  routes still need the contract on the signed-in class, so implement `MustVerifyEmail` on both if
-  token clients verify addresses. Check accounts that never verified for passkeys or a second factor
+  provider linking and, with `login.require_verified_email`, sign-in. Check accounts that never verified for passkeys or a second factor
   added through the second class.
 
 ## Passkeys under two models of one row

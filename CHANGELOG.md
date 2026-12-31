@@ -15,6 +15,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Account lockout told a registered identifier from an unregistered one through its spellings: after locking `ama@…`, `AMA@…` (or an accented spelling on an accent-insensitive database) answered differently. A spelling in another case is now looked up lowercased, and a row matched only through the database collation is not that account.
 - An email change left the account's other browsers signed in on every session driver but `database`, where no password hash changes and there are no rows to delete. They are now signed out on their next request.
 - A browser signed in to an account with no password stayed signed in after one was set, such as by the address's owner resetting it. It is now signed out.
+- With two provider models over one row, the class without `MustVerifyEmail` was still treated as verified or unusable in places: a registrant got no confirmation mail and no verification notice, the API code routes answered 404, and the link routes and the sign-in and reset traits failed with a 500. Each now reads and writes verification through the class that has the contract. Laravel's own `verified` middleware still reads the signed-in class only.
 
 ### Changed
 

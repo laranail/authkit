@@ -6,7 +6,9 @@ namespace Simtabi\Laranail\AuthKit\Http\Controllers;
 
 use Illuminate\Auth\Events\Verified;
 use Simtabi\Laranail\AuthKit\Support\AuthKit;
+use Simtabi\Laranail\AuthKit\Support\EmailVerification;
 use Laravel\Fortify\Http\Requests\VerifyEmailRequest;
+use Simtabi\Laranail\AuthKit\Http\Requests\SharedAccountVerifyEmailRequest;
 
 abstract class AbstractVerifyEmailController extends AbstractAuthController
 {
@@ -14,9 +16,10 @@ abstract class AbstractVerifyEmailController extends AbstractAuthController
         private \Illuminate\Contracts\Events\Dispatcher $events,
     ) {}
 
-    public function __invoke(VerifyEmailRequest $request): mixed
+    public function __invoke(SharedAccountVerifyEmailRequest $request): mixed
     {
         $user = $this->authenticatedUser($request);
+        $user = EmailVerification::subject($user) ?? $user;
 
         if ($user->hasVerifiedEmail()) {
             return $this->verifiedResponse($request, alreadyVerified: true);

@@ -41,9 +41,8 @@ trait SendsPasswordResetEmails
         $user = $this->broker()->getUser($request->only('email'));
 
         if (EmailVerification::pending($user)) {
-            // A proof first. The account implements MustVerifyEmail, which is what pending()
-            // reads, so the method is there.
-            $user->sendEmailVerificationNotification();
+            // A proof first, sent through the class that has the contract.
+            EmailVerification::subject($user)?->sendEmailVerificationNotification();
 
             // Deliberately the sent response: see the class docblock. A reader who cannot find a
             // reset mail has a verification mail in the same inbox, which is the next step anyway.

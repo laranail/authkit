@@ -8,8 +8,8 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Auth\Events\Registered;
 use Simtabi\Laranail\AuthKit\Support\AuthKit;
+use Simtabi\Laranail\AuthKit\Support\EmailVerification;
 use Illuminate\Contracts\Auth\Authenticatable;
-use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Simtabi\Laranail\AuthKit\Contracts\LoginUserInterface;
 use Symfony\Component\Routing\Exception\RouteNotFoundException;
 use Laravel\Fortify\Contracts\CreatesNewUsers as FortifyCreateNewUser;
@@ -49,7 +49,7 @@ abstract class AbstractRegisterController extends AbstractAuthController
         // the application as though the verification requirement did not exist. The route is
         // resolved by name so a host that has moved or renamed it still works, and the
         // registration redirect remains the answer when nothing needs verifying.
-        if ($user instanceof MustVerifyEmail && $user->hasVerifiedEmail() === false) {
+        if (EmailVerification::pending($user)) {
             // Resolved through the URL generator rather than Route::has(), because a frontend
             // package may register this route under a vendor-scoped name. route() consults the
             // missing-named-route resolver and finds it either way; Route::has() asks the route

@@ -3,6 +3,13 @@
 declare(strict_types=1);
 
 use Laravel\Sanctum\HasApiTokens;
+use Illuminate\Support\Facades\URL;
+use Illuminate\Support\Facades\Route;
+use Illuminate\Validation\ValidationException;
+use Simtabi\Laranail\AuthKit\Traits\AuthenticatesUsers;
+use Simtabi\Laranail\AuthKit\Traits\RegistersUsers;
+use Simtabi\Laranail\AuthKit\Notifications\OneTimeCode;
+use Simtabi\Laranail\AuthKit\Http\Controllers\AbstractRegisterController;
 use Illuminate\Support\Facades\Hash;
 use Workbench\App\Models\VerifyingUser;
 use Laravel\Sanctum\PersonalAccessToken;
@@ -108,5 +115,100 @@ it('refuses an unverified sign-in resolved as that class', function (): void {
 
     expect($response->status())->toBe(403)
         ->and($response->json('data.token'))->toBeNull();
+    Notification::assertSentTimes(VerifyEmail::class, 1);
+});
+
+it('sends and accepts a verification code through the class without the contract', function (): void {
+    $this->user->forceFill(['email_verified_at' => null])->save();
+    $token = $this->second->fresh();
+    $this->actingAs($token, 'sanctum');
+
+    $this->postJson('api/auth/email/verification-code')->assertStatus(202);
+
+    $code = null;
+    Notification::assertSentOnDemand(OneTimeCode::class, function (OneTimeCode $notification) use (&$code): bool {
+        $code = $notification->code;
+
+        return true;
+    });
+
+    $this->postJson('api/auth/email/verify/code', ['code' => $code])->assertOk();
+
+    expect($this->user->fresh()->hasVerifiedEmail())->toBeTrue();
+});
+
+it('sends the confirmation mail to a registrant of the class without the contract', function (): void {
+    $this->user->forceFill(['email_verified_at' => null])->save();
+
+    $host = new class
+    {
+        use RegistersUsers;
+
+        public function send(Illuminate\Contracts\Auth\Authenticatable $user): void
+        {
+            $this->sendConfirmationToUser($user);
+        }
+    };
+
+    $host->send($this->second->fresh());
+
+    Notification::assertSentTimes(VerifyEmail::class, 1);
+});
+
+it('sends a registrant of the class without the contract to the verification notice', function (): void {
+    $this->user->forceFill(['email_verified_at' => null])->save();
+    Route::get('/verify-notice', static fn (): string => 'notice')->name('verification.notice');
+    Route::getRoutes()->refreshNameLookups();
+
+    $controller = new class(app(Illuminate\Contracts\Events\Dispatcher::class)) extends AbstractRegisterController
+    {
+        public function afterRegistration(Illuminate\Contracts\Auth\Authenticatable $user): mixed
+        {
+            return $this->registered(request(), $user);
+        }
+    };
+
+    expect($controller->afterRegistration($this->second->fresh())->getTargetUrl())->toEndWith('/verify-notice');
+});
+
+it('sends and follows a verification link through the class without the contract', function (): void {
+    $this->user->forceFill(['email_verified_at' => null])->save();
+    $this->actingAs($this->second->fresh(), 'sanctum');
+
+    $this->postJson('api/auth/email/verification-notification')->assertOk();
+    Notification::assertSentTimes(VerifyEmail::class, 1);
+
+    $this->getJson(URL::temporarySignedRoute(\Simtabi\Laranail\AuthKit\Support\AuthKit::apiRouteNamePrefix() . 'verification.verify', now()->addHour(), [
+        'id' => $this->user->getKey(), 'hash' => sha1((string) $this->user->email),
+    ]))->assertOk();
+
+    expect($this->user->fresh()->hasVerifiedEmail())->toBeTrue();
+});
+
+it('resends the link from the sign-in and reset traits through the class without the contract', function (): void {
+    $this->user->forceFill(['email_verified_at' => null])->save();
+    $second = $this->second->fresh();
+
+    $signIn = new class
+    {
+        use AuthenticatesUsers;
+
+        protected function guard(): Illuminate\Contracts\Auth\StatefulGuard
+        {
+            return auth('web');
+        }
+
+        protected function credentials(Illuminate\Http\Request $request): array
+        {
+            return [];
+        }
+
+        public function check(Illuminate\Contracts\Auth\Authenticatable $user): void
+        {
+            $this->assertAddressIsProven($user);
+        }
+    };
+
+    expect(fn () => $signIn->check($second))->toThrow(ValidationException::class);
     Notification::assertSentTimes(VerifyEmail::class, 1);
 });

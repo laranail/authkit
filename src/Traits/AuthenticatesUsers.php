@@ -77,9 +77,9 @@ trait AuthenticatesUsers
             return;
         }
 
-        // The account implements MustVerifyEmail, which is what pending() reads, so the method is
-        // there. Sent before the refusal, so a reader who asks again has a link either way.
-        $user->sendEmailVerificationNotification();
+        // Sent through the class that has the contract, which may not be `$user`'s. Sent before the
+        // refusal, so a reader who asks again has a link either way.
+        EmailVerification::subject($user)?->sendEmailVerificationNotification();
 
         throw ValidationException::withMessages([
             'email' => [__('laranail/authkit::messages.email_unconfirmed')],
