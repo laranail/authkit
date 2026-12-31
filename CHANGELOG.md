@@ -12,6 +12,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `POST /reset-password` (and the browser form) answered "no user with that address" for an unregistered address and "invalid token" for a registered one. Both now answer "invalid token".
 - Passwordless sign-in told a registered address from an unregistered one: only the registered one ran out of code guesses (429), and a locked account answered 429 to a wrong code. Both now share the same guess budget, and the lock is reported only to someone presenting the right code.
 - Password sign-in answered faster for an address with no account, or an account with no password, than for a wrong password, because nothing was hashed. It now does the work of one hash in both cases.
+- Account lockout told a registered identifier from an unregistered one through its spellings: after locking `ama@…`, `AMA@…` (or an accented spelling on an accent-insensitive database) answered differently. A spelling in another case is now looked up lowercased, and a row matched only through the database collation is not that account.
+
+### Changed
+
+- **Breaking:** with the Eloquent provider, password sign-in accepts an identifier that differs from the stored value only in case or surrounding space. A spelling the database collation alone equates (accents, full-width forms) is refused. A sign-in in another case that a case-sensitive database refused before now succeeds, given the right password.
 
 ## [0.6.1] - 2026-12-30
 

@@ -7,6 +7,8 @@ namespace Simtabi\Laranail\AuthKit\Actions;
 use NoDiscard;
 use Illuminate\Http\Request;
 use Illuminate\Cache\RateLimiter;
+use Illuminate\Auth\EloquentUserProvider;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Contracts\Auth\UserProvider;
 use Simtabi\Laranail\AuthKit\Support\AuthKit;
 use Illuminate\Contracts\Auth\Authenticatable;
@@ -158,8 +160,7 @@ class AttemptEmailPasswordLogin implements AttemptEmailPasswordLoginInterface
         $retryAfter = 0;
         $hashed = false;
         foreach (AuthKit::loginIdentifiers() as $column) {
-            $credentials = [$column => $identifier, 'password' => $password];
-            $user = $provider->retrieveByCredentials($credentials);
+            [$user, $credentials] = $this->find($provider, $column, $identifier, $password);
             if ($user === null) {
                 continue;
             }
@@ -226,6 +227,44 @@ class AttemptEmailPasswordLogin implements AttemptEmailPasswordLoginInterface
         }
 
         return $retryAfter > 0 ? AuthResult::locked($retryAfter) : AuthResult::failed();
+    }
+
+    /**
+     * One column's account for the identifier, with the credentials that found it.
+     *
+     * A lock follows an account, and an unregistered identifier's decoy lock follows the identifier
+     * lowercased and trimmed. Both sides have to agree on which spellings are the same one, or
+     * locking `ama@…` and then trying `AMA@…` tells whether there is an account. So a spelling in
+     * another case is looked up lowercased, as addresses and usernames are stored, and a row the
+     * database matched only through its collation (an accent, a width) is not that account.
+     *
+     * @return array{?Authenticatable, array<string, string>}
+     */
+    private function find(UserProvider $provider, string $column, string $identifier, #[\SensitiveParameter] string $password): array
+    {
+        foreach (array_unique([$identifier, mb_strtolower($identifier)]) as $spelling) {
+            $credentials = [$column => $spelling, 'password' => $password];
+            $user = $provider->retrieveByCredentials($credentials);
+
+            if ($user !== null && $this->spelledAs($provider, $user, $column, $identifier)) {
+                return [$user, $credentials];
+            }
+        }
+
+        return [null, []];
+    }
+
+    private function spelledAs(UserProvider $provider, Authenticatable $user, string $column, string $identifier): bool
+    {
+        // Only Laravel's own Eloquent lookup is a plain `where`. A provider of the application's own
+        // may match a column in a way of its own, such as a formatted phone number.
+        if ($provider::class !== EloquentUserProvider::class || ! $user instanceof Model) {
+            return true;
+        }
+
+        $stored = $user->getRawOriginal($column);
+
+        return ! is_string($stored) || mb_strtolower(trim($stored)) === mb_strtolower(trim($identifier));
     }
 
     /**

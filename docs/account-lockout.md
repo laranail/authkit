@@ -47,6 +47,9 @@ and turn the policy off before rolling the schema back.
 - Known-account credential failures count once per fully failed lookup. A request that resolves the
   same user through two columns counts once. A successful overlapping username/email candidate
   does not penalize another account.
+- Both sides treat the same spellings as one identifier: case and surrounding space do not matter,
+  anything else does. With the Eloquent provider, a row that only the database's collation matches
+  (an accent, a full-width letter) is not that account.
 - Unknown identifiers count too, under a decoy row keyed on an HMAC-SHA256 digest of the guard and
   the lowercased, trimmed identifier using `app.key`. The decoy uses the same threshold, duration,
   transaction and storage as a real account's counter. With the same number of failures, a known and
@@ -84,6 +87,8 @@ and turn the policy off before rolling the schema back.
 - **Probing has storage cost.** Each distinct unknown identifier that fails writes one inert decoy
   row, just as each known account's failures write a counter row. Keep the login route throttled and
   monitor the lockout table as security state; the decoy rows are never used to authenticate.
+  Nothing prunes them. A decoy row is made to look like a real one, and a lock with no expiry must
+  last until a reset, so no rule can delete old decoys without also releasing real accounts.
 - An authorized application or operator can clear an account through the service below. There is
   no unauthenticated or public unlock endpoint: the holder's way back is a password reset.
 
