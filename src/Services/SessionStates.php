@@ -203,9 +203,16 @@ final class SessionStates implements SessionStatesInterface
         return $max === null ? 0 : $this->browserSessions->deleteOldestFor($user, max(0, $max - 1));
     }
 
-    private static function issuedAt(Model $token): int
+    private static function tokenId(object $token): ?string
     {
-        $created = $token->getAttribute('created_at');
+        $id = $token instanceof Model ? $token->getKey() : ($token->oauth_access_token_id ?? null);
+
+        return is_scalar($id) && (string) $id !== '' ? (string) $id : null;
+    }
+
+    private static function issuedAt(object $token): int
+    {
+        $created = $token instanceof Model ? $token->getAttribute('created_at') : ($token->created_at ?? null);
 
         return $created instanceof DateTimeInterface ? $created->getTimestamp() : now()->getTimestamp();
     }
@@ -283,7 +290,7 @@ final class SessionStates implements SessionStatesInterface
     /**
      * The request's credential, or null when it was not signed in by a token or a session.
      *
-     * @return array{key: string, started_at: int, user: Authenticatable, token: Model|null}|null
+     * @return array{key: string, started_at: int, user: Authenticatable, token: object|null}|null
      */
     private function credential(Request $request): ?array
     {
@@ -295,7 +302,9 @@ final class SessionStates implements SessionStatesInterface
 
         $token = method_exists($user, 'currentAccessToken') ? $user->currentAccessToken() : null;
 
-        if ($token instanceof Model && $token->getKey() !== null) {
+        // Sanctum's token is a model; Passport's is not, and names its row in `oauth_access_token_id`.
+        // A transient cookie token has neither and is the browser session's to lock.
+        if (is_object($token) && self::tokenId($token) !== null) {
             return ['key' => $this->tokenKey($token), 'started_at' => self::issuedAt($token), 'user' => $user, 'token' => $token];
         }
 
@@ -323,7 +332,7 @@ final class SessionStates implements SessionStatesInterface
      * now. So a token first used after the idle window is locked on that use, and a row that
      * `model:prune` removed comes back as locked as it would have been.
      *
-     * @param array{key: string, started_at: int, user: Authenticatable, token: Model|null} $credential
+     * @param array{key: string, started_at: int, user: Authenticatable, token: object|null} $credential
      *
      * @return array{started_at: int, last_active_at: int, locked_at: int|null}
      */
@@ -361,7 +370,7 @@ final class SessionStates implements SessionStatesInterface
         return $absolute !== null && $now - $state['started_at'] >= $absolute * 60;
     }
 
-    /** @param array{key: string, started_at: int, user: Authenticatable, token: Model|null} $credential */
+    /** @param array{key: string, started_at: int, user: Authenticatable, token: object|null} $credential */
     private function markLocked(array $credential, int $now, string $reason): void
     {
         $this->guarded(fn (): int => $this->query()->where('credential_key', $credential['key'])->update(['locked_at' => $now]));
@@ -376,7 +385,7 @@ final class SessionStates implements SessionStatesInterface
      * The browser is signed out through its guard rather than by clearing the session alone, so a
      * remember-me cookie cannot sign it straight back in and restart the clock.
      *
-     * @param array{key: string, started_at: int, user: Authenticatable, token: Model|null} $credential
+     * @param array{key: string, started_at: int, user: Authenticatable, token: object|null} $credential
      */
     private function expire(Request $request, array $credential): void
     {
@@ -384,7 +393,7 @@ final class SessionStates implements SessionStatesInterface
         $user = $credential['user'];
 
         if ($credential['token'] !== null) {
-            $credential['token']->delete();
+            $this->endToken($credential['token']);
             $this->events->dispatch(new TokensRevoked($user::class, (string) $user->getAuthIdentifier(), 'expired'));
 
             return;
@@ -407,9 +416,29 @@ final class SessionStates implements SessionStatesInterface
         $request->session()->regenerateToken();
     }
 
-    private function tokenKey(Model $token): string
+    private function tokenKey(object $token): string
     {
-        return hash('sha256', 'token|' . $token::class . '|' . $token->getKey());
+        return hash('sha256', 'token|' . $token::class . '|' . self::tokenId($token));
+    }
+
+    private function endToken(object $token): void
+    {
+        if ($token instanceof Model) {
+            $token->delete();
+
+            return;
+        }
+
+        // Passport: the refresh token too, or it issues a successor with a new lifetime.
+        $refresh = $token->refreshToken ?? null;
+
+        if (is_object($refresh) && method_exists($refresh, 'revoke')) {
+            $refresh->revoke();
+        }
+
+        if (method_exists($token, 'revoke')) {
+            $token->revoke();
+        }
     }
 
     private function accountKey(Authenticatable $user): string

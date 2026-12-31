@@ -20,6 +20,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Wrong passwords given to change the password, delete the account, start two-factor enrolment or link a provider were not counted, so a stolen token or an unattended browser could guess without limit. They now count toward account lockout.
 - A password reset link mailed before the holder changed the password still worked afterwards. Changing the password now ends outstanding links.
 - A sign-in waiting for its second factor could still be completed after the password was changed or reset. The challenge now ends with the password it was issued for.
+- `sessions.idle_lock_minutes` and `sessions.absolute_lifetime_minutes` did nothing for Passport bearer tokens, which are not Eloquent models. They now lock and expire like Sanctum tokens; an expired one is revoked with its refresh token.
 
 ### Changed
 
