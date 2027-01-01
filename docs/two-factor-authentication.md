@@ -61,7 +61,12 @@ AUTHKIT_TWO_FACTOR_REQUIRED=true
 ```
 
 That is NIST SP 800-63B-4's AAL2: every sign-in uses two factors. Which level an application needs
-is its own risk decision. Requiring a factor:
+is its own risk decision.
+
+To require it of one guard's users only, call `requireTwoFactor()` inside
+[`registerGuard()`](extending.md#security-policy-per-guard).
+
+Requiring a factor:
 
 - **turns two-factor on**, so enrolment is always reachable;
 - **guards the package's own account routes** -- password, profile, email change and deletion -- with

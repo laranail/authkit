@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\MassPrunable;
 use Simtabi\Laranail\AuthKit\Enums\PolicySetting;
-use Simtabi\Laranail\AuthKit\Contracts\AuthKitSettingsInterface;
+use Simtabi\Laranail\AuthKit\Support\GuardPolicy;
 
 /**
  * The lock and lifetime state of one signed-in token or browser session. Written by
@@ -58,10 +58,16 @@ class SessionState extends Model
     {
         $now = now()->getTimestamp();
         // @facade-call-exempt: Eloquent constructs models directly; resolved per call, never retained.
-        $settings = app(AuthKitSettingsInterface::class);
-        $idle = self::positive($settings->integer(PolicySetting::SessionsIdleLockMinutes));
-        $absolute = self::positive($settings->integer(PolicySetting::SessionsAbsoluteLifetimeMinutes));
-        $quiet = $now - max($idle ?? 0, self::QUIET_MINUTES) * 60;
+        $policy = app(GuardPolicy::class);
+
+        // A row does not name its guard, so the most cautious of all the policies decides: a lock
+        // is kept unless every guard has an idle lock, and age alone drops a row only when every
+        // guard has a lifetime.
+        $idles = $policy->everyMinutes(PolicySetting::SessionsIdleLockMinutes);
+        $lifetimes = $policy->everyMinutes(PolicySetting::SessionsAbsoluteLifetimeMinutes);
+        $idle = in_array(null, $idles, true) ? null : max($idles);
+        $absolute = in_array(null, $lifetimes, true) ? null : max($lifetimes);
+        $quiet = $now - max([self::QUIET_MINUTES, ...array_filter($idles)]) * 60;
 
         return static::query()
             ->where(static function (Builder $query) use ($idle, $quiet): void {
@@ -72,10 +78,5 @@ class SessionState extends Model
                 }
             })
             ->when($absolute !== null, static fn (Builder $query) => $query->orWhere('started_at', '<', $now - (int) $absolute * 60));
-    }
-
-    private static function positive(mixed $value): ?int
-    {
-        return is_numeric($value) && (int) $value > 0 ? (int) $value : null;
     }
 }

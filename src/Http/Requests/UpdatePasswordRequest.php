@@ -27,7 +27,7 @@ class UpdatePasswordRequest extends FormRequest
 
         return [
             'current_password' => ['required', 'string', $current],
-            'password'         => ['required', 'string', ...AuthKit::passwordRules(), 'confirmed'],
+            'password'         => ['required', 'string', ...AuthKit::passwordRules($guard), 'confirmed'],
         ];
     }
 

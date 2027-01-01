@@ -77,11 +77,11 @@ final class AuthKitBuilderTest extends TestCase
                         return true;
                     }
                 })
-                ->registersImplementation('admin', static fn (GuardSetup $admin) => $admin
+                ->registerGuard('admin', static fn (GuardSetup $admin) => $admin
                     ->model(Administrator::class)
                     ->resetTable('admin_password_reset_tokens')
                     ->rememberFor(120))
-                ->registersImplementation('customer', static fn (GuardSetup $customer) => $customer->model(Customer::class))
+                ->registerGuard('customer', static fn (GuardSetup $customer) => $customer->model(Customer::class))
                 ->oneTimeCodeChannel(TwoFactorMethod::SMS, SmsChannel::class)
                 ->identityProvider(new IdentityProvider('okta', 'Okta', true))
                 ->tokenIssuer('opaque', SanctumTokenIssuer::class)
@@ -252,11 +252,11 @@ final class AuthKitBuilderTest extends TestCase
         $before = $this->app['config']->get('auth');
 
         foreach ([
-            static fn () => $builder->registersImplementation('staff', static fn (GuardSetup $g) => $g->model(Staff::class)->resetTable('admin_password_reset_tokens')),
-            static fn () => $builder->registersImplementation('staff', static fn (GuardSetup $g) => $g->model(Administrator::class)),
-            static fn () => $builder->registersImplementation('staff', static fn (GuardSetup $g) => $g),
-            static fn () => $builder->registersImplementation('staff', static fn (GuardSetup $g) => $g->model(stdClass::class)),
-            static fn () => $builder->registersImplementation('web', static fn (GuardSetup $g) => $g->model(Staff::class)),
+            static fn () => $builder->registerGuard('staff', static fn (GuardSetup $g) => $g->model(Staff::class)->resetTable('admin_password_reset_tokens')),
+            static fn () => $builder->registerGuard('staff', static fn (GuardSetup $g) => $g->model(Administrator::class)),
+            static fn () => $builder->registerGuard('staff', static fn (GuardSetup $g) => $g),
+            static fn () => $builder->registerGuard('staff', static fn (GuardSetup $g) => $g->model(stdClass::class)),
+            static fn () => $builder->registerGuard('web', static fn (GuardSetup $g) => $g->model(Staff::class)),
             static fn () => $builder->guard('no-such-guard'),
             static fn () => $builder->table(Table::TwoFactor, 'people', 'testing'),
         ] as $mistake) {
@@ -273,7 +273,7 @@ final class AuthKitBuilderTest extends TestCase
 
     public function test_one_call_can_make_a_guard_the_primary_one(): void
     {
-        (new AuthKitBuilder($this->app))->registersImplementation('admin', static fn (GuardSetup $admin) => $admin->primary());
+        (new AuthKitBuilder($this->app))->registerGuard('admin', static fn (GuardSetup $admin) => $admin->primary());
 
         $this->assertSame('admin', $this->app['config']->get('fortify.guard'));
         $this->assertSame('admin', AuthKit::guard());
@@ -306,7 +306,7 @@ final class AuthKitBuilderTest extends TestCase
         $builder = new AuthKitBuilder($this->app);
         $config = $this->app['config'];
 
-        $builder->registersImplementation('staff', static fn (GuardSetup $staff) => $staff
+        $builder->registerGuard('staff', static fn (GuardSetup $staff) => $staff
             ->model(Staff::class)
             ->table(Table::Sessions, 'staff_and_all_sessions', 'testing'));
 
@@ -314,7 +314,7 @@ final class AuthKitBuilderTest extends TestCase
         $this->assertSame('testing', $config->get('laranail.authkit.sessions.connection'));
 
         try {
-            $builder->registersImplementation('partner', static fn (GuardSetup $partner) => $partner
+            $builder->registerGuard('partner', static fn (GuardSetup $partner) => $partner
                 ->model(Partner::class)
                 ->table(Table::Sessions, 'partner_sessions'));
             $this->fail('A second guard renamed an application-wide table.');

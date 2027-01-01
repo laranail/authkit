@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Simtabi\Laranail\AuthKit\Support;
 
 use Closure;
+use UnitEnum;
+use BackedEnum;
 use InvalidArgumentException;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Traits\Macroable;
@@ -14,7 +16,7 @@ use Illuminate\Support\Traits\Conditionable;
 use Illuminate\Contracts\Auth\Authenticatable;
 
 /**
- * One kind of user, described in one closure given to `AuthKit::configure()->registersImplementation()`.
+ * One kind of user, described in one closure given to `AuthKit::configure()->registerGuard()`.
  *
  * Nothing is written until the closure returns, and nothing at all when the guard is refused.
  * Other packages add their own steps with `macro()` and `after()`.
@@ -35,8 +37,16 @@ final class GuardSetup
 
     private bool $primary = false;
 
+    /** @var array<string, bool|int> */
+    private array $policy = [];
+
     /** @var array<string, array{Table, string, ?string}> */
     private array $tables = [];
+
+    /** @var array<string, list<int|string|UnitEnum>> */
+    private array $gates = [];
+
+    private string $roleAttribute = 'role';
 
     /** @var list<Closure(self): void> */
     private array $after = [];
@@ -91,9 +101,153 @@ final class GuardSetup
         return $this->tables;
     }
 
+    /**
+     * Which roles of this guard's users hold each ability. Anyone who is not exactly this guard's
+     * model is denied, as is a user without one of the roles. An ability is declared once: one the
+     * application or another guard already defines is refused rather than replaced.
+     *
+     * @param array<array-key, mixed> $abilities ability => the roles that hold it
+     * @param string $roleAttribute the model attribute holding the user's role
+     */
+    public function gates(array $abilities, string $roleAttribute = 'role'): self
+    {
+        foreach ($abilities as $ability => $roles) {
+            if (! is_string($ability) || $ability === '' || ! is_array($roles) || $roles === []) {
+                $this->refuse('needs each gate as an ability name => the roles that hold it');
+            }
+
+            foreach ($roles as $role) {
+                if (! is_string($role) && ! is_int($role) && ! $role instanceof UnitEnum) {
+                    $this->refuse(sprintf('has a role in the [%s] gate that is not a string, an integer or an enum', $ability));
+                }
+
+                $this->gates[$ability][] = $role;
+            }
+        }
+
+        $this->roleAttribute = $roleAttribute;
+
+        return $this;
+    }
+
+    /** @return array<string, Closure(Authenticatable): bool> */
+    public function gateDefinitions(): array
+    {
+        if ($this->gates === []) {
+            return [];
+        }
+
+        $model = $this->modelClass();
+        $attribute = $this->roleAttribute;
+
+        if ($model === null) {
+            $this->refuse('needs an Eloquent model before it can have gates');
+        }
+
+        $definitions = [];
+
+        foreach ($this->gates as $ability => $allowed) {
+            $definitions[$ability] = static function (Authenticatable $user) use ($model, $attribute, $allowed): bool {
+                // The exact class: another guard's model may extend this one.
+                if (! $user instanceof Model || $user::class !== $model) {
+                    return false;
+                }
+
+                $role = $user->getAttribute($attribute);
+
+                foreach ($allowed as $candidate) {
+                    // Two enums must be the same case; a plain value matches an enum's value.
+                    if ($role instanceof UnitEnum && $candidate instanceof UnitEnum
+                        ? $role === $candidate
+                        : ($role instanceof BackedEnum ? $role->value : $role) === ($candidate instanceof BackedEnum ? $candidate->value : $candidate)) {
+                        return true;
+                    }
+                }
+
+                return false;
+            };
+        }
+
+        return $definitions;
+    }
+
     public function rememberFor(int $minutes): self
     {
         $this->rememberMinutes = $minutes;
+
+        return $this;
+    }
+
+    /** Whether this guard's users must hold a second factor, whatever the application asks of others. */
+    public function requireTwoFactor(bool $required = true): self
+    {
+        $this->policy['two_factor.required'] = $required;
+
+        return $this;
+    }
+
+    /** This guard's own idle lock and absolute lifetime. Null keeps the application's. */
+    public function sessionTimeouts(?int $idleMinutes, ?int $absoluteMinutes): self
+    {
+        foreach (['sessions.idle_lock_minutes' => $idleMinutes, 'sessions.absolute_lifetime_minutes' => $absoluteMinutes] as $key => $minutes) {
+            if ($minutes !== null && $minutes < 1) {
+                $this->refuse('needs session timeouts of at least one minute, or null');
+            }
+
+            if ($minutes !== null) {
+                $this->policy[$key] = $minutes;
+            }
+        }
+
+        return $this;
+    }
+
+    /** What a new password of this guard needs. What is left null keeps the application's. */
+    public function passwords(?int $minLength = null, ?int $maxLength = null, ?bool $checkBreached = null): self
+    {
+        if (($minLength !== null && $minLength < PasswordPolicy::MULTI_FACTOR_MINIMUM)
+            || ($maxLength !== null && $maxLength < max($minLength ?? 0, PasswordPolicy::ACCEPTED_LENGTH))) {
+            $this->refuse(sprintf(
+                'needs a password minimum of at least %d and a maximum that accepts at least %d characters',
+                PasswordPolicy::MULTI_FACTOR_MINIMUM,
+                PasswordPolicy::ACCEPTED_LENGTH,
+            ));
+        }
+
+        foreach (['min_length' => $minLength, 'max_length' => $maxLength, 'check_breached' => $checkBreached] as $key => $value) {
+            if ($value !== null) {
+                $this->policy['passwords.' . $key] = $value;
+            }
+        }
+
+        return $this;
+    }
+
+    /** Failed sign-ins before this guard's accounts lock. Null minutes keeps the application's. */
+    public function lockout(int $maxAttempts, ?int $minutes = null): self
+    {
+        // NIST SP 800-63B-4 3.2.2 allows no more than 100.
+        if ($maxAttempts < 1 || $maxAttempts > 100 || ($minutes !== null && $minutes < 1)) {
+            $this->refuse('needs a lockout of 1 to 100 attempts and, if timed, at least one minute');
+        }
+
+        $this->policy['lockout.max_attempts'] = $maxAttempts;
+
+        if ($minutes !== null) {
+            $this->policy['lockout.duration_minutes'] = $minutes;
+        }
+
+        return $this;
+    }
+
+    /** How many browsers and tokens one account of this guard may hold at once. */
+    public function maxSessions(int $sessions): self
+    {
+        if ($sessions < 1) {
+            $this->refuse('needs at least one session');
+        }
+
+        $this->policy['sessions.max_per_account'] = $sessions;
 
         return $this;
     }
@@ -139,10 +293,19 @@ final class GuardSetup
 
     public function define(): void
     {
+        // Guard names end up in middleware strings, cookie names and throttle keys.
+        if (preg_match('/^[A-Za-z][A-Za-z0-9_-]*$/', $this->name) !== 1) {
+            $this->refuse('needs a name of letters, digits, hyphens and underscores');
+        }
+
         $this->config->has('auth.guards.' . $this->name) ? $this->checkExisting() : $this->create();
 
         if ($this->rememberMinutes !== null) {
             $this->config->set('auth.guards.' . $this->name . '.remember', $this->rememberMinutes);
+        }
+
+        foreach ($this->policy as $key => $value) {
+            $this->config->set('laranail.authkit.guard_policies.' . $this->name . '.' . $key, $value);
         }
 
         if ($this->primary) {

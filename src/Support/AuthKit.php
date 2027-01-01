@@ -184,7 +184,7 @@ class AuthKit
     public static function twoFactorEnabled(): bool
     {
         // @facade-call-exempt: Public static compatibility API resolves current configuration/request at call time, never retaining request state.
-        return (bool) config(key: 'laranail.authkit.two_factor.enabled', default: false) || self::twoFactorRequired();
+        return (bool) config(key: 'laranail.authkit.two_factor.enabled', default: false) || self::twoFactorRequiredAnywhere();
     }
 
     public static function markTwoFactorVerified(Session $session, string $guard, Authenticatable $user): void
@@ -216,10 +216,23 @@ class AuthKit
      * application that required a factor while leaving enrolment off would refuse every account
      * at the middleware and give it no way to comply.
      */
-    public static function twoFactorRequired(): bool
+    public static function twoFactorRequired(?string $guard = null): bool
     {
         // @facade-call-exempt: Public static compatibility API resolves current configuration/request at call time, never retaining request state.
-        return (bool) config(key: 'laranail.authkit.two_factor.required', default: false);
+        $own = $guard === null ? null : config(key: 'laranail.authkit.guard_policies.' . $guard . '.two_factor.required');
+
+        // @facade-call-exempt: Public static compatibility API resolves current configuration/request at call time, never retaining request state.
+        return (bool) ($own ?? config(key: 'laranail.authkit.two_factor.required', default: false));
+    }
+
+    /** Whether the application, or any one guard, requires a second factor. */
+    public static function twoFactorRequiredAnywhere(): bool
+    {
+        // @facade-call-exempt: Public static API reads the configured guards at call time, never retaining request state.
+        $guards = array_keys((array) config(key: 'laranail.authkit.guard_policies', default: []));
+
+        return self::twoFactorRequired()
+            || array_any($guards, static fn (int|string $guard): bool => self::twoFactorRequired((string) $guard));
     }
 
     /**
@@ -236,8 +249,8 @@ class AuthKit
     {
         // Always present, and decided per request, so a session setting changed at runtime takes
         // effect without rebuilding the routes.
-        return self::twoFactorRequired()
-            ? [self::apiTokenMiddleware(), self::activeMiddleware(), AuthKitServiceProvider::TWO_FACTOR_MIDDLEWARE, self::unlockedMiddleware()]
+        return self::twoFactorRequiredAnywhere()
+            ? [self::apiTokenMiddleware(), self::activeMiddleware(), AuthKitServiceProvider::TWO_FACTOR_MIDDLEWARE . ':required', self::unlockedMiddleware()]
             : [self::apiTokenMiddleware(), self::activeMiddleware(), self::unlockedMiddleware()];
     }
 
@@ -286,15 +299,18 @@ class AuthKit
      * Static for the reason the requests' own `rulesFor()` are: Fortify calls the actions without
      * an HTTP request, and both paths must validate against the same rules.
      *
+     * A guard may set its own lengths and breach check (`GuardSetup::passwords()`). Without a guard
+     * named, the request's is used.
+     *
      * @return list<mixed>
      */
-    public static function passwordRules(): array
+    public static function passwordRules(?string $guard = null): array
     {
         $contextFields = array_values(array_unique(['email', 'name', ...self::loginIdentifiers()]));
 
         $rules = self::passwordPolicyName() === 'application'
             ? [Password::default()]
-            : self::nistPolicy()->rules(
+            : self::nistPolicy($guard)->rules(
                 // @facade-call-exempt: Public static compatibility API resolves current configuration/request at call time, never retaining request state.
                 serviceName: (string) config(key: 'app.name', default: ''),
                 contextFields: $contextFields,
@@ -326,7 +342,7 @@ class AuthKit
      *
      * @return array{policy: string, min_length: int, max_length: ?int, checks_breached: bool, mixed_case: bool, letters: bool, numbers: bool, symbols: bool, scores_strength: bool}
      */
-    public static function passwordRequirements(): array
+    public static function passwordRequirements(?string $guard = null): array
     {
         if (self::passwordPolicyName() === 'application') {
             $applied = Password::default()->appliedRules();
@@ -344,7 +360,7 @@ class AuthKit
             ];
         }
 
-        $policy = self::nistPolicy();
+        $policy = self::nistPolicy($guard);
 
         return [
             'policy'          => 'nist',
@@ -581,8 +597,13 @@ class AuthKit
     }
 
     /** The NIST policy as the settings store currently configures it. */
-    private static function nistPolicy(): PasswordPolicy
+    private static function nistPolicy(?string $guard = null): PasswordPolicy
     {
+        // @facade-call-exempt: Public static compatibility API resolves current configuration/request at call time, never retaining request state.
+        $guard ??= app(ActiveGuard::class)->resolve(app('request'));
+        // @facade-call-exempt: Public static compatibility API resolves current configuration/request at call time, never retaining request state.
+        $own = (array) config(key: "laranail.authkit.guard_policies.{$guard}.passwords", default: []);
+
         // The lengths and the breach check may come from the settings store; the policy itself may not.
         // @facade-call-exempt: Public static compatibility API resolves current configuration/request at call time, never retaining request state.
         $settings = app(AuthKitSettingsInterface::class);
@@ -590,10 +611,12 @@ class AuthKit
             ? ($settings->integer(PolicySetting::PasswordsMinLengthWithSecondFactor) ?? PasswordPolicy::MULTI_FACTOR_MINIMUM)
             : ($settings->integer(PolicySetting::PasswordsMinLength) ?? PasswordPolicy::SINGLE_FACTOR_MINIMUM);
 
+        // A guard's own `requireTwoFactor()` does not lower the minimum by itself: its account may
+        // sign in on another guard that asks for the password alone.
         return new PasswordPolicy(
-            minLength: $minimum,
-            maxLength: $settings->integer(PolicySetting::PasswordsMaxLength) ?? PasswordPolicy::ACCEPTED_LENGTH,
-            checkBreached: $settings->boolean(PolicySetting::PasswordsCheckBreached, default: true),
+            minLength: $own['min_length'] ?? $minimum,
+            maxLength: $own['max_length'] ?? $settings->integer(PolicySetting::PasswordsMaxLength) ?? PasswordPolicy::ACCEPTED_LENGTH,
+            checkBreached: $own['check_breached'] ?? $settings->boolean(PolicySetting::PasswordsCheckBreached, default: true),
         );
     }
 }

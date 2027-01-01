@@ -63,9 +63,9 @@ Keep in mind:
 
 ```php
 AuthKit::configure()
-    ->registersImplementation('web', fn (GuardSetup $customers) => $customers
+    ->registerGuard('web', fn (GuardSetup $customers) => $customers
         ->primary())
-    ->registersImplementation('admin', fn (GuardSetup $admin) => $admin
+    ->registerGuard('admin', fn (GuardSetup $admin) => $admin
         ->model(Administrator::class)
         ->resetTable('admin_password_reset_tokens')
         ->table(Table::Lockouts, 'tenant_lockouts', connection: 'tenant')
@@ -78,6 +78,7 @@ AuthKit::configure()
 | `resetTable()` | gives the guard its own password broker |
 | `table()` | names one of AuthKit's tables and its connection (`Table` enum) |
 | `rememberFor()` | the remember-me lifetime, in minutes |
+| `gates()` | which roles of this guard's users hold each ability, see below |
 | `primary()` | the guard AuthKit and Fortify use |
 | `when()`, `macro()`, `after()` | conditions and added steps; `authkit-preset` adds route mounting this way |
 
@@ -87,6 +88,73 @@ named. `guard('admin')` only makes an existing guard the primary one.
 
 > A table name holds for the whole application, even inside one guard's closure. AuthKit keeps each
 > guard's rows apart inside the shared table; it does not create one table per guard.
+
+## Roles and gates
+
+Declare the abilities beside the guard whose users hold them:
+
+```php
+AuthKit::configure()
+    ->registerGuard('staff', fn (GuardSetup $staff) => $staff
+        ->model(Staff::class)
+        ->gates([
+            'manage-billing' => [StaffRole::Owner],
+            'manage-staff' => [StaffRole::Owner, StaffRole::Admin],
+            'work' => StaffRole::cases(),
+        ]));
+```
+
+Each becomes a Laravel gate, so `can:manage-billing`, `@can` and `Gate::allows()` work as usual. The
+role is read from the model's `role` attribute; name another with
+`->gates($abilities, roleAttribute: 'position')`.
+
+- Only this guard's exact model passes. A customer with a `role` of the same value is denied, and so
+  is a model that extends it.
+- A user with no role, or a role not listed, is denied. Strings are matched case-sensitively.
+- An ability is declared once. If the application or another guard already defines it, boot fails
+  instead of one definition replacing the other.
+- The gates are defined after every provider has booted, so an application's own `Gate::before()`
+  still applies to them.
+- A gate answers for the request's current user. Keep `auth:<guard>` on the route, or use
+  [`laranail-authkit-can`](route-authorization.md).
+
+Write the call in a service provider's `register()`, like the rest of the chain. Gates and policies
+an application writes itself belong in `boot()`.
+
+A guard name may hold letters, digits, hyphens and underscores, because it ends up in middleware
+strings, cookie names and throttle keys.
+
+## Security policy per guard
+
+A guard can ask more, or less, of its users than the application asks of everyone:
+
+```php
+AuthKit::configure()
+    ->sessionTimeouts(idleMinutes: 60, absoluteMinutes: 1440)
+    ->registerGuard('staff', fn (GuardSetup $staff) => $staff
+        ->model(Staff::class)
+        ->requireTwoFactor()
+        ->sessionTimeouts(idleMinutes: 15, absoluteMinutes: 480));
+```
+
+The same closure takes `lockout(maxAttempts: 5, minutes: 30)`, `maxSessions(3)` and
+`passwords(minLength: 20, maxLength: 128, checkBreached: true)`.
+
+A guard's password settings apply to the NIST policy; with `passwords.policy` set to `application`,
+Laravel's `Password::default()` decides for every guard. The minimum is never under 8, and
+`requireTwoFactor()` on a guard does not lower it by itself.
+
+A value the guard does not set is the application's: `sessionTimeouts(15, null)` keeps the
+application's absolute lifetime. `requireTwoFactor(false)` excuses a guard from an application-wide
+requirement. The shorter password minimum that goes with required two-factor applies only when the
+whole application requires it.
+
+## Where to call it
+
+The whole chain belongs in a service provider's `register()`, and nothing on it is called from
+`boot()`: `configure()` throws there. Steps that must wait, such as `gates()`, `limit()` and the
+registries, are held back and applied after every provider has booted, without a second call from
+you.
 
 ## Sign-in methods, channels and providers
 

@@ -42,8 +42,12 @@ it('does not sign a registrant in on a guard that holds another population', fun
         $table->rememberToken();
         $table->timestamps();
     });
-    // The administrator whose id the registrant's own would be.
-    AdditionalGuardAdmin::query()->create(['id' => 1, 'name' => 'Root', 'email' => 'root@example.com', 'password' => TestCredentials::password('root')]);
+    // The administrator whose id the registrant's own would be. A sequence does not start over
+    // between tests on a server database, so the next id is read rather than assumed to be 1.
+    $probe = User::query()->create(['name' => 'Probe', 'email' => 'probe@example.com', 'password' => TestCredentials::password('probe')]);
+    $next = $probe->getKey() + 1;
+    $probe->delete();
+    AdditionalGuardAdmin::query()->create(['id' => $next, 'name' => 'Root', 'email' => 'root@example.com', 'password' => TestCredentials::password('root')]);
     Route::middleware(['web', 'guest:admin'])->post('/admin/register', [AdditionalGuardRegisterController::class, 'store']);
 
     $password = TestCredentials::password();
@@ -54,6 +58,6 @@ it('does not sign a registrant in on a guard that holds another population', fun
         'password_confirmation' => $password,
     ])->assertRedirect();
 
-    expect(User::query()->where('email', 'mallory@example.com')->value('id'))->toBe(1);
+    expect(User::query()->where('email', 'mallory@example.com')->value('id'))->toBe($next);
     $this->assertGuest('admin');
 });

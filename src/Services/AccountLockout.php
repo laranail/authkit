@@ -38,7 +38,7 @@ final class AccountLockout implements AccountLockoutInterface
         private Dispatcher $events,
         private Translator $translator,
         private AccountKey $accountKey,
-        private \Simtabi\Laranail\AuthKit\Contracts\AuthKitSettingsInterface $settings,
+        private \Simtabi\Laranail\AuthKit\Support\GuardPolicy $policy,
     ) {}
 
     public function retryAfter(Authenticatable $user, string $guard): int
@@ -177,7 +177,7 @@ final class AccountLockout implements AccountLockoutInterface
      */
     private function changeForKey(string $key, string $operation, ?Authenticatable $user, string $guard, string $reason = 'manual'): int
     {
-        $result = $this->guarded(fn (): array => $this->connection()->transaction(function () use ($key, $operation, $reason): array {
+        $result = $this->guarded(fn (): array => $this->connection()->transaction(function () use ($key, $operation, $reason, $guard): array {
             // The primary key arbitrates first-use races. Keep a zeroed row after clearing so
             // concurrent success/failure updates cannot race with deletion of the counter row.
             $this->query()->insertOrIgnore(['account_key' => $key, 'failed_attempts' => 0, 'locked_until' => null]);
@@ -208,11 +208,12 @@ final class AccountLockout implements AccountLockoutInterface
             $retry = 0;
             if ($operation === 'failure') {
                 $attempts++;
-                if ($attempts >= max(1, $this->settings->integer(\Simtabi\Laranail\AuthKit\Enums\PolicySetting::LockoutMaxAttempts) ?? 100)) {
+                if ($attempts >= ($this->policy->limit(\Simtabi\Laranail\AuthKit\Enums\PolicySetting::LockoutMaxAttempts, $guard) ?? 100)) {
                     // NIST SP 800-63B-4 3.2.2: at the limit the password is disabled until it is
                     // bound again, which here is a reset or a change. A duration is the opt-in
                     // departure, a lock that lifts by time and restarts the count.
-                    $minutes = $this->config->get('laranail.authkit.lockout.duration_minutes');
+                    $minutes = $this->config->get('laranail.authkit.guard_policies.' . $guard . '.lockout.duration_minutes')
+                        ?? $this->config->get('laranail.authkit.lockout.duration_minutes');
                     $until = $minutes === null ? self::NO_EXPIRY : $now + max(1, (int) $minutes) * 60;
                     $retry = $minutes === null ? self::UNTIL_RESET : $until - $now;
                 }

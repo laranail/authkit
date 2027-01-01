@@ -7,21 +7,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
-### Added
-
-- `sessions.idle_lock_by_account_alone`: an account's own idle lock can work with no application
-  timeout. Off by default.
-
-### Fixed
-
-- AuthKit's own tables keep auto-incrementing keys when an application redefines `$table->id()` (a UUID
-  primary key, for example); inserting a passkey failed there before.
-
 ## [0.7.0] - 2027-01-05
-
 
 ### Security
 
+- An account enrolled in two-factor by Fortify itself (a confirmed secret, no method) is asked for
+  its code again. It read as having no second factor and signed in on the password alone.
 - With several guards in one browser, they now stay separate. Signing in on one no longer unlocks another; a second factor or a password confirmation passed on one no longer counts for another; signing out, expiry and revocation end that guard only; and two accounts with the same id no longer share rate limits.
 - `sessions.absolute_lifetime_minutes` now applies to every page behind the `web` group, not only to routes with the session lock.
 - A session resumed from the remember-me cookie now starts locked when `sessions.idle_lock_minutes` or `sessions.absolute_lifetime_minutes` is set, so it cannot restart either clock unproved.
@@ -54,11 +45,31 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- `requireTwoFactor()`, `sessionTimeouts()`, `lockout()`, `maxSessions()` and `passwords()` inside `registerGuard()`, for one guard's users.
+  `AuthKit::twoFactorRequired()` takes the guard, and `laranail-authkit-two-factor:required` asks
+  only where the account's guard requires a factor.
+- `registerGuard()` on the chain, in place of `registersImplementation()`.
+- `GuardSetup::gates()`: declare which roles of a guard's users hold each ability. Only that guard's
+  exact model passes, and an ability already defined is refused rather than replaced.
+- `registersImplementation()` refuses a guard name other than letters, digits, hyphens and
+  underscores.
+- `sessions.idle_lock_by_account_alone`: an account's own idle lock can work with no application
+  timeout. Off by default.
 - `AuthKit::configure()`: one fluent chain, called from a provider's `register()`, for settings,
   behavior hooks, limits, `registersImplementation()` for one whole guard per call, table names, lockout, notifications, event listeners and logging,
   one-time code channels, identity providers, token issuers, passwordless, Turnstile, suspicious sign-in,
   and contract decorators, with enums for the names it takes. See `docs/extending.md`.
 - `TokenContinuityInterface`, for the adapter that handles a refresh grant: the new token keeps its predecessor's lock, idle time and start, which a refresh otherwise reset.
+
+### Removed
+
+- **Breaking:** `registersImplementation()`, named in the 0.7.0 release candidates. Rename the call to
+  `registerGuard()`; nothing else changes.
+
+### Fixed
+
+- AuthKit's own tables keep auto-incrementing keys when an application redefines `$table->id()` (a UUID
+  primary key, for example); inserting a passkey failed there before.
 
 ## [0.6.1] - 2026-12-30
 
