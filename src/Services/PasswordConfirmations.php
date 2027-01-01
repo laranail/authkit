@@ -11,11 +11,17 @@ use Illuminate\Contracts\Hashing\Hasher;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Validation\ValidationException;
+use Simtabi\Laranail\AuthKit\Support\CurrentGuard;
 use Illuminate\Contracts\Cache\Repository as Cache;
 use Simtabi\Laranail\AuthKit\Enums\TwoFactorMethod;
 use Simtabi\Laranail\AuthKit\Enums\OneTimeCodePurpose;
+use Simtabi\Laranail\AuthKit\Contracts\OneTimeCodesInterface;
 use Simtabi\Laranail\AuthKit\Contracts\AccountLockoutInterface;
+use Simtabi\Laranail\AuthKit\Support\PasswordConfirmationStamp;
+use Simtabi\Laranail\AuthKit\Contracts\OneTimeCodeLimitsInterface;
+use Simtabi\Laranail\AuthKit\Contracts\PasswordNormalizerInterface;
 use Simtabi\Laranail\AuthKit\Contracts\PasswordConfirmationsInterface;
+use Simtabi\Laranail\AuthKit\Contracts\TwoFactorAuthenticationInterface;
 
 final class PasswordConfirmations implements PasswordConfirmationsInterface
 {
@@ -27,11 +33,13 @@ final class PasswordConfirmations implements PasswordConfirmationsInterface
         private Repository $config,
         private Hasher $hasher,
         private AccountLockoutInterface $lockout,
-        private \Simtabi\Laranail\AuthKit\Contracts\PasswordNormalizerInterface $passwords,
-        private \Simtabi\Laranail\AuthKit\Contracts\OneTimeCodesInterface $codes,
+        private PasswordNormalizerInterface $passwords,
+        private OneTimeCodesInterface $codes,
         private OneTimeCodeIdentity $identity,
-        private \Simtabi\Laranail\AuthKit\Contracts\OneTimeCodeLimitsInterface $limits,
-        private \Simtabi\Laranail\AuthKit\Contracts\TwoFactorAuthenticationInterface $twoFactor,
+        private OneTimeCodeLimitsInterface $limits,
+        private TwoFactorAuthenticationInterface $twoFactor,
+        private PasswordConfirmationStamp $stamp,
+        private CurrentGuard $currentGuard,
     ) {}
 
     public function confirm(Request $request, Authenticatable $user, #[SensitiveParameter] string $password): int
@@ -65,7 +73,8 @@ final class PasswordConfirmations implements PasswordConfirmationsInterface
 
     public function check(Authenticatable $user, #[SensitiveParameter] string $password): void
     {
-        $guard = (string) $this->config->get('laranail.authkit.guard', 'web');
+        $guard = $this->currentGuard->sessionGuardFor($user)
+            ?? (string) $this->config->get('laranail.authkit.guard', 'web');
 
         // Refused before the hash is checked: a lock lasts until the password is reset, and a
         // right password must not be learnable from an account that is locked.
@@ -112,6 +121,10 @@ final class PasswordConfirmations implements PasswordConfirmationsInterface
         }
 
         if ($request->hasSession()) {
+            if (! $this->stamp->counts($request->session())) {
+                return null;
+            }
+
             $value = $request->session()->get(self::SESSION_KEY);
 
             return is_numeric($value) ? (int) $value : null;

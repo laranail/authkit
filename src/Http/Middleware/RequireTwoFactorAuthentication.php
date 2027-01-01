@@ -6,13 +6,17 @@ namespace Simtabi\Laranail\AuthKit\Http\Middleware;
 
 use Closure;
 use Illuminate\Http\Request;
+use Illuminate\Http\JsonResponse;
+use Simtabi\Laranail\AuthKit\Support\AuthKit;
 use Symfony\Component\HttpFoundation\Response;
+use Simtabi\Laranail\AuthKit\Support\CurrentGuard;
 use Simtabi\Laranail\AuthKit\Contracts\TwoFactorAuthenticationInterface;
 
 final class RequireTwoFactorAuthentication
 {
     public function __construct(
         private TwoFactorAuthenticationInterface $twoFactor,
+        private CurrentGuard $currentGuard,
     ) {}
 
     public function handle(Request $request, Closure $next): Response
@@ -33,7 +37,8 @@ final class RequireTwoFactorAuthentication
             $abilities = $token->abilities ?? $token->oauth_scopes ?? $token->scopes ?? [];
             $verified = is_array($abilities) && in_array('two-factor:verified', $abilities, true);
         } else {
-            $verified = $request->hasSession() && $request->session()->get('authkit.two_factor_verified') === true;
+            $verified = $request->hasSession()
+                && AuthKit::twoFactorVerified($request->session(), $this->currentGuard->sessionGuardFor($user) ?? $this->currentGuard->name(), $user);
         }
 
         if (! $verified) {
@@ -51,7 +56,7 @@ final class RequireTwoFactorAuthentication
     private function refuse(Request $request, string $status, string $message): Response
     {
         if ($request->expectsJson()) {
-            return new \Illuminate\Http\JsonResponse(['status' => $status, 'message' => $message], 403);
+            return new JsonResponse(['status' => $status, 'message' => $message], 403);
         }
 
         abort(403, $message);

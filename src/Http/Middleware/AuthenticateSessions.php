@@ -11,6 +11,7 @@ use Illuminate\Contracts\Session\Session;
 use Illuminate\Auth\AuthenticationException;
 use Simtabi\Laranail\AuthKit\Support\AuthKit;
 use Symfony\Component\HttpFoundation\Response;
+use Simtabi\Laranail\AuthKit\Support\GuardSignOut;
 use Simtabi\Laranail\AuthKit\Support\SessionGuards;
 use Simtabi\Laranail\AuthKit\Support\SessionRevocations;
 use Illuminate\Contracts\Session\Middleware\AuthenticatesSessions;
@@ -35,6 +36,7 @@ final readonly class AuthenticateSessions implements AuthenticatesSessions
     public function __construct(
         private SessionGuards $guards,
         private SessionRevocations $revocations,
+        private GuardSignOut $signOut,
     ) {}
 
     public function handle(Request $request, Closure $next): Response
@@ -84,13 +86,15 @@ final readonly class AuthenticateSessions implements AuthenticatesSessions
         }
 
         if ($expired !== []) {
-            foreach ($expired as $guard) {
-                $guard->logoutCurrentDevice();
+            foreach ($expired as $name => $guard) {
+                ($this->signOut)($session, $name, $guard, currentDeviceOnly: true);
             }
 
-            $session->flush();
-
-            throw new AuthenticationException('Unauthenticated.', array_keys($expired));
+            // With another guard still signed in the request goes on; its route refuses it if it
+            // needed one that ended.
+            if (array_filter($guards, static fn (SessionGuard $guard): bool => $guard->check()) === []) {
+                throw new AuthenticationException('Unauthenticated.', array_keys($expired));
+            }
         }
 
         $response = $next($request);

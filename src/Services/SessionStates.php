@@ -10,12 +10,14 @@ use RuntimeException;
 use DateTimeInterface;
 use SensitiveParameter;
 use Illuminate\Http\Request;
+use Illuminate\Auth\SessionGuard;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\QueryException;
 use Illuminate\Database\DatabaseManager;
 use Laravel\Sanctum\PersonalAccessToken;
+use Illuminate\Contracts\Session\Session;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Contracts\Auth\StatefulGuard;
@@ -26,23 +28,18 @@ use Simtabi\Laranail\AuthKit\Enums\PolicySetting;
 use Simtabi\Laranail\AuthKit\Enums\SessionVerdict;
 use Simtabi\Laranail\AuthKit\Events\SessionLocked;
 use Simtabi\Laranail\AuthKit\Events\TokensRevoked;
-use Simtabi\Laranail\AuthKit\Support\SessionGuards;
+use Simtabi\Laranail\AuthKit\Support\CurrentGuard;
+use Simtabi\Laranail\AuthKit\Support\GuardSignOut;
+use Simtabi\Laranail\AuthKit\Support\SessionStamp;
 use Simtabi\Laranail\AuthKit\Events\SessionUnlocked;
 use Illuminate\Contracts\Auth\Factory as AuthFactory;
 use Simtabi\Laranail\AuthKit\Contracts\SessionStatesInterface;
+use Simtabi\Laranail\AuthKit\Contracts\AuthKitSettingsInterface;
 use Simtabi\Laranail\AuthKit\Contracts\BrowserSessionsInterface;
 use Simtabi\Laranail\AuthKit\Contracts\PasswordConfirmationsInterface;
 
 final class SessionStates implements SessionStatesInterface
 {
-    /**
-     * Where a browser session keeps the random value its state is keyed on, and when it signed in.
-     *
-     * Not the session id: Laravel rotates that, and a new id would be a new, unlocked row. Session
-     * data survives the rotation, so the lock does too; signing in again or out starts afresh.
-     */
-    private const string SESSION_KEY = 'laranail_authkit_session_state';
-
     /** Activity is written at most this often, so a busy client costs one write a minute, not one a request. */
     private const int ACTIVITY_RESOLUTION_SECONDS = 60;
 
@@ -54,8 +51,9 @@ final class SessionStates implements SessionStatesInterface
         private PasswordConfirmationsInterface $confirmations,
         private AuthFactory $auth,
         private BrowserSessionsInterface $browserSessions,
-        private \Simtabi\Laranail\AuthKit\Contracts\AuthKitSettingsInterface $settings,
-        private SessionGuards $sessionGuards,
+        private AuthKitSettingsInterface $settings,
+        private CurrentGuard $currentGuard,
+        private GuardSignOut $signOut,
     ) {}
 
     /** The row of a token that is not a model: known by its id, so an adapter can name it. */
@@ -100,21 +98,25 @@ final class SessionStates implements SessionStatesInterface
         return SessionVerdict::Active;
     }
 
-    public function signedIn(Request $request): void
+    /** `$guard` is the one that signed in; the configured guard when a caller does not say. */
+    public function signedIn(Request $request, ?string $guard = null): void
     {
         if (! $request->hasSession()) {
             return;
         }
 
+        $guard ??= $this->primaryGuard();
         $session = $request->session();
-        $previous = self::stamp($session->get(self::SESSION_KEY));
-        $session->put(self::SESSION_KEY, ['key' => bin2hex(random_bytes(32)), 'started_at' => now()->getTimestamp()]);
+        $previous = SessionStamp::read($session, $guard, $guard === $this->primaryGuard());
+        $stamp = SessionStamp::start($session, $guard);
 
-        // A fresh sign-in is a stronger proof than an unlock: whatever the browser held before,
+        // A fresh sign-in is a stronger proof than an unlock: whatever this guard held before,
         // for this account or another one, does not carry over.
         if ($previous !== null) {
             $this->guarded(fn (): int => $this->query()->where('credential_key', self::sessionKey($previous['key']))->delete());
         }
+
+        $this->lockIfResumed($guard, $stamp);
     }
 
     public function lock(Request $request): void
@@ -237,19 +239,44 @@ final class SessionStates implements SessionStatesInterface
         return $used instanceof DateTimeInterface ? $used->getTimestamp() : 0;
     }
 
-    /** @return array{key: string, started_at: int}|null */
-    private static function stamp(mixed $value): ?array
-    {
-        if (! is_array($value) || ! is_string($value['key'] ?? null) || strlen($value['key']) !== 64 || ! is_int($value['started_at'] ?? null)) {
-            return null;
-        }
-
-        return ['key' => $value['key'], 'started_at' => $value['started_at']];
-    }
-
     private static function sessionKey(string $value): string
     {
         return hash('sha256', 'session|' . $value);
+    }
+
+    /**
+     * A session resumed from the remember cookie has proved nothing since it ended, so it would
+     * restart both clocks. It starts locked instead, when either clock is set.
+     *
+     * @param array{key: string, started_at: int} $stamp
+     */
+    private function lockIfResumed(string $guard, array $stamp): void
+    {
+        $instance = $this->auth->guard($guard);
+
+        if (! $instance instanceof SessionGuard || ! $instance->viaRemember()) {
+            return;
+        }
+
+        if ($this->positive(PolicySetting::SessionsIdleLockMinutes) === null
+            && $this->positive(PolicySetting::SessionsAbsoluteLifetimeMinutes) === null) {
+            return;
+        }
+
+        $user = $instance->user();
+
+        if ($user === null) {
+            return;
+        }
+
+        $credential = ['key' => self::sessionKey($stamp['key']), 'started_at' => $stamp['started_at'], 'user' => $user, 'token' => null];
+        $this->state($credential, $stamp['started_at']);
+        $this->markLocked($credential, $stamp['started_at'], 'remembered');
+    }
+
+    private function primaryGuard(): string
+    {
+        return (string) $this->config->get('laranail.authkit.guard', 'web');
     }
 
     /**
@@ -326,16 +353,13 @@ final class SessionStates implements SessionStatesInterface
         }
 
         $session = $request->session();
-        $stamp = self::stamp($session->get(self::SESSION_KEY));
-
+        $guard = $this->currentGuard->sessionGuardFor($user) ?? $this->primaryGuard();
         // Signed in without the Login event (Auth::setUser, or before this package was installed):
         // count from now, and keep the stamp so the count never restarts.
-        if ($stamp === null) {
-            $stamp = ['key' => bin2hex(random_bytes(32)), 'started_at' => now()->getTimestamp()];
-            $session->put(self::SESSION_KEY, $stamp);
-        }
+        $stamp = SessionStamp::read($session, $guard, $guard === $this->primaryGuard())
+            ?? SessionStamp::start($session, $guard);
 
-        return ['key' => self::sessionKey($stamp['key']), 'started_at' => $stamp['started_at'], 'user' => $user, 'token' => null];
+        return ['key' => self::sessionKey($stamp['key']), 'started_at' => $stamp['started_at'], 'user' => $user, 'token' => null, 'guard' => $guard];
     }
 
     /**
@@ -398,7 +422,7 @@ final class SessionStates implements SessionStatesInterface
      * The browser is signed out through its guard rather than by clearing the session alone, so a
      * remember-me cookie cannot sign it straight back in and restart the clock.
      *
-     * @param array{key: string, started_at: int, user: Authenticatable, token: object|null} $credential
+     * @param array{key: string, started_at: int, user: Authenticatable, token: object|null, guard?: string} $credential
      */
     private function expire(Request $request, array $credential): void
     {
@@ -412,21 +436,12 @@ final class SessionStates implements SessionStatesInterface
             return;
         }
 
-        $guard = $this->auth->guard((string) $this->config->get('laranail.authkit.guard', 'web'));
+        $name = $credential['guard'] ?? $this->primaryGuard();
+        $guard = $this->auth->guard($name);
 
-        // Invalidating the session ends every guard's sign-in in it, so each one signed in is
-        // signed out properly too, or its remember-me cookie brings it straight back.
-        $others = array_filter(
-            $this->sessionGuards->all(),
-            static fn (StatefulGuard $other): bool => $other !== $guard && $other->check(),
-        );
-
-        foreach ($guard instanceof StatefulGuard ? [$guard, ...array_values($others)] : $others as $signedIn) {
-            $signedIn->logout();
+        if ($guard instanceof StatefulGuard) {
+            ($this->signOut)($request->session(), $name, $guard);
         }
-
-        $request->session()->invalidate();
-        $request->session()->regenerateToken();
     }
 
     /**

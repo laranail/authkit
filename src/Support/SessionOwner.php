@@ -31,9 +31,6 @@ final class SessionOwner
     /** Session attribute written at sign-in with the account key and the guard that wrote it. */
     public const string SESSION_KEY = 'laranail_authkit_session_owner';
 
-    /** The session state attribute SessionStates writes, used as a fallback owner source. */
-    private const string STATE_KEY = 'laranail_authkit_session_state';
-
     /** A SessionGuard login key: `login_<guard>_<sha1(SessionGuard::class)>`. */
     private const string LOGIN_KEY = '/^login_(.+)_([a-f0-9]{40})$/';
 
@@ -184,9 +181,21 @@ final class SessionOwner
      */
     private function stateMatches(array $payload, Authenticatable $user): bool
     {
-        $stamp = $payload[self::STATE_KEY] ?? null;
+        foreach ($payload as $key => $value) {
+            if (is_string($key) && ($key === SessionStamp::KEY || str_starts_with($key, SessionStamp::KEY . ':'))
+                && $this->stampMatches($value, $user)) {
+                return true;
+            }
+        }
 
-        if (! is_array($stamp) || ! is_string($stamp['key'] ?? null) || strlen($stamp['key']) !== 64) {
+        return false;
+    }
+
+    private function stampMatches(mixed $value, Authenticatable $user): bool
+    {
+        $stamp = SessionStamp::parse($value);
+
+        if ($stamp === null) {
             return false;
         }
 

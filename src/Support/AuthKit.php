@@ -7,11 +7,15 @@ namespace Simtabi\Laranail\AuthKit\Support;
 use Closure;
 use RuntimeException;
 use InvalidArgumentException;
+use Illuminate\Contracts\Session\Session;
 use Illuminate\Validation\Rules\Password;
+use Illuminate\Contracts\Auth\Authenticatable;
 use Simtabi\Laranail\AuthKit\Enums\PolicySetting;
 use Simtabi\Laranail\AuthKit\Rules\TurnstileRule;
 use Simtabi\Laranail\Password\Rules\StrongPassword;
+use Simtabi\Laranail\AuthKit\Providers\AuthKitServiceProvider;
 use Simtabi\Laranail\Password\Domain\Contracts\PasswordScorer;
+use Simtabi\Laranail\AuthKit\Contracts\AuthKitSettingsInterface;
 
 class AuthKit
 {
@@ -38,6 +42,12 @@ class AuthKit
      * `remember`.
      */
     public const TWO_FACTOR_PENDING = 'authkit.two_factor_pending';
+
+    /** Set once a second factor passes. Read it through `twoFactorVerified()`: it names no guard. */
+    public const string TWO_FACTOR_VERIFIED = 'authkit.two_factor_verified';
+
+    /** Which account passed it, for each guard. */
+    public const string TWO_FACTOR_VERIFIED_FOR = 'authkit.two_factor_verified_for';
 
     /**
      * Resolves a redirect target ahead of this package's own config, or null to defer.
@@ -174,6 +184,28 @@ class AuthKit
         return (bool) config(key: 'laranail.authkit.two_factor.enabled', default: false) || self::twoFactorRequired();
     }
 
+    public static function markTwoFactorVerified(Session $session, string $guard, Authenticatable $user): void
+    {
+        $session->put(self::TWO_FACTOR_VERIFIED, true);
+        $session->put(self::TWO_FACTOR_VERIFIED_FOR . '.' . $guard, (string) $user->getAuthIdentifier());
+    }
+
+    /** The bare flag of an older sign-in counts only where one session guard is configured. */
+    public static function twoFactorVerified(Session $session, string $guard, Authenticatable $user): bool
+    {
+        if ($session->get(self::TWO_FACTOR_VERIFIED_FOR . '.' . $guard) === (string) $user->getAuthIdentifier()) {
+            return true;
+        }
+
+        $sessionGuards = array_filter(
+            // @facade-call-exempt: Public static API reads the configured guards at call time, never retaining request state.
+            (array) config(key: 'auth.guards', default: []),
+            static fn (mixed $definition): bool => is_array($definition) && ($definition['driver'] ?? null) === 'session',
+        );
+
+        return count($sessionGuards) < 2 && $session->get(self::TWO_FACTOR_VERIFIED) === true;
+    }
+
     /**
      * Whether every account must hold a second factor.
      *
@@ -202,7 +234,7 @@ class AuthKit
         // Always present, and decided per request, so a session setting changed at runtime takes
         // effect without rebuilding the routes.
         return self::twoFactorRequired()
-            ? [self::apiTokenMiddleware(), self::activeMiddleware(), \Simtabi\Laranail\AuthKit\Providers\AuthKitServiceProvider::TWO_FACTOR_MIDDLEWARE, self::unlockedMiddleware()]
+            ? [self::apiTokenMiddleware(), self::activeMiddleware(), AuthKitServiceProvider::TWO_FACTOR_MIDDLEWARE, self::unlockedMiddleware()]
             : [self::apiTokenMiddleware(), self::activeMiddleware(), self::unlockedMiddleware()];
     }
 
@@ -223,13 +255,13 @@ class AuthKit
     /** The middleware that refuses a token or session whose account may no longer sign in. */
     public static function activeMiddleware(): string
     {
-        return \Simtabi\Laranail\AuthKit\Providers\AuthKitServiceProvider::ACTIVE_ACCOUNT_MIDDLEWARE;
+        return AuthKitServiceProvider::ACTIVE_ACCOUNT_MIDDLEWARE;
     }
 
     /** The middleware that refuses a locked or expired token or browser session. */
     public static function unlockedMiddleware(): string
     {
-        return \Simtabi\Laranail\AuthKit\Providers\AuthKitServiceProvider::UNLOCKED_MIDDLEWARE;
+        return AuthKitServiceProvider::UNLOCKED_MIDDLEWARE;
     }
 
     /**
@@ -240,7 +272,7 @@ class AuthKit
      */
     public static function tokenAbilityMiddleware(string ...$abilities): string
     {
-        $middleware = \Simtabi\Laranail\AuthKit\Providers\AuthKitServiceProvider::TOKEN_ABILITY_MIDDLEWARE;
+        $middleware = AuthKitServiceProvider::TOKEN_ABILITY_MIDDLEWARE;
 
         return $abilities === [] ? $middleware : $middleware . ':' . implode(',', $abilities);
     }
@@ -520,7 +552,7 @@ class AuthKit
     {
         // The lengths and the breach check may come from the settings store; the policy itself may not.
         // @facade-call-exempt: Public static compatibility API resolves current configuration/request at call time, never retaining request state.
-        $settings = app(\Simtabi\Laranail\AuthKit\Contracts\AuthKitSettingsInterface::class);
+        $settings = app(AuthKitSettingsInterface::class);
         $minimum = self::twoFactorRequired()
             ? ($settings->integer(PolicySetting::PasswordsMinLengthWithSecondFactor) ?? PasswordPolicy::MULTI_FACTOR_MINIMUM)
             : ($settings->integer(PolicySetting::PasswordsMinLength) ?? PasswordPolicy::SINGLE_FACTOR_MINIMUM);
