@@ -129,7 +129,7 @@ strings, cookie names and throttle keys.
 The whole chain belongs in a service provider's `register()`, and nothing on it is called from
 `boot()`: `configure()` throws there. Steps that must wait, such as `gates()`, `limit()` and the
 registries, are held back and applied after every provider has booted, without a second call from
-you. `registersImplementation()` is the former name of `registerGuard()` and still works.
+you.
 
 ## Sign-in methods, channels and providers
 

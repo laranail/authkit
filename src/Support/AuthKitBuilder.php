@@ -144,16 +144,6 @@ final class AuthKitBuilder
     }
 
     /**
-     * @deprecated use registerGuard(), which this calls; may be removed in 1.0.0
-     *
-     * @param Closure(GuardSetup): mixed $setup
-     */
-    public function registersImplementation(string $guard, Closure $setup): self
-    {
-        return $this->registerGuard($guard, $setup);
-    }
-
-    /**
      * Deliver one-time codes for a method yourself, by SMS for instance.
      *
      * @param Closure|class-string<OneTimeCodeChannelInterface> $channel

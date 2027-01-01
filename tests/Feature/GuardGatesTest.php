@@ -63,13 +63,6 @@ final class GuardGatesTest extends TestCase
         }
     }
 
-    public function test_the_former_name_still_registers(): void
-    {
-        (new AuthKitBuilder($this->app))->registersImplementation('partner', static fn (GuardSetup $partner) => $partner->model(Partner::class));
-
-        $this->assertSame('partners', $this->app['config']->get('auth.guards.partner.provider'));
-    }
-
     public function test_it_refuses_mistakes(): void
     {
         foreach ([

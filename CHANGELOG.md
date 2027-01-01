@@ -7,9 +7,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Removed
+
+- **Breaking:** `registersImplementation()`, named in the 0.7.0 release candidates. Rename the call to
+  `registerGuard()`; nothing else changes.
+
 ### Added
 
-- `registerGuard()` on the chain. `registersImplementation()` is deprecated and calls it.
+- `registerGuard()` on the chain, in place of `registersImplementation()`.
 - `GuardSetup::gates()`: declare which roles of a guard's users hold each ability. Only that guard's
   exact model passes, and an ability already defined is refused rather than replaced.
 - `registersImplementation()` refuses a guard name other than letters, digits, hyphens and
