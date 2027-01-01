@@ -7,6 +7,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Extra sign-up questions, and what runs after them, declared with `AuthKit::configure()->signup()`.
+  The account and its hooks are created in one transaction.
+- Onboarding steps with `->onboarding()` and the `laranail-authkit-onboarded` middleware.
+- `->exportData()` and `Support\AccountData`: an account's own data, without its credentials.
+
 ## [0.7.0] - 2027-01-05
 
 ### Security

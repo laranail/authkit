@@ -18,6 +18,7 @@ keys are explained in [Configuration](configuration.md).
 | `AUTHKIT_REGISTRATION_PROVIDERS` |
 | `AUTHKIT_REGISTRATION_REQUIRE_NAME` |
 | `AUTHKIT_REGISTRATION_CONFIRM_PASSWORD` |
+| `AUTHKIT_ONBOARDING_PATH` |
 | `AUTHKIT_ACCOUNTS_DISABLED_ATTRIBUTE` |
 | `AUTHKIT_LINK_INTENT_TTL_MINUTES` |
 | `AUTHKIT_SINGLE_USE_REQUIRE_LOCK` | `true` | Fail closed when the cache store cannot lock single-use two-factor challenges/codes and identity-link intents. |

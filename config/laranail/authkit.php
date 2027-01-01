@@ -112,6 +112,11 @@ return [
         'confirm_password' => (bool) env(key: 'AUTHKIT_REGISTRATION_CONFIRM_PASSWORD', default: true),
     ],
 
+    'onboarding' => [
+        // Where a step with no page of its own is answered. `{step}` is the step's name.
+        'path' => env(key: 'AUTHKIT_ONBOARDING_PATH', default: '/auth/onboarding/{step}'),
+    ],
+
     'accounts' => [
         /*
          * A user attribute that holds a value only while the account is disabled, such as a

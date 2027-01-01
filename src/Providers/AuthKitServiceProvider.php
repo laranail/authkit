@@ -219,6 +219,10 @@ class AuthKitServiceProvider extends PackageServiceProvider
             );
         });
         $this->app->singleton(Services\TwoFactorAuthentication::class);
+        // Declarations made once while the application boots, not per-request state.
+        $this->app->singleton(\Simtabi\Laranail\AuthKit\Support\Signup::class);
+        $this->app->singleton(\Simtabi\Laranail\AuthKit\Support\Onboarding::class);
+        $this->app->singleton(\Simtabi\Laranail\AuthKit\Support\AccountData::class);
 
         $this->app->bind(abstract: Contracts\AttemptEmailPasswordLoginInterface::class, concrete: Actions\AttemptEmailPasswordLogin::class);
         $this->app->bind(abstract: Contracts\CheckEmailExistsInterface::class, concrete: Actions\CheckEmailExists::class);
@@ -469,6 +473,7 @@ class AuthKitServiceProvider extends PackageServiceProvider
 
         $router = $this->app->make('router');
 
+        $router->aliasMiddleware(\Simtabi\Laranail\AuthKit\Http\Middleware\RequireOnboarding::ALIAS, \Simtabi\Laranail\AuthKit\Http\Middleware\RequireOnboarding::class);
         $router->aliasMiddleware(
             self::TWO_FACTOR_MIDDLEWARE,
             RequireTwoFactorAuthentication::class,

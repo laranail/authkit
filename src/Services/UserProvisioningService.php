@@ -31,17 +31,21 @@ class UserProvisioningService
 
     /**
      * @param array{name: string, email: string, password: string} $attributes
+     * @param array<string, mixed> $extra further columns, named by the application and never by the request
      */
-    public function create(array $attributes): Authenticatable
+    public function create(array $attributes, array $extra = []): Authenticatable
     {
         $model = UserModelResolver::resolve();
 
         /** @var Model&Authenticatable $user */
-        $user = $model::query()->create([
+        // The application's own sign-up columns may not be fillable; the names come from its
+        // declaration, never from the request.
+        $user = $model::query()->make([
             'name'     => $attributes['name'],
             'email'    => $this->normaliseEmail($attributes['email']),
             'password' => $this->hasher->make(value: $this->passwords->normalize($attributes['password'])),
         ]);
+        $user->forceFill($extra)->save();
 
         return $user;
     }

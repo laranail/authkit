@@ -42,6 +42,7 @@ return [
     'two_factor_already_enabled'             => 'Two-factor authentication is already enabled.',
     'account_unavailable'                    => 'This account cannot sign in. Contact support if you think this is a mistake.',
     'registration_closed'                    => 'Registration is closed.',
+    'onboarding_required'                    => 'Finish setting up your account to continue.',
     'email_unverified'                       => 'Verify your email address before adding another way to sign in.',
     'invalid_authenticator_code'             => 'The authenticator code is invalid.',
     'invalid_authenticator_or_recovery_code' => 'The authenticator or recovery code is invalid.',
