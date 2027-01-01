@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Simtabi\Laranail\AuthKit\Support;
 
 use Closure;
+use UnitEnum;
+use BackedEnum;
 use InvalidArgumentException;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Traits\Macroable;
@@ -37,6 +39,11 @@ final class GuardSetup
 
     /** @var array<string, array{Table, string, ?string}> */
     private array $tables = [];
+
+    /** @var array<string, list<int|string|UnitEnum>> */
+    private array $gates = [];
+
+    private string $roleAttribute = 'role';
 
     /** @var list<Closure(self): void> */
     private array $after = [];
@@ -91,6 +98,76 @@ final class GuardSetup
         return $this->tables;
     }
 
+    /**
+     * Which roles of this guard's users hold each ability. Anyone who is not exactly this guard's
+     * model is denied, as is a user without one of the roles. An ability is declared once: one the
+     * application or another guard already defines is refused rather than replaced.
+     *
+     * @param array<array-key, mixed> $abilities ability => the roles that hold it
+     * @param string $roleAttribute the model attribute holding the user's role
+     */
+    public function gates(array $abilities, string $roleAttribute = 'role'): self
+    {
+        foreach ($abilities as $ability => $roles) {
+            if (! is_string($ability) || $ability === '' || ! is_array($roles) || $roles === []) {
+                $this->refuse('needs each gate as an ability name => the roles that hold it');
+            }
+
+            foreach ($roles as $role) {
+                if (! is_string($role) && ! is_int($role) && ! $role instanceof UnitEnum) {
+                    $this->refuse(sprintf('has a role in the [%s] gate that is not a string, an integer or an enum', $ability));
+                }
+
+                $this->gates[$ability][] = $role;
+            }
+        }
+
+        $this->roleAttribute = $roleAttribute;
+
+        return $this;
+    }
+
+    /** @return array<string, Closure(Authenticatable): bool> */
+    public function gateDefinitions(): array
+    {
+        if ($this->gates === []) {
+            return [];
+        }
+
+        $model = $this->modelClass();
+        $attribute = $this->roleAttribute;
+
+        if ($model === null) {
+            $this->refuse('needs an Eloquent model before it can have gates');
+        }
+
+        $definitions = [];
+
+        foreach ($this->gates as $ability => $allowed) {
+            $definitions[$ability] = static function (Authenticatable $user) use ($model, $attribute, $allowed): bool {
+                // The exact class: another guard's model may extend this one.
+                if (! $user instanceof Model || $user::class !== $model) {
+                    return false;
+                }
+
+                $role = $user->getAttribute($attribute);
+
+                foreach ($allowed as $candidate) {
+                    // Two enums must be the same case; a plain value matches an enum's value.
+                    if ($role instanceof UnitEnum && $candidate instanceof UnitEnum
+                        ? $role === $candidate
+                        : ($role instanceof BackedEnum ? $role->value : $role) === ($candidate instanceof BackedEnum ? $candidate->value : $candidate)) {
+                        return true;
+                    }
+                }
+
+                return false;
+            };
+        }
+
+        return $definitions;
+    }
+
     public function rememberFor(int $minutes): self
     {
         $this->rememberMinutes = $minutes;
@@ -139,6 +216,11 @@ final class GuardSetup
 
     public function define(): void
     {
+        // Guard names end up in middleware strings, cookie names and throttle keys.
+        if (preg_match('/^[A-Za-z][A-Za-z0-9_-]*$/', $this->name) !== 1) {
+            $this->refuse('needs a name of letters, digits, hyphens and underscores');
+        }
+
         $this->config->has('auth.guards.' . $this->name) ? $this->checkExisting() : $this->create();
 
         if ($this->rememberMinutes !== null) {

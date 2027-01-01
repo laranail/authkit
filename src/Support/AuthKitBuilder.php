@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace Simtabi\Laranail\AuthKit\Support;
 
 use Closure;
+use LogicException;
 use SensitiveParameter;
 use InvalidArgumentException;
 use Illuminate\Log\LogManager;
 use Illuminate\Cache\RateLimiter;
 use Illuminate\Support\Traits\Macroable;
 use Simtabi\Laranail\AuthKit\Enums\Table;
+use Illuminate\Contracts\Auth\Access\Gate;
 use Illuminate\Notifications\Notification;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Contracts\Events\Dispatcher;
@@ -52,6 +54,8 @@ final class AuthKitBuilder
     public const PASSWORD_RULES = 'laranail.authkit.hooks.password_rules';
 
     public const TABLES = 'laranail.authkit.hooks.guard_tables';
+
+    public const GATES = 'laranail.authkit.hooks.guard_gates';
 
     private const CONTRACTS = 'Simtabi\\Laranail\\AuthKit\\Contracts\\';
 
@@ -116,7 +120,18 @@ final class AuthKitBuilder
             }
         }
 
+        $definitions = $implementation->gateDefinitions();
+        /** @var list<string> $abilities */
+        $abilities = $this->app->bound(self::GATES) ? $this->app->make(self::GATES) : [];
+        $repeated = array_intersect(array_keys($definitions), $abilities);
+
+        if ($repeated !== []) {
+            throw new InvalidArgumentException(sprintf('The [%s] ability is already declared by another guard; [%s] cannot declare it again.', reset($repeated), $guard));
+        }
+
         $implementation->define();
+        $this->defineGates($definitions);
+        $this->app->instance(self::GATES, [...$abilities, ...array_keys($definitions)]);
 
         foreach ($implementation->tables() as $section => [$table, $name, $connection]) {
             $this->table($table, $name, $connection);
@@ -398,6 +413,31 @@ final class AuthKitBuilder
         $this->app->extend($contract, $wrap);
 
         return $this;
+    }
+
+    /**
+     * Defined once every provider has booted, so an ability the application defines itself is seen
+     * and refused instead of one silently replacing the other.
+     *
+     * @param array<string, Closure> $definitions
+     */
+    private function defineGates(array $definitions): void
+    {
+        if ($definitions === []) {
+            return;
+        }
+
+        $this->app->booted(function () use ($definitions): void {
+            $gate = $this->app->make(Gate::class);
+
+            foreach ($definitions as $ability => $definition) {
+                if ($gate->has($ability)) {
+                    throw new LogicException(sprintf('laranail/authkit: the [%s] ability is already defined by the application.', $ability));
+                }
+
+                $gate->define($ability, $definition);
+            }
+        });
     }
 
     /** A registry is filled once the package has registered its own, so the application's entry wins. */
