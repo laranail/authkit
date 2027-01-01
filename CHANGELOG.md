@@ -7,6 +7,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- AuthKit's own tables keep auto-incrementing keys when an application redefines `$table->id()` (a UUID
+  primary key, for example); inserting a passkey failed there before.
+
 ## [0.7.0] - 2027-01-05
 
 

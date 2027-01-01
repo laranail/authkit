@@ -67,7 +67,7 @@ return new #[Destructive(consequence: 'laranail/authkit::guard.consequences.tabl
         }
 
         Schema::connection($connection)->create($name, function (Blueprint $table): void {
-            $table->id();
+            $table->bigIncrements('id');
 
             // Opaque to this table: the caller decides what an identifier is, and authkit's own
             // callers pass a keyed digest rather than an address or a phone number.
@@ -96,7 +96,7 @@ return new #[Destructive(consequence: 'laranail/authkit::guard.consequences.tabl
         }
 
         Schema::create(table: 'passkeys', callback: function (Blueprint $table): void {
-            $table->id();
+            $table->bigIncrements('id');
             $table->morphs(name: 'passkeyable');
             $table->string(column: 'name');
             $table->string(column: 'credential_id')->unique();
@@ -136,7 +136,7 @@ return new #[Destructive(consequence: 'laranail/authkit::guard.consequences.tabl
         }
 
         Schema::connection($connection)->create($name, function (Blueprint $table): void {
-            $table->id();
+            $table->bigIncrements('id');
 
             // The same digest lockout keys its counter on, so both features agree on what
             // "the same account" is across IPs, identifier aliases and Eloquent guards.
@@ -173,7 +173,7 @@ return new #[Destructive(consequence: 'laranail/authkit::guard.consequences.tabl
         }
 
         Schema::connection($connection)->create($name, function (Blueprint $table): void {
-            $table->id();
+            $table->bigIncrements('id');
 
             // The same digest lockout and the session states key on, so every feature agrees on
             // what "the same account" is across addresses, identifier aliases and guards.
