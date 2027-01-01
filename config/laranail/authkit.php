@@ -568,6 +568,39 @@ return [
     ],
 
     /*
+    | Security questions
+    |--------------------------------------------------------------------------
+    |
+    | Off by default. Answers are hashed and never shown again. They can be guessed or looked up,
+    | so use them on top of another proof, never as the only way back into an account.
+    |
+    */
+    'security_questions' => [
+        'enabled' => (bool) env(key: 'AUTHKIT_SECURITY_QUESTIONS', default: false),
+
+        // How many an account answers, the shortest answer, and the wrong tries allowed.
+        'required'      => 3,
+        'min_length'    => 3,
+        'max_attempts'  => 5,
+        'decay_minutes' => 15,
+
+        // A listed key takes its text from the translations; add your own as 'key' => 'Question?'.
+        'questions' => [
+            'first_concert',
+            'first_vehicle',
+            'influential_teacher',
+            'first_dish',
+            'first_trip',
+            'first_manager',
+            'reread_book',
+            'family_nickname',
+        ],
+
+        'connection' => null,
+        'table'      => 'authkit_security_answers',
+    ],
+
+    /*
     |--------------------------------------------------------------------------
     | API tokens
     |--------------------------------------------------------------------------
