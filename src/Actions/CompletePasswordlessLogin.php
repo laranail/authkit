@@ -22,11 +22,13 @@ use Simtabi\Laranail\AuthKit\Contracts\OneTimeCodesInterface;
 use Simtabi\Laranail\AuthKit\Events\PasswordlessCodeAccepted;
 use Simtabi\Laranail\AuthKit\Events\PasswordlessCodeRejected;
 use Simtabi\Laranail\AuthKit\Services\TwoFactorAuthentication;
+use Simtabi\Laranail\AuthKit\Support\PasswordlessVerification;
 use Simtabi\Laranail\AuthKit\Contracts\AccountLockoutInterface;
 use Simtabi\Laranail\AuthKit\Contracts\IssueTokenForUserInterface;
 use Simtabi\Laranail\AuthKit\Contracts\LoginRiskAssessorInterface;
 use Simtabi\Laranail\AuthKit\Contracts\OneTimeCodeLimitsInterface;
 use Simtabi\Laranail\AuthKit\Contracts\TwoFactorChallengesInterface;
+use Simtabi\Laranail\AuthKit\Contracts\VerifyPasswordlessCodeInterface;
 use Simtabi\Laranail\AuthKit\Contracts\TwoFactorAuthenticationInterface;
 use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
 use Simtabi\Laranail\AuthKit\Contracts\CompletePasswordlessLoginInterface;
@@ -54,7 +56,7 @@ use Simtabi\Laranail\AuthKit\Contracts\CompletePasswordlessLoginInterface;
  * listeners act on, and it would route into this package's own lockout listener, which throws
  * mid-action.
  */
-final class CompletePasswordlessLogin implements CompletePasswordlessLoginInterface
+final class CompletePasswordlessLogin implements CompletePasswordlessLoginInterface, VerifyPasswordlessCodeInterface
 {
     public function __construct(
         private Repository $config,
@@ -74,6 +76,43 @@ final class CompletePasswordlessLogin implements CompletePasswordlessLoginInterf
 
     #[NoDiscard('a verification result that is not acted on lets the request through')]
     public function execute(string $challengeToken, string $code, ?string $ip, ?string $userAgent): PasswordlessOutcome
+    {
+        $verified = $this->verify($challengeToken, $code);
+        $user = $verified->user;
+
+        if ($verified->secondFactor) {
+            $challenge = $this->challenges->issue($user, $verified->guard);
+
+            // The challenge needs its own code, for its own purpose. Without this the account was
+            // handed `mfa_required` and nothing to answer it with -- the codes are bound per step,
+            // so the sign-in code cannot complete the challenge, which is the property that makes
+            // them safe to share a store.
+            //
+            // For an email-factor account signing in by email code this is a second code to the
+            // same mailbox for no added assurance. That cost is taken deliberately: refusing
+            // same-channel sign-in at `start` needs a non-uniform response and reopens
+            // enumeration, and skipping the challenge is the fail-open this class exists to
+            // prevent. `docs/passwordless-login.md` recommends the pairings that avoid it.
+            $challenge += $this->sendSecondFactorCode($user);
+
+            return PasswordlessOutcome::needsSecondFactor($challenge);
+        }
+
+        // Recorded only now that the code has signed the user in. With a factor still owed, the
+        // challenge endpoint records the sign-in when it completes; recording it above as well
+        // counted a sign-in that might never finish, and counted a finished one twice.
+        $this->risk->record($user, $verified->guard, $ip, $userAgent, successful: true);
+
+        return PasswordlessOutcome::signedIn($this->issuer->execute(
+            user: $user,
+            name: 'api-passwordless',
+            // Named rather than defaulted, because this is the line the class exists to protect.
+            twoFactorVerified: false,
+        ));
+    }
+
+    #[NoDiscard('a verification result that is not acted on lets the request through')]
+    public function verify(string $challengeToken, string $code): PasswordlessVerification
     {
         $key = StartPasswordlessLogin::keyFor($challengeToken);
         $entry = $this->cache->get($key);
@@ -148,35 +187,7 @@ final class CompletePasswordlessLogin implements CompletePasswordlessLoginInterf
             $secondFactor,
         ));
 
-        if ($secondFactor) {
-            $challenge = $this->challenges->issue($user, (string) $entry['guard']);
-
-            // The challenge needs its own code, for its own purpose. Without this the account was
-            // handed `mfa_required` and nothing to answer it with -- the codes are bound per step,
-            // so the sign-in code cannot complete the challenge, which is the property that makes
-            // them safe to share a store.
-            //
-            // For an email-factor account signing in by email code this is a second code to the
-            // same mailbox for no added assurance. That cost is taken deliberately: refusing
-            // same-channel sign-in at `start` needs a non-uniform response and reopens
-            // enumeration, and skipping the challenge is the fail-open this class exists to
-            // prevent. `docs/passwordless-login.md` recommends the pairings that avoid it.
-            $challenge += $this->sendSecondFactorCode($user);
-
-            return PasswordlessOutcome::needsSecondFactor($challenge);
-        }
-
-        // Recorded only now that the code has signed the user in. With a factor still owed, the
-        // challenge endpoint records the sign-in when it completes; recording it above as well
-        // counted a sign-in that might never finish, and counted a finished one twice.
-        $this->risk->record($user, (string) $entry['guard'], $ip, $userAgent, successful: true);
-
-        return PasswordlessOutcome::signedIn($this->issuer->execute(
-            user: $user,
-            name: 'api-passwordless',
-            // Named rather than defaulted, because this is the line the class exists to protect.
-            twoFactorVerified: false,
-        ));
+        return new PasswordlessVerification($user, (string) $entry['guard'], $secondFactor);
     }
 
     /** The unregistered identifier's copy of `OneTimeCodeLimits::assertCanVerify()`. */

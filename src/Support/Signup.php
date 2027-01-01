@@ -5,11 +5,15 @@ declare(strict_types=1);
 namespace Simtabi\Laranail\AuthKit\Support;
 
 use Closure;
+use InvalidArgumentException;
 use Illuminate\Contracts\Auth\Authenticatable;
 
 /** What sign-up asks beyond the address and password, and what happens to the answers. */
 final class Signup
 {
+    /** AuthKit normalises and hashes these itself; a second writer would undo that. */
+    private const array RESERVED = ['name', 'email', 'password', 'password_confirmation'];
+
     /** @var array<string, SignupField> */
     private array $fields = [];
 
@@ -22,6 +26,10 @@ final class Signup
      */
     public function field(string $name, array $rules, ?string $label = null, string $type = 'text', bool $store = true): self
     {
+        if (in_array(mb_strtolower($name), self::RESERVED, true)) {
+            throw new InvalidArgumentException(sprintf('laranail/authkit: sign-up already asks for [%s].', $name));
+        }
+
         $this->fields[$name] = new SignupField($name, $rules, $label ?? ucfirst(str_replace('_', ' ', $name)), $type, $store);
 
         return $this;

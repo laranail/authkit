@@ -6,6 +6,7 @@ use Workbench\App\Models\User;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Database\Schema\Blueprint;
+use Simtabi\Laranail\AuthKit\Support\Signup;
 use Illuminate\Validation\ValidationException;
 use Laravel\Fortify\Contracts\CreatesNewUsers;
 use Simtabi\Laranail\AuthKit\Support\Onboarding;
@@ -13,7 +14,9 @@ use Simtabi\Laranail\AuthKit\Support\AccountData;
 use Simtabi\Laranail\AuthKit\Actions\CreateNewUser;
 use Simtabi\Laranail\AuthKit\Support\AuthKitBuilder;
 use Simtabi\Laranail\Package\Tools\Testing\TestCredentials;
+use Simtabi\Laranail\AuthKit\Actions\CompletePasswordlessLogin;
 use Simtabi\Laranail\AuthKit\Http\Middleware\RequireOnboarding;
+use Simtabi\Laranail\AuthKit\Contracts\VerifyPasswordlessCodeInterface;
 
 /** @return array<string, string> */
 function signupPayload(array $with = []): array
@@ -94,4 +97,12 @@ it('exports the account without its credentials, with the application\'s section
 
     expect($data['account'])->toHaveKey('email')->not->toHaveKeys(['password', 'remember_token'])
         ->and($data['orders'])->toBe([['owner' => $user->getKey()]]);
+});
+
+it('refuses an extra question that would write over the address or the password', function (string $name): void {
+    expect(fn () => app(Signup::class)->field($name, ['required']))->toThrow(InvalidArgumentException::class);
+})->with(['name', 'email', 'Password', 'password_confirmation']);
+
+it('binds the code check a browser sign-in uses', function (): void {
+    expect(app(VerifyPasswordlessCodeInterface::class))->toBeInstanceOf(CompletePasswordlessLogin::class);
 });
