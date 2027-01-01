@@ -102,3 +102,27 @@ it('keeps the application\'s lock while no attribute is named', function (): voi
 
     lockedClient($this, $this->token)->getJson('api/auth/user/tokens')->assertOk();
 });
+
+it('lets an account lock itself with no application timeout, once the application allows it', function (): void {
+    config([
+        'laranail.authkit.sessions.idle_lock_minutes'   => null,
+        'laranail.authkit.sessions.idle_lock_attribute' => 'session_idle_minutes',
+    ]);
+    $this->user->forceFill(['session_idle_minutes' => 5])->save();
+
+    // Not allowed: as before, no application timeout means no lock at all.
+    lockedClient($this, $this->token)->getJson('api/auth/user/tokens')->assertOk();
+    $this->travel(6)->minutes();
+    lockedClient($this, $this->token)->getJson('api/auth/user/tokens')->assertOk();
+
+    config(['laranail.authkit.sessions.idle_lock_by_account_alone' => true]);
+    $this->travel(6)->minutes();
+    lockedClient($this, $this->token)->getJson('api/auth/user/tokens')->assertStatus(423);
+
+    // An account that chose nothing is never locked.
+    $never = User::factory()->create();
+    $token = $never->createToken('laptop')->plainTextToken;
+    lockedClient($this, $token)->getJson('api/auth/user/tokens')->assertOk();
+    $this->travel(600)->minutes();
+    lockedClient($this, $token)->getJson('api/auth/user/tokens')->assertOk();
+});

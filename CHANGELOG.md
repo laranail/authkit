@@ -7,6 +7,16 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- `sessions.idle_lock_by_account_alone`: an account's own idle lock can work with no application
+  timeout. Off by default.
+
+### Fixed
+
+- AuthKit's own tables keep auto-incrementing keys when an application redefines `$table->id()` (a UUID
+  primary key, for example); inserting a passkey failed there before.
+
 ## [0.7.0] - 2027-01-05
 
 

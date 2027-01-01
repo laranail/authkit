@@ -100,6 +100,28 @@ AuthKit::configure()
     ->suspiciousLogin(threshold: 25);
 ```
 
+## Steps the add-ons and the preset add
+
+An installed package adds its own step to the same chain. Without the package the method does not
+exist.
+
+| Package | Step | Sets |
+|---|---|---|
+| `laranail/authkit-preset` | `preset()`, and `mount()` on a guard | pages, templates, branding, paths, redirects |
+| `laranail/authkit-social-login` | `social()` | providers, linking, paths |
+| `laranail/authkit-oauth` | `oauth()` | turns the server on; scopes, token lifetimes, paths |
+
+```php
+AuthKit::configure()
+    ->features(Feature::Registration, Feature::SocialLogin)
+    ->preset(fn (PresetSetup $preset) => $preset->branding(name: 'Acme'))
+    ->social(fn (SocialSetup $social) => $social->linkByVerifiedEmail(false))
+    ->oauth(fn (OAuthSetup $oauth) => $oauth->userModel(PassportUser::class));
+```
+
+`features()` takes the whole list. `authkit-ldap`, `authkit-sso` and `authkit-tenancy` have no
+implementation yet, so they add no step.
+
 ## Tables, notifications and logs
 
 ```php
