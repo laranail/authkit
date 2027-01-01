@@ -14,6 +14,7 @@ use Illuminate\Validation\Rules\Password;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Simtabi\Laranail\AuthKit\Enums\PolicySetting;
 use Simtabi\Laranail\AuthKit\Rules\TurnstileRule;
+use Simtabi\Laranail\AuthKit\Enums\RedirectTarget;
 use Simtabi\Laranail\Password\Rules\StrongPassword;
 use Simtabi\Laranail\AuthKit\Providers\AuthKitServiceProvider;
 use Simtabi\Laranail\Password\Domain\Contracts\PasswordScorer;
@@ -462,8 +463,10 @@ class AuthKit
         $app = Container::getInstance();
 
         // The application's own hook answers ahead of any package's resolver.
-        if ($app->bound(AuthKitBuilder::REDIRECTS)) {
-            $resolved = $app->make(AuthKitBuilder::REDIRECTS)($key);
+        $target = RedirectTarget::tryFrom($key);
+
+        if ($target !== null && $app->bound(AuthKitBuilder::REDIRECTS)) {
+            $resolved = $app->make(AuthKitBuilder::REDIRECTS)($target);
 
             if (is_string($resolved) && $resolved !== '') {
                 return $resolved;

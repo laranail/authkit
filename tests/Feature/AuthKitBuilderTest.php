@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Simtabi\Laranail\AuthKit\Tests\Feature;
 
+use Mockery;
 use stdClass;
 use LogicException;
 use ReflectionClass;
@@ -12,13 +13,21 @@ use InvalidArgumentException;
 use Illuminate\Auth\GenericUser;
 use Illuminate\Cache\RateLimiter;
 use Illuminate\Cache\RateLimiting\Limit;
+use Simtabi\Laranail\AuthKit\Enums\Table;
+use Simtabi\Laranail\AuthKit\Enums\Feature;
 use Simtabi\Laranail\AuthKit\Tests\TestCase;
 use Simtabi\Laranail\AuthKit\Support\AuthKit;
+use Simtabi\Laranail\AuthKit\Enums\RedirectTarget;
+use Simtabi\Laranail\AuthKit\Enums\SecurityChange;
+use Simtabi\Laranail\AuthKit\Enums\LoginIdentifier;
 use Simtabi\Laranail\AuthKit\Events\ProfileUpdated;
 use Simtabi\Laranail\AuthKit\Enums\RegistrationPath;
 use Simtabi\Laranail\AuthKit\Support\AuthKitBuilder;
+use Simtabi\Laranail\AuthKit\Enums\ThrottledEndpoint;
 use Simtabi\Laranail\AuthKit\Contracts\TurnstileInterface;
+use Simtabi\Laranail\AuthKit\Tests\Fixtures\Administrator;
 use Simtabi\Laranail\AuthKit\Contracts\AccountStatusInterface;
+use Simtabi\Laranail\AuthKit\Notifications\AccountSecurityChanged;
 use Simtabi\Laranail\AuthKit\Contracts\RegistrationPolicyInterface;
 use Simtabi\Laranail\AuthKit\Tests\Fixtures\ConfiguresAuthKitProvider;
 
@@ -34,17 +43,17 @@ final class AuthKitBuilderTest extends TestCase
 
         ConfiguresAuthKitProvider::$configure = static function (AuthKitBuilder $authkit): void {
             $authkit
-                ->features('reset-passwords', 'registration')
+                ->features(Feature::ResetPasswords, Feature::Registration)
                 ->api(false)
-                ->loginWith('email', 'username')
+                ->loginWith(LoginIdentifier::Email, LoginIdentifier::Username)
                 ->requireTwoFactor()
                 ->sessionTimeouts(idleMinutes: 15, absoluteMinutes: 600)
-                ->set('redirects.after_logout', '/bye')
-                ->redirectUsing(static fn (string $key): ?string => $key === 'after_login' ? '/home' : null)
+                ->redirectTo(RedirectTarget::AfterLogout, '/bye')
+                ->redirectUsing(static fn (RedirectTarget $target): ?string => $target === RedirectTarget::AfterLogin ? '/home' : null)
                 ->registrationAllowedWhen(static fn (RegistrationPath $path, ?string $email, bool $default): bool => $default && str_ends_with((string) $email, '@example.com'))
                 ->accountActiveWhen(static fn (object $user, bool $default): bool => $default && ($user->suspended ?? false) === false)
                 ->passwordRules(static fn (array $rules): array => [...$rules, 'ends_with:!'])
-                ->limit('login', static fn (Request $request): Limit => Limit::perMinute(3)->by('custom'))
+                ->limit(ThrottledEndpoint::Login, static fn (Request $request): Limit => Limit::perMinute(3)->by('custom'))
                 ->on(ProfileUpdated::class, static function (ProfileUpdated $event): void {
                     self::$seen[] = $event;
                 })
@@ -57,6 +66,12 @@ final class AuthKitBuilderTest extends TestCase
                         return true;
                     }
                 })
+                ->addGuard('admin', Administrator::class, resetTable: 'admin_password_reset_tokens')
+                ->table(Table::Lockouts, 'tenant_lockouts', 'testing')
+                ->lockout(maxAttempts: 7, minutes: 30)
+                ->securityNotices(false)
+                ->logEvents('authkit')
+                ->notificationsUsing(static fn (object $notifiable, object $notification): bool => ! $notification instanceof AccountSecurityChanged)
                 ->when(true, static fn (AuthKitBuilder $builder) => $builder->set('registration.require_name', false));
         };
 
@@ -140,7 +155,6 @@ final class AuthKitBuilderTest extends TestCase
             static fn () => $builder->replace(stdClass::class, stdClass::class),
             static fn () => $builder->decorate(stdClass::class, static fn (object $inner): object => $inner),
             static fn () => $builder->on('No\\Such\\Event', static function (): void {}),
-            static fn () => $builder->limit('no-such-endpoint', static fn () => Limit::none()),
         ] as $mistake) {
             try {
                 $mistake();
@@ -149,6 +163,87 @@ final class AuthKitBuilderTest extends TestCase
                 $this->addToAssertionCount(1);
             }
         }
+    }
+
+    public function test_the_enums_name_everything_the_package_ships(): void
+    {
+        $config = require dirname(__DIR__, 2) . '/config/laranail/authkit.php';
+
+        $this->assertSame(array_keys($config['throttles']), array_column(ThrottledEndpoint::cases(), 'value'));
+        $this->assertSame([], array_diff($config['fortify']['features'], array_column(Feature::cases(), 'value')));
+        $this->assertSame(
+            [\Laravel\Fortify\Features::registration(), \Laravel\Fortify\Features::resetPasswords(), \Laravel\Fortify\Features::emailVerification(), AuthKit::SOCIAL_LOGIN],
+            [Feature::Registration->value, Feature::ResetPasswords->value, Feature::EmailVerification->value, Feature::SocialLogin->value],
+        );
+
+        foreach (ThrottledEndpoint::cases() as $endpoint) {
+            $this->assertNotNull($this->app->make(RateLimiter::class)->limiter($endpoint->limiter()), $endpoint->value);
+        }
+    }
+
+    public function test_it_adds_a_guard_with_its_own_reset_table(): void
+    {
+        $config = $this->app['config'];
+
+        $this->assertSame(['driver' => 'session', 'provider' => 'admin'], $config->get('auth.guards.admin'));
+        $this->assertSame(['driver' => 'eloquent', 'model' => Administrator::class], $config->get('auth.providers.admin'));
+        $this->assertSame('admin_password_reset_tokens', $config->get('auth.passwords.admin.table'));
+    }
+
+    public function test_it_renames_tables_and_sets_the_lockout(): void
+    {
+        $config = $this->app['config'];
+
+        $this->assertSame('tenant_lockouts', $config->get('laranail.authkit.lockout.table'));
+        $this->assertSame('testing', $config->get('laranail.authkit.lockout.connection'));
+        $this->assertSame(7, $config->get('laranail.authkit.lockout.max_attempts'));
+        $this->assertSame(30, $config->get('laranail.authkit.lockout.duration_minutes'));
+        $this->assertFalse($config->get('laranail.authkit.security_notices.enabled'));
+    }
+
+    public function test_it_logs_authkit_events_without_their_payload(): void
+    {
+        $log = Mockery::mock(\Psr\Log\LoggerInterface::class);
+        $log->shouldReceive('info')->once()->with('authkit.ProfileUpdated', ['userType' => 'user', 'userId' => '5']);
+        $this->app['log']->extend('spy', static fn () => $log);
+        $this->app['config']->set('logging.channels.authkit', ['driver' => 'spy']);
+
+        $this->app['events']->dispatch(new ProfileUpdated('user', '5'));
+    }
+
+    public function test_the_application_can_stop_an_authkit_notification(): void
+    {
+        \Illuminate\Support\Facades\Event::fake([\Illuminate\Notifications\Events\NotificationSent::class]);
+        $notifiable = (new \Illuminate\Notifications\AnonymousNotifiable)->route('mail', 'jo@example.com');
+        \Illuminate\Support\Facades\Mail::fake();
+
+        $this->app->make(\Illuminate\Contracts\Notifications\Dispatcher::class)
+            ->sendNow([$notifiable], new AccountSecurityChanged(SecurityChange::PASSWORD_CHANGED));
+
+        \Illuminate\Support\Facades\Event::assertNotDispatched(\Illuminate\Notifications\Events\NotificationSent::class);
+    }
+
+    public function test_it_refuses_a_guard_that_would_share_reset_tokens(): void
+    {
+        $builder = new AuthKitBuilder($this->app);
+
+        foreach ([
+            static fn () => $builder->addGuard('staff', Administrator::class, resetTable: 'admin_password_reset_tokens'),
+            static fn () => $builder->addGuard('web', Administrator::class),
+            static fn () => $builder->guard('no-such-guard'),
+            static fn () => $builder->table(Table::TwoFactor, 'people', 'testing'),
+        ] as $mistake) {
+            try {
+                $mistake();
+                $this->fail('A mistake was accepted.');
+            } catch (InvalidArgumentException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+
+        $builder->guard('admin');
+        $this->assertSame('admin', $this->app['config']->get('fortify.guard'));
+        $this->assertSame('admin', AuthKit::guard());
     }
 
     protected function getPackageProviders($app): array

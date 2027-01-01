@@ -45,7 +45,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Added
 
 - `AuthKit::configure()`: one fluent chain, called from a provider's `register()`, for settings,
-  behavior hooks, limits, event listeners and contract decorators. See `docs/extending.md`.
+  behavior hooks, limits, guards, table names, lockout, notifications, event listeners and logging,
+  and contract decorators, with enums for the names it takes. See `docs/extending.md`.
 - `TokenContinuityInterface`, for the adapter that handles a refresh grant: the new token keeps its predecessor's lock, idle time and start, which a refresh otherwise reset.
 
 ## [0.6.1] - 2026-12-30
