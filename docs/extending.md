@@ -4,6 +4,54 @@ Every behaviour in the core can be changed from the application without editing 
 setting in the config file, a binding or decorator in a service provider, a named rate limiter, or
 a listener on a lifecycle event.
 
+## Declare it in one place
+
+Call `AuthKit::configure()` from your own provider's `register()` and chain what the application
+needs. Each call takes effect at once; there is nothing to finish the chain with.
+
+```php
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Request;
+use Simtabi\Laranail\AuthKit\Enums\RegistrationPath;
+use Simtabi\Laranail\AuthKit\Events\ProfileUpdated;
+use Simtabi\Laranail\AuthKit\Support\AuthKit;
+
+public function register(): void
+{
+    AuthKit::configure()
+        ->features('registration', 'reset-passwords', 'email-verification')
+        ->loginWith('email', 'username')
+        ->requireTwoFactor()
+        ->sessionTimeouts(idleMinutes: 60, absoluteMinutes: 1440)
+        ->redirectUsing(fn (string $key): ?string => $key === 'after_login' ? '/home' : null)
+        ->registrationAllowedWhen(fn (RegistrationPath $path, ?string $email, bool $default): bool => $default && str_ends_with((string) $email, '@example.com'))
+        ->accountActiveWhen(fn (User $user, bool $default): bool => $default && $user->suspended_until === null)
+        ->passwordRules(fn (array $rules): array => [...$rules, 'different:email'])
+        ->limit('login', fn (Request $request): Limit => Limit::perMinute(5)->by($request->ip()))
+        ->on(ProfileUpdated::class, RecordProfileChange::class)
+        ->decorate(AccountLockoutInterface::class, fn (AccountLockoutInterface $inner) => new AuditedLockout($inner));
+}
+```
+
+| Method | Does |
+|---|---|
+| `set($key, $value)` | any key of `config/laranail/authkit.php`; an unknown key throws |
+| `features()`, `api()`, `loginWith()`, `requireTwoFactor()`, `sessionTimeouts()` | the common settings by name |
+| `redirectUsing()` | where sign-in, sign-out and the rest land; `null` keeps the usual target |
+| `registrationAllowedWhen()`, `accountActiveWhen()` | the closure is given the shipped answer, to narrow or overrule |
+| `passwordRules()` | receives the policy's rules and returns the ones to apply |
+| `limit($endpoint, $closure)` | replaces one limiter; endpoints are the `throttles` keys |
+| `on($event, $listener)` | listens to an event |
+| `decorate()`, `replace()` | wraps or replaces a contract, see below |
+| `when()`, `unless()`, `macro()` | conditions, and steps added by an application or add-on |
+
+Keep in mind:
+
+- It belongs in `register()`. Afterwards routes and middleware exist, so `configure()` throws.
+- A hook that returns `true` where the shipped answer was `false` overrules it. Start from
+  `$default &&` unless that is what you mean.
+- A value set here wins over the same value in the config file.
+
 ## Choose the lever
 
 | To change | Use | Where |

@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace Simtabi\Laranail\AuthKit\Support;
 
 use Closure;
+use LogicException;
 use RuntimeException;
 use InvalidArgumentException;
+use Illuminate\Container\Container;
 use Illuminate\Contracts\Session\Session;
 use Illuminate\Validation\Rules\Password;
 use Illuminate\Contracts\Auth\Authenticatable;
@@ -303,7 +305,11 @@ class AuthKit
             $rules[] = self::strengthRule($contextFields);
         }
 
-        return $rules;
+        $app = Container::getInstance();
+
+        return $app->bound(AuthKitBuilder::PASSWORD_RULES)
+            ? array_values($app->make(AuthKitBuilder::PASSWORD_RULES)($rules))
+            : $rules;
     }
 
     /**
@@ -438,8 +444,32 @@ class AuthKit
         return 'auth:' . implode(',', array_unique($guards ?: ['sanctum']));
     }
 
+    /** Declare what AuthKit should do, from a service provider's register(). */
+    public static function configure(): AuthKitBuilder
+    {
+        // @facade-call-exempt: Public static entry point an application calls in register(), where there is nothing to inject it into.
+        $app = app();
+
+        if ($app->bound(AuthKitBuilder::BOOTED)) {
+            throw new LogicException("AuthKit::configure() must be called from a service provider's register(): routes and middleware are already set up.");
+        }
+
+        return new AuthKitBuilder($app);
+    }
+
     public static function redirect(string $key, string $default = '/'): string
     {
+        $app = Container::getInstance();
+
+        // The application's own hook answers ahead of any package's resolver.
+        if ($app->bound(AuthKitBuilder::REDIRECTS)) {
+            $resolved = $app->make(AuthKitBuilder::REDIRECTS)($key);
+
+            if (is_string($resolved) && $resolved !== '') {
+                return $resolved;
+            }
+        }
+
         if (static::$redirectResolver !== null) {
             $resolved = (static::$redirectResolver)($key);
 
