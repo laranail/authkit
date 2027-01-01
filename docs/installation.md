@@ -123,6 +123,9 @@ php artisan vendor:publish --tag=laranail::authkit-two-factor-upgrade-migrations
 php artisan migrate
 ```
 
+`laranail::authkit-security-question-migrations` publishes the table for
+[security questions](security-questions.md).
+
 `laranail::authkit-two-factor-upgrade-migrations` is needed only by an application upgrading from
 before 0.2.0, where `two_factor_method` was created as `enum('none','totp')` and refuses any method
 added since. It finds nothing to change on a fresh install.

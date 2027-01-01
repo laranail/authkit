@@ -42,6 +42,7 @@ final class DeleteUser implements DeleteUserInterface
         private \Simtabi\Laranail\AuthKit\Contracts\SessionStatesInterface $sessionStates,
         private \Simtabi\Laranail\AuthKit\Contracts\PasswordNormalizerInterface $passwordForms,
         private \Simtabi\Laranail\AuthKit\Contracts\PasswordHistoryInterface $passwordHistory,
+        private \Simtabi\Laranail\AuthKit\Contracts\SecurityQuestionsInterface $securityQuestions,
         private \Simtabi\Laranail\AuthKit\Contracts\UsernameHistoryInterface $usernameHistory,
         private \Simtabi\Laranail\AuthKit\Support\CurrentPasswordGuesses $guesses,
         private \Simtabi\Laranail\AuthKit\Support\ResetTokens $resetTokens,
@@ -114,6 +115,8 @@ final class DeleteUser implements DeleteUserInterface
             // the account. Runs whether or not `usernames.history` is on, so turning it off later
             // cannot strand rows it wrote.
             $this->usernameHistory->forget($current);
+            // Nor do its security answers outlive it.
+            $this->securityQuestions->forget($current);
             // So do any codes outstanding for it, across every purpose and both channels: a live
             // code outlives the row it proves possession of otherwise.
             foreach (OneTimeCodePurpose::cases() as $purpose) {
