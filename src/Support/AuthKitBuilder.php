@@ -97,7 +97,7 @@ final class AuthKitBuilder
             throw new InvalidArgumentException(sprintf('There is no [%s] guard.', $name));
         }
 
-        return $this->registersImplementation($name, static fn (GuardSetup $guard): GuardSetup => $guard->primary());
+        return $this->registerGuard($name, static fn (GuardSetup $guard): GuardSetup => $guard->primary());
     }
 
     /**
@@ -105,7 +105,7 @@ final class AuthKitBuilder
      *
      * @param Closure(GuardSetup): mixed $setup
      */
-    public function registersImplementation(string $guard, Closure $setup): self
+    public function registerGuard(string $guard, Closure $setup): self
     {
         $implementation = new GuardSetup($guard, $this->app->make(Repository::class));
         $setup($implementation);
@@ -141,6 +141,16 @@ final class AuthKitBuilder
         $this->app->instance(self::TABLES, $claimed);
 
         return $this;
+    }
+
+    /**
+     * @deprecated use registerGuard(), which this calls; may be removed in 1.0.0
+     *
+     * @param Closure(GuardSetup): mixed $setup
+     */
+    public function registersImplementation(string $guard, Closure $setup): self
+    {
+        return $this->registerGuard($guard, $setup);
     }
 
     /**

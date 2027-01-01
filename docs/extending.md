@@ -63,9 +63,9 @@ Keep in mind:
 
 ```php
 AuthKit::configure()
-    ->registersImplementation('web', fn (GuardSetup $customers) => $customers
+    ->registerGuard('web', fn (GuardSetup $customers) => $customers
         ->primary())
-    ->registersImplementation('admin', fn (GuardSetup $admin) => $admin
+    ->registerGuard('admin', fn (GuardSetup $admin) => $admin
         ->model(Administrator::class)
         ->resetTable('admin_password_reset_tokens')
         ->table(Table::Lockouts, 'tenant_lockouts', connection: 'tenant')
@@ -95,7 +95,7 @@ Declare the abilities beside the guard whose users hold them:
 
 ```php
 AuthKit::configure()
-    ->registersImplementation('staff', fn (GuardSetup $staff) => $staff
+    ->registerGuard('staff', fn (GuardSetup $staff) => $staff
         ->model(Staff::class)
         ->gates([
             'manage-billing' => [StaffRole::Owner],
@@ -123,6 +123,13 @@ an application writes itself belong in `boot()`.
 
 A guard name may hold letters, digits, hyphens and underscores, because it ends up in middleware
 strings, cookie names and throttle keys.
+
+## Where to call it
+
+The whole chain belongs in a service provider's `register()`, and nothing on it is called from
+`boot()`: `configure()` throws there. Steps that must wait, such as `gates()`, `limit()` and the
+registries, are held back and applied after every provider has booted, without a second call from
+you. `registersImplementation()` is the former name of `registerGuard()` and still works.
 
 ## Sign-in methods, channels and providers
 

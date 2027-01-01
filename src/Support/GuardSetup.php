@@ -16,7 +16,7 @@ use Illuminate\Support\Traits\Conditionable;
 use Illuminate\Contracts\Auth\Authenticatable;
 
 /**
- * One kind of user, described in one closure given to `AuthKit::configure()->registersImplementation()`.
+ * One kind of user, described in one closure given to `AuthKit::configure()->registerGuard()`.
  *
  * Nothing is written until the closure returns, and nothing at all when the guard is refused.
  * Other packages add their own steps with `macro()` and `after()`.

@@ -54,13 +54,20 @@ final class GuardGatesTest extends TestCase
         $this->declareStaff();
 
         try {
-            (new AuthKitBuilder($this->app))->registersImplementation('partner', static fn (GuardSetup $partner) => $partner
+            (new AuthKitBuilder($this->app))->registerGuard('partner', static fn (GuardSetup $partner) => $partner
                 ->model(Partner::class)
                 ->gates(['work' => [StaffRole::Owner]]));
             $this->fail('Two guards claimed one ability.');
         } catch (InvalidArgumentException) {
             $this->assertNull($this->app['config']->get('auth.guards.partner'));
         }
+    }
+
+    public function test_the_former_name_still_registers(): void
+    {
+        (new AuthKitBuilder($this->app))->registersImplementation('partner', static fn (GuardSetup $partner) => $partner->model(Partner::class));
+
+        $this->assertSame('partners', $this->app['config']->get('auth.guards.partner.provider'));
     }
 
     public function test_it_refuses_mistakes(): void
@@ -71,7 +78,7 @@ final class GuardGatesTest extends TestCase
             static fn (GuardSetup $g) => $g->model(Partner::class)->gates([[StaffRole::Owner]]),
         ] as $mistake) {
             try {
-                (new AuthKitBuilder($this->app))->registersImplementation('partner', $mistake);
+                (new AuthKitBuilder($this->app))->registerGuard('partner', $mistake);
                 $this->fail('A mistake was accepted.');
             } catch (InvalidArgumentException) {
                 $this->addToAssertionCount(1);
@@ -80,7 +87,7 @@ final class GuardGatesTest extends TestCase
 
         foreach (['sta:ff', 'staff,web', '', 'st aff'] as $name) {
             try {
-                (new AuthKitBuilder($this->app))->registersImplementation($name, static fn (GuardSetup $g) => $g->model(Partner::class));
+                (new AuthKitBuilder($this->app))->registerGuard($name, static fn (GuardSetup $g) => $g->model(Partner::class));
                 $this->fail("The guard name [{$name}] was accepted.");
             } catch (InvalidArgumentException) {
                 $this->addToAssertionCount(1);
@@ -90,7 +97,7 @@ final class GuardGatesTest extends TestCase
 
     private function declareStaff(): void
     {
-        (new AuthKitBuilder($this->app))->registersImplementation('staff', static fn (GuardSetup $staff) => $staff
+        (new AuthKitBuilder($this->app))->registerGuard('staff', static fn (GuardSetup $staff) => $staff
             ->model(Staff::class)
             ->gates(['manage-billing' => [StaffRole::Owner], 'work' => StaffRole::cases()]));
     }
