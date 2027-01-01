@@ -82,9 +82,13 @@ Wrong codes run out at the same count, `one_time_code.verify_max_attempts`, and 
 `429`: a registered address is counted per account, an unregistered one per submitted identifier. A
 locked account is told so only once the right code is presented.
 
-**What is not equalised, stated plainly.** Sending a code takes longer than not sending one, so
-queue the notification if response timing matters; timing equalisation is best-effort and is not
-asserted. One account reached by two identifiers shares one guess budget, which two unregistered
+**Delivery is queued.** Sending a code takes longer than not sending one, so a registered address's
+code goes out from the queue (`Jobs\DeliverOneTimeCode`, encrypted, tried once). **Run a queue
+worker**, or no code arrives; on the `sync` connection it is sent inside the request again, and
+`passwordless.queue_delivery` set to `false` does the same deliberately.
+
+**What is not equalised, stated plainly.** Queueing a job still costs the registered branch one
+write; timing equalisation is best-effort and is not asserted. One account reached by two identifiers shares one guess budget, which two unregistered
 identifiers do not. The guaranteed properties are the identical status, body and header set, no
 notification and no event.
 
@@ -168,6 +172,7 @@ would route into this package's own lockout listener, which throws mid-action.
 | `passwordless.enabled` | `false` | Registers both endpoints |
 | `passwordless.channels.email` | `true` | Allows `channel=email` |
 | `passwordless.channels.sms` | `false` | Allows `channel=sms`; a channel must also be registered |
+| `passwordless.queue_delivery` | `true` | Sends the code from the queue, as an encrypted job |
 | `passwordless.challenge_expiration_minutes` | `10` | Challenge-token lifetime |
 | `passwordless.attempts_per_minute` | `5` | The routes' named limiter, per address |
 

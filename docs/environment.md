@@ -35,6 +35,7 @@ keys are explained in [Configuration](configuration.md).
 | `AUTHKIT_RATE_LIMIT_MAX_ATTEMPTS` |
 | `AUTHKIT_RATE_LIMIT_DECAY_MINUTES` |
 | `AUTHKIT_PASSWORD_CONFIRMATION_TIMEOUT_SECONDS` |
+| `AUTHKIT_PASSWORD_CONFIRMATION_RESTRICT_EMAIL_CODE` |
 | `AUTHKIT_SESSIONS_IDLE_LOCK_MINUTES` |
 | `AUTHKIT_SESSIONS_ABSOLUTE_LIFETIME_MINUTES` |
 | `AUTHKIT_SESSIONS_MAX_PER_ACCOUNT` |
@@ -48,6 +49,7 @@ keys are explained in [Configuration](configuration.md).
 | `AUTHKIT_PASSWORD_MIN_LENGTH_WITH_SECOND_FACTOR` |
 | `AUTHKIT_PASSWORD_MAX_LENGTH` |
 | `AUTHKIT_PASSWORD_CHECK_BREACHED` |
+| `AUTHKIT_PASSWORD_REPORT_BREACH_OUTAGE` |
 | `AUTHKIT_PASSWORD_RESET_ENDS_SESSIONS` |
 | `AUTHKIT_PASSWORD_NORMALIZE_UNICODE` |
 | `AUTHKIT_PASSWORD_REQUIRE_CHANGE_WHEN_BREACHED` |
@@ -76,6 +78,7 @@ keys are explained in [Configuration](configuration.md).
 | `AUTHKIT_PASSWORDLESS_ENABLED` | `false` | Registers the two sign-in-by-code endpoints. |
 | `AUTHKIT_PASSWORDLESS_CHANNELS_EMAIL` | `true` | Allows `channel=email` at the start endpoint. |
 | `AUTHKIT_PASSWORDLESS_CHANNELS_SMS` | `false` | Allows `channel=sms`; a channel must also be registered. |
+| `AUTHKIT_PASSWORDLESS_QUEUE_DELIVERY` | `true` | Sends the sign-in code from the queue, as an encrypted job; needs a queue worker. |
 | `AUTHKIT_PASSWORDLESS_CHALLENGE_EXPIRATION_MINUTES` | `10` | Lifetime of a sign-in-by-code challenge token. |
 | `AUTHKIT_PASSWORDLESS_ATTEMPTS_PER_MINUTE` | `5` | The sign-in-by-code routes' named limiter, per address. |
 | `AUTHKIT_TWO_FACTOR_CHALLENGE_ATTEMPTS_PER_MINUTE` | `10` | Challenge submissions a minute per address, through the route's named limiter. |

@@ -312,6 +312,9 @@ return [
     // has lapsed. Laravel's own `auth.password_timeout` defaults to the same three hours.
     'password_confirmation' => [
         'timeout_seconds' => (int) env(key: 'AUTHKIT_PASSWORD_CONFIRMATION_TIMEOUT_SECONDS', default: 10800),
+        // Only an account with no password of its own confirms (or unlocks) with an emailed code.
+        // `false` lets every account do so, including one with a second factor.
+        'restrict_email_code' => (bool) env(key: 'AUTHKIT_PASSWORD_CONFIRMATION_RESTRICT_EMAIL_CODE', default: true),
     ],
 
     'turnstile' => [
@@ -378,11 +381,13 @@ return [
         'min_length_with_second_factor' => (int) env(key: 'AUTHKIT_PASSWORD_MIN_LENGTH_WITH_SECOND_FACTOR', default: 8),
         'max_length'                    => (int) env(key: 'AUTHKIT_PASSWORD_MAX_LENGTH', default: 64),
         'check_breached'                => (bool) env(key: 'AUTHKIT_PASSWORD_CHECK_BREACHED', default: true),
-        'end_sessions_on_reset'         => (bool) env(key: 'AUTHKIT_PASSWORD_RESET_ENDS_SESSIONS', default: true),
-        'normalize_unicode'             => (bool) env(key: 'AUTHKIT_PASSWORD_NORMALIZE_UNICODE', default: false),
-        'require_change_when_breached'  => (bool) env(key: 'AUTHKIT_PASSWORD_REQUIRE_CHANGE_WHEN_BREACHED', default: false),
-        'history'                       => (bool) env(key: 'AUTHKIT_PASSWORD_HISTORY', default: false),
-        'strength'                      => (bool) env(key: 'AUTHKIT_PASSWORD_STRENGTH', default: false),
+        // Log a warning and dispatch BreachCheckUnavailable when the breach lookup does not answer.
+        'report_breach_outage'         => (bool) env(key: 'AUTHKIT_PASSWORD_REPORT_BREACH_OUTAGE', default: true),
+        'end_sessions_on_reset'        => (bool) env(key: 'AUTHKIT_PASSWORD_RESET_ENDS_SESSIONS', default: true),
+        'normalize_unicode'            => (bool) env(key: 'AUTHKIT_PASSWORD_NORMALIZE_UNICODE', default: false),
+        'require_change_when_breached' => (bool) env(key: 'AUTHKIT_PASSWORD_REQUIRE_CHANGE_WHEN_BREACHED', default: false),
+        'history'                      => (bool) env(key: 'AUTHKIT_PASSWORD_HISTORY', default: false),
+        'strength'                     => (bool) env(key: 'AUTHKIT_PASSWORD_STRENGTH', default: false),
     ],
 
     'two_factor' => [
@@ -510,6 +515,10 @@ return [
             'email' => (bool) env(key: 'AUTHKIT_PASSWORDLESS_CHANNELS_EMAIL', default: true),
             'sms'   => (bool) env(key: 'AUTHKIT_PASSWORDLESS_CHANNELS_SMS', default: false),
         ],
+        // Send a registered address its code from the queue, as an encrypted job, so the response
+        // takes the same time as for an unregistered one. It needs a running queue worker (the
+        // `sync` connection sends inside the request again). `false` sends inside the request.
+        'queue_delivery'               => (bool) env(key: 'AUTHKIT_PASSWORDLESS_QUEUE_DELIVERY', default: true),
         'challenge_expiration_minutes' => (int) env(key: 'AUTHKIT_PASSWORDLESS_CHALLENGE_EXPIRATION_MINUTES', default: 10),
         'attempts_per_minute'          => (int) env(key: 'AUTHKIT_PASSWORDLESS_ATTEMPTS_PER_MINUTE', default: 5),
     ],

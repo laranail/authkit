@@ -88,7 +88,10 @@ the token that sent it: confirming with a phone's token does nothing for a lapto
 for `password_confirmation.timeout_seconds` (three hours by default).
 
 An account with no password of its own -- one a provider sign-in created -- confirms with a code
-instead: `POST /api/auth/user/confirm-password/code` emails one to the account's address, and
+instead. Only such an account may: one with no password hash, or one laranail/password records as
+never having chosen its password. Every other account, including one with nothing recorded, is
+answered `422` at both routes (and at unlock), unless
+`password_confirmation.restrict_email_code` is `false`. `POST /api/auth/user/confirm-password/code` emails one to the account's address, and
 `POST /api/auth/user/confirm-password` with `code` records the same confirmation a password would.
 The code is bound to this account and this step, so a sign-in or enrolment code is refused here. A
 wrong code counts against the account's code-verification budget, never its lockout, so someone who

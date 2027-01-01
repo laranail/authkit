@@ -59,7 +59,8 @@ The lock belongs to one credential. Locking a phone's token leaves a laptop's to
 | `POST /api/auth/user/unlock/code` | none | `202`: emails a code to unlock with, for an account with no password of its own. |
 
 An account a provider created has no password it knows, so it unlocks with an emailed code. The
-code is a password-confirmation code, bound to the account and to that step; a wrong one counts
+code is a password-confirmation code, for
+[passwordless accounts only](api-routes.md#password-confirmation) by default, bound to the account and to that step; a wrong one counts
 against the code budget, not the account lockout.
 
 ### An account's own idle lock

@@ -22,6 +22,9 @@ enum OneTimeCodeDeliveryFailure: string
     /** A channel was registered and its transport refused the message. */
     case TransportFailed = 'transport_failed';
 
+    /** The account may not use an emailed code for this step: it has a password of its own. */
+    case NotAllowed = 'not_allowed';
+
     public function message(): string
     {
         return __('laranail/authkit::messages.one_time_code_' . $this->value);

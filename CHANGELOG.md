@@ -7,6 +7,18 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Security
+
+- An emailed code confirmed a password, and unlocked a session, for every account, including one
+  with a second factor. Only a passwordless account may now: no password hash, or a password
+  recorded as never chosen. `password_confirmation.restrict_email_code` set to `false` restores it.
+- Passwordless sign-in answered a registered address later than an unregistered one, because only it
+  sent mail inside the request. The code is now sent by an encrypted queued job, which needs a
+  queue worker. `passwordless.queue_delivery` set to `false` sends inside the request.
+- A breached-password lookup that got no answer accepted the password silently. It still accepts it,
+  and now logs a warning and dispatches `BreachCheckUnavailable`
+  (`passwords.report_breach_outage`).
+
 ## [0.7.0] - 2027-01-05
 
 ### Security

@@ -29,6 +29,7 @@ passwords, bearer/provider tokens, authorization codes, recovery values or clien
 | `PolicySettingChanged` | `key: string`, `scope: string` | A policy value authkit reads was saved or removed in laranail/settings, while `settings.store` is `laranail-settings`. Carries the key, never the value. See [policy settings](policy-settings.md). |
 | `SessionLocked` | `userType: string`, `userId: string`, `reason: string` | A token or browser session was locked without signing out: `reason` is `idle` or `request`. See [sessions](sessions.md). |
 | `SessionUnlocked` | `userType: string`, `userId: string` | A locked token or session was unlocked with the password. |
+| `BreachCheckUnavailable` | `status: int` | The breached-password lookup did not answer, so a password was accepted without it. See [passwords](passwords.md#the-breach-check). |
 | `SessionAuthenticated` | `userType: string`, `userId: string`, `guard: string`, `remember: bool` | After `LoginUser` authenticates the guard and regenerates the session; credential checks alone do not emit this. |
 | `SessionLoggedOut` | `userType: ?string`, `userId: ?string`, `guard: string` | After guard logout, session invalidation and CSRF rotation. User metadata may be null when no session user existed. |
 | `TokenIssued` | `userType: string`, `userId: string`, `driver: string` | After the core issuer registry returns a token; `driver` is the selected issuer. Direct backend calls are outside this hook. |
@@ -48,7 +49,7 @@ should use the named properties rather than infer a meaning from dispatch order.
 | `OneTimeCodeSent` | A code reached a channel | model class, id, purpose, method, channel, masked destination |
 | `OneTimeCodeDeliveryFailed` | A code could not be sent | the same, plus a classified `reason` |
 
-`reason` is one of `no_channel`, `no_destination` or `transport_failed` — a classified value, never
+`reason` is one of `no_channel`, `no_destination`, `transport_failed` or `not_allowed` — a classified value, never
 a transport's own message, which can quote the address or number it failed to reach. Neither event
 carries the code, and `destinationHint` is masked, so a listener that logs either writes no
 credential and no contact detail.

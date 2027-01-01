@@ -26,6 +26,7 @@ use Illuminate\Database\Eloquent\Model;
 use Simtabi\Laranail\AuthKit\Contracts;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\DatabaseManager;
+use Illuminate\Validation\NotPwnedVerifier;
 use Laravel\Passkeys\Actions\VerifyPasskey;
 use Simtabi\Laranail\Package\Tools\Package;
 use Illuminate\Contracts\Auth\StatefulGuard;
@@ -42,6 +43,7 @@ use Simtabi\Laranail\AuthKit\Support\AccountKey;
 use Illuminate\Contracts\Routing\ResponseFactory;
 use Simtabi\Laranail\AuthKit\Enums\PolicySetting;
 use Illuminate\Contracts\Notifications\Dispatcher;
+use Illuminate\Http\Client\Factory as HttpFactory;
 use Illuminate\Notifications\Messages\MailMessage;
 use Laravel\Fortify\Actions\AttemptToAuthenticate;
 use Simtabi\Laranail\AuthKit\Support\CurrentGuard;
@@ -56,9 +58,11 @@ use Simtabi\Laranail\AuthKit\Support\SessionRevocations;
 use Simtabi\Laranail\AuthKit\Commands\InstallBaseCommand;
 use Simtabi\Laranail\AuthKit\Events\AuthenticationFailed;
 use Simtabi\Laranail\AuthKit\Events\PolicySettingChanged;
+use Illuminate\Contracts\Validation\UncompromisedVerifier;
 use Laravel\Fortify\Http\Controllers\NewPasswordController;
 use Laravel\Fortify\Http\Controllers\VerifyEmailController;
 use Simtabi\Laranail\AuthKit\Listeners\SendSecurityNotices;
+use Simtabi\Laranail\AuthKit\Support\ReportingPwnedVerifier;
 use Laravel\Passkeys\Http\Controllers\PasskeyLoginController;
 use Simtabi\Laranail\Package\Tools\Listeners\GuardMigrations;
 use Illuminate\Contracts\Events\Dispatcher as EventDispatcher;
@@ -234,6 +238,14 @@ class AuthKitServiceProvider extends PackageServiceProvider
         $this->app->bind(Contracts\RegistrationPolicyInterface::class, Services\RegistrationPolicy::class);
         $this->app->bind(Contracts\AccountStatusInterface::class, Services\AccountStatus::class);
         $this->app->bind(Contracts\ChosenPasswordsInterface::class, Services\ChosenPasswords::class);
+
+        // Laravel's own breach verifier only: one an application bound itself is left as it is.
+        $this->app->extend(
+            UncompromisedVerifier::class,
+            static fn (UncompromisedVerifier $verifier, Application $app): UncompromisedVerifier => $verifier::class === NotPwnedVerifier::class
+                ? new ReportingPwnedVerifier($app->make(HttpFactory::class), $app)
+                : $verifier,
+        );
         $this->app->bind(Contracts\PasswordHistoryInterface::class, Services\PasswordHistory::class);
         $this->app->bind(Contracts\UsernameHistoryInterface::class, Services\UsernameHistory::class);
         $this->app->bind(Contracts\StartPasswordlessLoginInterface::class, Actions\StartPasswordlessLogin::class);
