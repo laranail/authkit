@@ -284,6 +284,30 @@ final class AuthKitBuilder
         return $this;
     }
 
+    /** @param Closure(Signup): mixed $declare the extra sign-up questions and what follows them */
+    public function signup(Closure $declare): self
+    {
+        $declare($this->app->make(Signup::class));
+
+        return $this;
+    }
+
+    /** @param Closure(Onboarding): mixed $declare the steps a new account goes through */
+    public function onboarding(Closure $declare): self
+    {
+        $declare($this->app->make(Onboarding::class));
+
+        return $this;
+    }
+
+    /** @param Closure(Authenticatable): mixed $collect this account's records, for its data export */
+    public function exportData(string $section, Closure $collect): self
+    {
+        $this->app->make(AccountData::class)->section($section, $collect);
+
+        return $this;
+    }
+
     public function api(bool $enabled = true): self
     {
         return $this->set('api.enabled', $enabled);

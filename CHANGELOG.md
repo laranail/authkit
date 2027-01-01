@@ -45,6 +45,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- `VerifyPasswordlessCodeInterface`: check a sign-in code for a caller that signs in its own way, such
+  as a browser session.
+- Extra sign-up questions, and what runs after them, declared with `AuthKit::configure()->signup()`.
+  The account and its hooks are created in one transaction.
+- Onboarding steps with `->onboarding()` and the `laranail-authkit-onboarded` middleware.
+- `->exportData()` and `Support\AccountData`: an account's own data, without its credentials.
 - `requireTwoFactor()`, `sessionTimeouts()`, `lockout()`, `maxSessions()` and `passwords()` inside `registerGuard()`, for one guard's users.
   `AuthKit::twoFactorRequired()` takes the guard, and `laranail-authkit-two-factor:required` asks
   only where the account's guard requires a factor.

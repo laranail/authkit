@@ -20,6 +20,7 @@ class CreateNewUser implements FortifyCreateNewUser
         private \Illuminate\Contracts\Events\Dispatcher $events,
         private \Simtabi\Laranail\AuthKit\Contracts\RegistrationPolicyInterface $registration,
         private \Simtabi\Laranail\AuthKit\Contracts\ChosenPasswordsInterface $chosenPasswords,
+        private \Simtabi\Laranail\AuthKit\Support\Signup $signup,
     ) {}
 
     /**
@@ -50,11 +51,18 @@ class CreateNewUser implements FortifyCreateNewUser
             rules: RegisterRequest::rulesFor(),
         );
 
-        $user = $this->provisioning->create(attributes: [
-            'name'     => isset($input['name']) && is_string($input['name']) ? $input['name'] : '',
-            'email'    => $input['email'],
-            'password' => $input['password'],
-        ]);
+        // The account and whatever the application does with it stand or fall together.
+        $user = $model::query()->getConnection()->transaction(function () use ($input): Authenticatable {
+            $user = $this->provisioning->create(attributes: [
+                'name'     => isset($input['name']) && is_string($input['name']) ? $input['name'] : '',
+                'email'    => $input['email'],
+                'password' => $input['password'],
+            ], extra: $this->signup->stored($input));
+
+            $this->signup->runAfter($user, $input);
+
+            return $user;
+        });
 
         $this->chosenPasswords->record($user);
 

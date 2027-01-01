@@ -6,6 +6,7 @@ namespace Simtabi\Laranail\AuthKit\Http\Requests;
 
 use Illuminate\Validation\Rule;
 use Illuminate\Foundation\Http\FormRequest;
+use Simtabi\Laranail\AuthKit\Support\Signup;
 use Simtabi\Laranail\AuthKit\Support\AuthKit;
 use Simtabi\Laranail\AuthKit\Support\UserModelResolver;
 
@@ -25,7 +26,9 @@ class RegisterRequest extends FormRequest
     /** @return array<string, array<int, mixed>> */
     public static function rulesFor(): array
     {
-        return array_merge([
+        // The account's own three come last, so an extra field cannot loosen one of them.
+        // @facade-call-exempt: Public static validation API, also used by non-HTTP Fortify callers with nothing to inject into.
+        return array_merge(app(Signup::class)->rules(), [
             'name'     => [AuthKit::registrationRequiresName() ? 'required' : 'nullable', 'string', 'max:255'],
             'email'    => ['required', 'string', 'email', 'max:255', Rule::unique(table: UserModelResolver::resolve())],
             'password' => ['required', 'string', ...AuthKit::passwordRules(), ...(AuthKit::registrationConfirmsPassword() ? ['confirmed'] : [])],
