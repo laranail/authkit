@@ -95,7 +95,7 @@ The documentation lives in this repository under [`docs/`](docs/).
 - [Base user and base migrations](docs/base-user.md) — extend authkit's user, and replace the skeleton's users, cache and jobs migrations
 - [Configuration](docs/configuration.md) — guard, rate limits, and Fortify features
 - [Architecture](docs/architecture.md) — layering, what is delegated to Fortify, the extension seams
-- [Extending AuthKit](docs/extending.md) — decorate or replace any service, limiter or setting from the application
+- [Extending AuthKit](docs/extending.md) — the fluent `AuthKit::configure()` chain, decorators, limiters and events
 - [Security](docs/security.md) — the guarantees this package makes and the ones it does not
 - [Release](docs/release.md) — versioning, tagging, and ordering across the family
 - [Upgrading](docs/upgrading.md) — breaking changes between releases and what to do about each

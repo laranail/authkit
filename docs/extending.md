@@ -4,6 +4,123 @@ Every behaviour in the core can be changed from the application without editing 
 setting in the config file, a binding or decorator in a service provider, a named rate limiter, or
 a listener on a lifecycle event.
 
+## Declare it in one place
+
+Call `AuthKit::configure()` from your own provider's `register()` and chain what the application
+needs. Each call takes effect at once; there is nothing to finish the chain with.
+
+```php
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Request;
+use Simtabi\Laranail\AuthKit\Enums\Feature;
+use Simtabi\Laranail\AuthKit\Enums\LoginIdentifier;
+use Simtabi\Laranail\AuthKit\Enums\RedirectTarget;
+use Simtabi\Laranail\AuthKit\Enums\RegistrationPath;
+use Simtabi\Laranail\AuthKit\Enums\ThrottledEndpoint;
+use Simtabi\Laranail\AuthKit\Events\ProfileUpdated;
+use Simtabi\Laranail\AuthKit\Support\AuthKit;
+
+public function register(): void
+{
+    AuthKit::configure()
+        ->features(Feature::Registration, Feature::ResetPasswords, Feature::EmailVerification)
+        ->loginWith(LoginIdentifier::Email, LoginIdentifier::Username)
+        ->requireTwoFactor()
+        ->sessionTimeouts(idleMinutes: 60, absoluteMinutes: 1440)
+        ->redirectTo(RedirectTarget::AfterLogout, '/')
+        ->redirectUsing(fn (RedirectTarget $target): ?string => $target === RedirectTarget::AfterLogin ? '/home' : null)
+        ->registrationAllowedWhen(fn (RegistrationPath $path, ?string $email, bool $default): bool => $default && str_ends_with((string) $email, '@example.com'))
+        ->accountActiveWhen(fn (User $user, bool $default): bool => $default && $user->suspended_until === null)
+        ->passwordRules(fn (array $rules): array => [...$rules, 'different:email'])
+        ->limit(ThrottledEndpoint::Login, fn (Request $request): Limit => Limit::perMinute(5)->by($request->ip()))
+        ->on(ProfileUpdated::class, RecordProfileChange::class)
+        ->decorate(AccountLockoutInterface::class, fn (AccountLockoutInterface $inner) => new AuditedLockout($inner));
+}
+```
+
+| Method | Does |
+|---|---|
+| `set($key, $value)` | any key of `config/laranail/authkit.php`; an unknown key throws |
+| `features()`, `api()`, `loginWith()`, `requireTwoFactor()`, `sessionTimeouts()` | the common settings by name |
+| `redirectTo()`, `redirectUsing()` | where sign-in, sign-out and the rest land; a `null` from the closure keeps the usual target |
+| `registrationAllowedWhen()`, `accountActiveWhen()` | the closure is given the shipped answer, to narrow or overrule |
+| `passwordRules()` | receives the policy's rules and returns the ones to apply |
+| `limit($endpoint, $closure)` | replaces one limiter, named by `ThrottledEndpoint` |
+| `on($event, $listener)` | listens to an event |
+| `decorate()`, `replace()` | wraps or replaces a contract, see below |
+| `when()`, `unless()`, `macro()` | conditions, and steps added by an application or add-on |
+
+Keep in mind:
+
+- Names come from the enums in `Simtabi\Laranail\AuthKit\Enums`. `loginWith()` also takes a
+  string for a column of your own.
+- It belongs in `register()`. Afterwards routes and middleware exist, so `configure()` throws.
+- A hook that returns `true` where the shipped answer was `false` overrules it. Start from
+  `$default &&` unless that is what you mean.
+- A value set here wins over the same value in the config file.
+
+## One call per kind of user
+
+```php
+AuthKit::configure()
+    ->registersImplementation('web', fn (GuardSetup $customers) => $customers
+        ->primary())
+    ->registersImplementation('admin', fn (GuardSetup $admin) => $admin
+        ->model(Administrator::class)
+        ->resetTable('admin_password_reset_tokens')
+        ->table(Table::Lockouts, 'tenant_lockouts', connection: 'tenant')
+        ->rememberFor(120));
+```
+
+| Step | Does |
+|---|---|
+| `model()`, `provider()` | what the guard signs in; the provider is the guard's plural name unless set |
+| `resetTable()` | gives the guard its own password broker |
+| `table()` | names one of AuthKit's tables and its connection (`Table` enum) |
+| `rememberFor()` | the remember-me lifetime, in minutes |
+| `primary()` | the guard AuthKit and Fortify use |
+| `when()`, `macro()`, `after()` | conditions and added steps; `authkit-preset` adds route mounting this way |
+
+A registration is refused, with nothing written, when it would share a model, a provider or a reset
+table with another, redefine an existing guard, or rename a table another registration already
+named. `guard('admin')` only makes an existing guard the primary one.
+
+> A table name holds for the whole application, even inside one guard's closure. AuthKit keeps each
+> guard's rows apart inside the shared table; it does not create one table per guard.
+
+## Sign-in methods, channels and providers
+
+```php
+AuthKit::configure()
+    ->oneTimeCodeChannel(TwoFactorMethod::SMS, TwilioCodeChannel::class)
+    ->identityProvider(new IdentityProvider('okta', 'Okta', assertsEmailVerified: true))
+    ->tokenIssuer('jwt', JwtIssuer::class)
+    ->passwordless(sms: true)
+    ->turnstile(config('services.turnstile.key'), config('services.turnstile.secret'))
+    ->suspiciousLogin(threshold: 25);
+```
+
+## Tables, notifications and logs
+
+```php
+AuthKit::configure()
+    ->table(Table::Lockouts, 'tenant_lockouts', connection: 'tenant')
+    ->lockout(maxAttempts: 10, minutes: 30)
+    ->securityNotices()
+    ->logEvents('security')
+    ->notificationsUsing(fn (object $notifiable, Notification $notification): bool => ! $notifiable->prefersSms());
+```
+
+| Method | Does |
+|---|---|
+| `userModel()` | the model AuthKit signs in |
+| `table()`, `withoutMigrations()` | names a table and its connection (`Table` enum), or leaves migrations to you; set before the first migrate |
+| `lockout()`, `securityNotices()` | the account lockout and the change-notice mails |
+| `logEvents($channel)` | one log line per AuthKit event: its name, `userType` and `userId`, never addresses |
+| `notificationsUsing()` | return `false` to stop an AuthKit notification, for instance to send it another way |
+
+To change the verification mail's wording, use `set('verification.notification', ...)`.
+
 ## Choose the lever
 
 | To change | Use | Where |

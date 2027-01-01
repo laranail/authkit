@@ -48,6 +48,7 @@ use Simtabi\Laranail\AuthKit\Support\CurrentGuard;
 use Simtabi\Laranail\AuthKit\Support\SessionOwner;
 use Simtabi\Laranail\AuthKit\Events\EmailConfirmed;
 use Simtabi\Laranail\AuthKit\Commands\DoctorCommand;
+use Simtabi\Laranail\AuthKit\Support\AuthKitBuilder;
 use Illuminate\Contracts\Auth\Factory as AuthFactory;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Simtabi\Laranail\AuthKit\Support\MigrationGuards;
@@ -322,6 +323,9 @@ class AuthKitServiceProvider extends PackageServiceProvider
 
     public function packageBooted(): void
     {
+        // From here on AuthKit::configure() is too late to honour.
+        $this->app->instance(AuthKitBuilder::BOOTED, true);
+
         // Behind `password.confirm`, and behind any route naming the framework's class: a
         // confirmation another guard or account gave does not count.
         $this->app->bind(RequirePassword::class, static function ($app): RequireOwnPasswordConfirmation {

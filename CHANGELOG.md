@@ -9,6 +9,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [0.7.0] - 2027-01-05
 
+
 ### Security
 
 - With several guards in one browser, they now stay separate. Signing in on one no longer unlocks another; a second factor or a password confirmation passed on one no longer counts for another; signing out, expiry and revocation end that guard only; and two accounts with the same id no longer share rate limits.
@@ -43,6 +44,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- `AuthKit::configure()`: one fluent chain, called from a provider's `register()`, for settings,
+  behavior hooks, limits, `registersImplementation()` for one whole guard per call, table names, lockout, notifications, event listeners and logging,
+  one-time code channels, identity providers, token issuers, passwordless, Turnstile, suspicious sign-in,
+  and contract decorators, with enums for the names it takes. See `docs/extending.md`.
 - `TokenContinuityInterface`, for the adapter that handles a refresh grant: the new token keeps its predecessor's lock, idle time and start, which a refresh otherwise reset.
 
 ## [0.6.1] - 2026-12-30
