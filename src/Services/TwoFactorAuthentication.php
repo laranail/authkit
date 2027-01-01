@@ -79,7 +79,7 @@ final class TwoFactorAuthentication implements TwoFactorAuthenticationInterface
     {
         $confirmed = $this->value($user, 'two_factor_confirmed_at') !== null;
 
-        return match (TwoFactorMethod::tryFrom((string) $this->value($user, 'two_factor_method'))) {
+        return match ($this->storedMethod($user)) {
             TwoFactorMethod::TOTP                        => $confirmed && $this->value($user, 'two_factor_secret') !== null,
             TwoFactorMethod::EMAIL, TwoFactorMethod::SMS => $confirmed,
             TwoFactorMethod::NONE, null                  => false,
@@ -97,8 +97,7 @@ final class TwoFactorAuthentication implements TwoFactorAuthenticationInterface
      */
     public function methodFor(Authenticatable $user): TwoFactorMethod
     {
-        return TwoFactorMethod::tryFrom((string) $this->value($user, 'two_factor_method'))
-            ?? TwoFactorMethod::NONE;
+        return $this->storedMethod($user) ?? TwoFactorMethod::NONE;
     }
 
     /**
@@ -112,7 +111,7 @@ final class TwoFactorAuthentication implements TwoFactorAuthenticationInterface
      */
     public function codeRulesFor(Authenticatable $user): array
     {
-        return match (TwoFactorMethod::tryFrom((string) $this->value($user, 'two_factor_method'))) {
+        return match ($this->storedMethod($user)) {
             TwoFactorMethod::EMAIL, TwoFactorMethod::SMS => $this->codes->validationRules(),
             // Six digits, with the space or hyphen an authenticator app shows between the halves.
             default => ['required', 'string', 'min:6', 'max:12', 'regex:/^[\s\-]*(?:\d[\s\-]*){6}$/'],
@@ -375,6 +374,26 @@ final class TwoFactorAuthentication implements TwoFactorAuthenticationInterface
         $this->events->dispatch(new \Simtabi\Laranail\AuthKit\Events\RecoveryCodesRegenerated($user::class, (string) $user->getAuthIdentifier()));
 
         return $codes;
+    }
+
+    /**
+     * The method column as a case, null where it holds something that is not one.
+     *
+     * Fortify's own enrolment writes a secret and a confirmation time and no method, so a confirmed
+     * secret beside an empty method or `none` is an authenticator factor. Reading it as no factor
+     * would sign those accounts in on the password alone.
+     */
+    private function storedMethod(Authenticatable $user): ?TwoFactorMethod
+    {
+        $stored = (string) $this->value($user, 'two_factor_method');
+
+        if (($stored === '' || $stored === TwoFactorMethod::NONE->value)
+            && $this->value($user, 'two_factor_confirmed_at') !== null
+            && $this->value($user, 'two_factor_secret') !== null) {
+            return TwoFactorMethod::TOTP;
+        }
+
+        return TwoFactorMethod::tryFrom($stored);
     }
 
     /**

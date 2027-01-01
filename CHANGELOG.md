@@ -33,6 +33,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - AuthKit's own tables keep auto-incrementing keys when an application redefines `$table->id()` (a UUID
   primary key, for example); inserting a passkey failed there before.
 
+### Security
+
+- An account enrolled in two-factor by Fortify itself (a confirmed secret, no method) is asked for
+  its code again. It read as having no second factor and signed in on the password alone.
+
 ## [0.7.0] - 2027-01-05
 
 

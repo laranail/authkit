@@ -101,3 +101,23 @@ it('admits both a method code and a recovery code where a step-up accepts either
     expect($channel)->toBe(['required', 'string', 'min:21', 'max:48'])
         ->and(Validator::make(['code' => $recovery], ['code' => $channel])->passes())->toBeTrue();
 });
+
+/**
+ * Fortify's own enrolment writes a secret and a confirmation time and knows no method column, so an
+ * application moving to this package holds such accounts as `none`. Reading that as "no factor"
+ * signs every one of them in on the password alone.
+ */
+it('keeps the factor of an account enrolled by Fortify itself', function (): void {
+    $user = User::factory()->create();
+    app(Laravel\Fortify\Actions\EnableTwoFactorAuthentication::class)($user);
+    $user->forceFill(['two_factor_confirmed_at' => now()])->save();
+    $twoFactor = app(TwoFactorAuthentication::class);
+
+    expect($twoFactor->enabled($user->fresh()))->toBeTrue()
+        ->and($twoFactor->methodFor($user->fresh()))->toBe(TwoFactorMethod::TOTP);
+
+    $user->forceFill(['two_factor_confirmed_at' => null])->save();
+
+    expect($twoFactor->enabled($user->fresh()))->toBeFalse()
+        ->and($twoFactor->methodFor($user->fresh()))->toBe(TwoFactorMethod::NONE);
+});
