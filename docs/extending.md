@@ -59,13 +59,51 @@ Keep in mind:
   `$default &&` unless that is what you mean.
 - A value set here wins over the same value in the config file.
 
-## Guards, tables, notifications and logs
+## One call per kind of user
 
 ```php
 AuthKit::configure()
-    ->addGuard('admin', Administrator::class, resetTable: 'admin_password_reset_tokens')
-    ->guard('web')
-    ->userModel(User::class)
+    ->registersImplementation('web', fn (GuardSetup $customers) => $customers
+        ->primary())
+    ->registersImplementation('admin', fn (GuardSetup $admin) => $admin
+        ->model(Administrator::class)
+        ->resetTable('admin_password_reset_tokens')
+        ->table(Table::Lockouts, 'tenant_lockouts', connection: 'tenant')
+        ->rememberFor(120));
+```
+
+| Step | Does |
+|---|---|
+| `model()`, `provider()` | what the guard signs in; the provider is the guard's plural name unless set |
+| `resetTable()` | gives the guard its own password broker |
+| `table()` | names one of AuthKit's tables and its connection (`Table` enum) |
+| `rememberFor()` | the remember-me lifetime, in minutes |
+| `primary()` | the guard AuthKit and Fortify use |
+| `when()`, `macro()`, `after()` | conditions and added steps; `authkit-preset` adds route mounting this way |
+
+A registration is refused, with nothing written, when it would share a model, a provider or a reset
+table with another, redefine an existing guard, or rename a table another registration already
+named. `guard('admin')` only makes an existing guard the primary one.
+
+> A table name holds for the whole application, even inside one guard's closure. AuthKit keeps each
+> guard's rows apart inside the shared table; it does not create one table per guard.
+
+## Sign-in methods, channels and providers
+
+```php
+AuthKit::configure()
+    ->oneTimeCodeChannel(TwoFactorMethod::SMS, TwilioCodeChannel::class)
+    ->identityProvider(new IdentityProvider('okta', 'Okta', assertsEmailVerified: true))
+    ->tokenIssuer('jwt', JwtIssuer::class)
+    ->passwordless(sms: true)
+    ->turnstile(config('services.turnstile.key'), config('services.turnstile.secret'))
+    ->suspiciousLogin(threshold: 25);
+```
+
+## Tables, notifications and logs
+
+```php
+AuthKit::configure()
     ->table(Table::Lockouts, 'tenant_lockouts', connection: 'tenant')
     ->lockout(maxAttempts: 10, minutes: 30)
     ->securityNotices()
@@ -75,15 +113,13 @@ AuthKit::configure()
 
 | Method | Does |
 |---|---|
-| `addGuard()` | defines a session guard, its provider and, with a table, its password broker; refuses a name or reset table already in use |
-| `guard()`, `userModel()` | the guard and model AuthKit signs people in with |
+| `userModel()` | the model AuthKit signs in |
 | `table()`, `withoutMigrations()` | names a table and its connection (`Table` enum), or leaves migrations to you; set before the first migrate |
 | `lockout()`, `securityNotices()` | the account lockout and the change-notice mails |
 | `logEvents($channel)` | one log line per AuthKit event: its name, `userType` and `userId`, never addresses |
 | `notificationsUsing()` | return `false` to stop an AuthKit notification, for instance to send it another way |
 
-To change the verification mail's wording, use `set('verification.notification', ...)`. To mount
-routes for a second guard, see `authkit-preset`.
+To change the verification mail's wording, use `set('verification.notification', ...)`.
 
 ## Choose the lever
 

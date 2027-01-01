@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Simtabi\Laranail\AuthKit\Support;
 
 use Closure;
+use SensitiveParameter;
 use InvalidArgumentException;
 use Illuminate\Log\LogManager;
 use Illuminate\Cache\RateLimiter;
@@ -19,12 +20,18 @@ use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Foundation\Application;
 use Simtabi\Laranail\AuthKit\Enums\RedirectTarget;
 use Simtabi\Laranail\AuthKit\Enums\LoginIdentifier;
+use Simtabi\Laranail\AuthKit\Enums\TwoFactorMethod;
 use Simtabi\Laranail\AuthKit\Enums\ThrottledEndpoint;
 use Illuminate\Notifications\Events\NotificationSending;
+use Simtabi\Laranail\AuthKit\Contracts\TokenIssuerInterface;
 use Simtabi\Laranail\AuthKit\Contracts\AccountStatusInterface;
 use Simtabi\Laranail\AuthKit\Support\Hooks\HookedAccountStatus;
+use Simtabi\Laranail\AuthKit\Contracts\OneTimeCodeChannelInterface;
 use Simtabi\Laranail\AuthKit\Contracts\RegistrationPolicyInterface;
+use Simtabi\Laranail\AuthKit\Contracts\TokenIssuerRegistryInterface;
 use Simtabi\Laranail\AuthKit\Support\Hooks\HookedRegistrationPolicy;
+use Simtabi\Laranail\AuthKit\Contracts\IdentityProviderRegistryInterface;
+use Simtabi\Laranail\AuthKit\Contracts\OneTimeCodeChannelRegistryInterface;
 
 /**
  * One chain that declares what AuthKit does in an application, from a provider's `register()`.
@@ -43,6 +50,8 @@ final class AuthKitBuilder
     public const REDIRECTS = 'laranail.authkit.hooks.redirects';
 
     public const PASSWORD_RULES = 'laranail.authkit.hooks.password_rules';
+
+    public const TABLES = 'laranail.authkit.hooks.guard_tables';
 
     private const CONTRACTS = 'Simtabi\\Laranail\\AuthKit\\Contracts\\';
 
@@ -77,49 +86,110 @@ final class AuthKitBuilder
         return $this->set('fortify.features', $values);
     }
 
-    /** The guard AuthKit signs people in on. Define it first, here or in config/auth.php. */
+    /** Picks an already defined guard as the one AuthKit signs people in on. */
     public function guard(string $name): self
     {
-        $config = $this->app->make(Repository::class);
-
-        if (! $config->has('auth.guards.' . $name)) {
+        if (! $this->app->make(Repository::class)->has('auth.guards.' . $name)) {
             throw new InvalidArgumentException(sprintf('There is no [%s] guard.', $name));
         }
 
-        // Fortify's copy was taken while the package registered.
-        $config->set('fortify.guard', $name);
-
-        return $this->set('guard', $name);
+        return $this->registersImplementation($name, static fn (GuardSetup $guard): GuardSetup => $guard->primary());
     }
 
     /**
-     * A second session guard over its own user model, with its own password broker when given a table.
-     * Reset tokens are keyed by email address, so two brokers may never share one table.
+     * One call registers one whole kind of user: its guard, model, password broker and tables.
      *
-     * @param class-string<Authenticatable> $model
+     * @param Closure(GuardSetup): mixed $setup
      */
-    public function addGuard(string $name, string $model, ?string $resetTable = null): self
+    public function registersImplementation(string $guard, Closure $setup): self
     {
-        $config = $this->app->make(Repository::class);
+        $implementation = new GuardSetup($guard, $this->app->make(Repository::class));
+        $setup($implementation);
 
-        if ($config->has('auth.guards.' . $name) || $config->has('auth.providers.' . $name)) {
-            throw new InvalidArgumentException(sprintf('The [%s] guard or provider is already defined.', $name));
-        }
+        $claimed = $this->app->bound(self::TABLES) ? $this->app->make(self::TABLES) : [];
 
-        if ($resetTable !== null) {
-            $taken = array_column((array) $config->get('auth.passwords', []), 'table');
-
-            if ($config->has('auth.passwords.' . $name) || in_array($resetTable, $taken, true)) {
-                throw new InvalidArgumentException(sprintf('The [%s] broker or its table [%s] is already in use.', $name, $resetTable));
+        // Checked before anything is written: table names are application-wide, so two kinds of
+        // user naming one table differently would leave whichever came last in charge of both.
+        foreach ($implementation->tables() as $section => [$table, $name]) {
+            if (isset($claimed[$section]) && $claimed[$section] !== $name) {
+                throw new InvalidArgumentException(sprintf('The [%s] table is already named [%s]; [%s] cannot rename it.', $section, $claimed[$section], $guard));
             }
-
-            $config->set('auth.passwords.' . $name, ['provider' => $name, 'table' => $resetTable, 'expire' => 60, 'throttle' => 60]);
         }
 
-        $config->set('auth.providers.' . $name, ['driver' => 'eloquent', 'model' => $model]);
-        $config->set('auth.guards.' . $name, ['driver' => 'session', 'provider' => $name]);
+        $implementation->define();
+
+        foreach ($implementation->tables() as $section => [$table, $name, $connection]) {
+            $this->table($table, $name, $connection);
+            $claimed[$section] = $name;
+        }
+
+        $this->app->instance(self::TABLES, $claimed);
 
         return $this;
+    }
+
+    /**
+     * Deliver one-time codes for a method yourself, by SMS for instance.
+     *
+     * @param Closure|class-string<OneTimeCodeChannelInterface> $channel
+     */
+    public function oneTimeCodeChannel(TwoFactorMethod $method, Closure|string $channel): self
+    {
+        $name = (string) $this->app->make(Repository::class)->get(
+            'laranail.authkit.two_factor.channels.' . $method->value,
+            $method === TwoFactorMethod::SMS ? 'sms' : 'mail',
+        );
+
+        return $this->afterBoot(OneTimeCodeChannelRegistryInterface::class, fn (OneTimeCodeChannelRegistryInterface $registry) => $registry->register($name, $this->build($channel, OneTimeCodeChannelInterface::class)));
+    }
+
+    /** A social or enterprise identity provider. */
+    public function identityProvider(IdentityProvider $provider): self
+    {
+        return $this->afterBoot(IdentityProviderRegistryInterface::class, static fn (IdentityProviderRegistryInterface $registry) => $registry->register($provider));
+    }
+
+    /**
+     * Register a token backend and issue with it.
+     *
+     * @param Closure|class-string<TokenIssuerInterface> $issuer
+     */
+    public function tokenIssuer(string $driver, Closure|string $issuer): self
+    {
+        $this->afterBoot(TokenIssuerRegistryInterface::class, fn (TokenIssuerRegistryInterface $registry) => $registry->register($driver, $this->build($issuer, TokenIssuerInterface::class)));
+
+        return $this->set('tokens.driver', $driver);
+    }
+
+    /** Sign in with an emailed or texted code. */
+    public function passwordless(bool $email = true, bool $sms = false): self
+    {
+        return $this->set('passwordless.enabled', true)
+            ->set('passwordless.channels.email', $email)
+            ->set('passwordless.channels.sms', $sms);
+    }
+
+    /** Null keys keep the configured ones. */
+    public function turnstile(?string $siteKey = null, #[SensitiveParameter] ?string $secretKey = null): self
+    {
+        if ($siteKey !== null) {
+            $this->set('turnstile.site_key', $siteKey);
+        }
+
+        if ($secretKey !== null) {
+            $this->set('turnstile.secret_key', $secretKey);
+        }
+
+        return $this->set('turnstile.enabled', true);
+    }
+
+    public function suspiciousLogin(bool $notify = true, ?int $threshold = null): self
+    {
+        if ($threshold !== null) {
+            $this->set('suspicious_login.threshold', $threshold);
+        }
+
+        return $this->set('suspicious_login.enabled', true)->set('suspicious_login.notify', $notify);
     }
 
     /** @param class-string<Authenticatable> $model */
@@ -328,6 +398,33 @@ final class AuthKitBuilder
         $this->app->extend($contract, $wrap);
 
         return $this;
+    }
+
+    /** A registry is filled once the package has registered its own, so the application's entry wins. */
+    private function afterBoot(string $registry, Closure $register): self
+    {
+        $this->app->booted(fn () => $register($this->app->make($registry)));
+
+        return $this;
+    }
+
+    /**
+     * @template T of object
+     *
+     * @param Closure|class-string<T> $concrete
+     * @param class-string<T> $contract
+     *
+     * @return T
+     */
+    private function build(Closure|string $concrete, string $contract): object
+    {
+        $built = $concrete instanceof Closure ? $concrete($this->app) : $this->app->make($concrete);
+
+        if (! $built instanceof $contract) {
+            throw new InvalidArgumentException(sprintf('[%s] was not given.', $contract));
+        }
+
+        return $built;
     }
 
     private function assertContract(string $contract): void

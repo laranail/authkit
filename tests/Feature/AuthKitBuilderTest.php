@@ -17,19 +17,30 @@ use Simtabi\Laranail\AuthKit\Enums\Table;
 use Simtabi\Laranail\AuthKit\Enums\Feature;
 use Simtabi\Laranail\AuthKit\Tests\TestCase;
 use Simtabi\Laranail\AuthKit\Support\AuthKit;
+use Simtabi\Laranail\AuthKit\Support\GuardSetup;
 use Simtabi\Laranail\AuthKit\Enums\RedirectTarget;
 use Simtabi\Laranail\AuthKit\Enums\SecurityChange;
+use Simtabi\Laranail\AuthKit\Tests\Fixtures\Staff;
 use Simtabi\Laranail\AuthKit\Enums\LoginIdentifier;
+use Simtabi\Laranail\AuthKit\Enums\TwoFactorMethod;
 use Simtabi\Laranail\AuthKit\Events\ProfileUpdated;
 use Simtabi\Laranail\AuthKit\Enums\RegistrationPath;
 use Simtabi\Laranail\AuthKit\Support\AuthKitBuilder;
+use Simtabi\Laranail\AuthKit\Tests\Fixtures\Partner;
 use Simtabi\Laranail\AuthKit\Enums\ThrottledEndpoint;
+use Simtabi\Laranail\AuthKit\Tests\Fixtures\Customer;
+use Simtabi\Laranail\AuthKit\Support\IdentityProvider;
+use Simtabi\Laranail\AuthKit\Tests\Fixtures\SmsChannel;
+use Simtabi\Laranail\AuthKit\Actions\SanctumTokenIssuer;
 use Simtabi\Laranail\AuthKit\Contracts\TurnstileInterface;
 use Simtabi\Laranail\AuthKit\Tests\Fixtures\Administrator;
 use Simtabi\Laranail\AuthKit\Contracts\AccountStatusInterface;
 use Simtabi\Laranail\AuthKit\Notifications\AccountSecurityChanged;
 use Simtabi\Laranail\AuthKit\Contracts\RegistrationPolicyInterface;
+use Simtabi\Laranail\AuthKit\Contracts\TokenIssuerRegistryInterface;
 use Simtabi\Laranail\AuthKit\Tests\Fixtures\ConfiguresAuthKitProvider;
+use Simtabi\Laranail\AuthKit\Contracts\IdentityProviderRegistryInterface;
+use Simtabi\Laranail\AuthKit\Contracts\OneTimeCodeChannelRegistryInterface;
 
 /** An application declares AuthKit in one chain, from its provider's register(). */
 final class AuthKitBuilderTest extends TestCase
@@ -66,7 +77,17 @@ final class AuthKitBuilderTest extends TestCase
                         return true;
                     }
                 })
-                ->addGuard('admin', Administrator::class, resetTable: 'admin_password_reset_tokens')
+                ->registersImplementation('admin', static fn (GuardSetup $admin) => $admin
+                    ->model(Administrator::class)
+                    ->resetTable('admin_password_reset_tokens')
+                    ->rememberFor(120))
+                ->registersImplementation('customer', static fn (GuardSetup $customer) => $customer->model(Customer::class))
+                ->oneTimeCodeChannel(TwoFactorMethod::SMS, SmsChannel::class)
+                ->identityProvider(new IdentityProvider('okta', 'Okta', true))
+                ->tokenIssuer('opaque', SanctumTokenIssuer::class)
+                ->passwordless(sms: true)
+                ->turnstile(siteKey: 'site')
+                ->suspiciousLogin(threshold: 40)
                 ->table(Table::Lockouts, 'tenant_lockouts', 'testing')
                 ->lockout(maxAttempts: 7, minutes: 30)
                 ->securityNotices(false)
@@ -185,9 +206,11 @@ final class AuthKitBuilderTest extends TestCase
     {
         $config = $this->app['config'];
 
-        $this->assertSame(['driver' => 'session', 'provider' => 'admin'], $config->get('auth.guards.admin'));
-        $this->assertSame(['driver' => 'eloquent', 'model' => Administrator::class], $config->get('auth.providers.admin'));
-        $this->assertSame('admin_password_reset_tokens', $config->get('auth.passwords.admin.table'));
+        $this->assertSame(['driver' => 'session', 'provider' => 'admins', 'remember' => 120], $config->get('auth.guards.admin'));
+        $this->assertSame(['driver' => 'eloquent', 'model' => Administrator::class], $config->get('auth.providers.admins'));
+        $this->assertSame('admin_password_reset_tokens', $config->get('auth.passwords.admins.table'));
+        $this->assertSame(['driver' => 'session', 'provider' => 'customers'], $config->get('auth.guards.customer'));
+        $this->assertNull($config->get('auth.passwords.customers'));
     }
 
     public function test_it_renames_tables_and_sets_the_lockout(): void
@@ -223,13 +246,17 @@ final class AuthKitBuilderTest extends TestCase
         \Illuminate\Support\Facades\Event::assertNotDispatched(\Illuminate\Notifications\Events\NotificationSent::class);
     }
 
-    public function test_it_refuses_a_guard_that_would_share_reset_tokens(): void
+    public function test_it_refuses_a_guard_that_would_share_reset_tokens_or_accounts(): void
     {
         $builder = new AuthKitBuilder($this->app);
+        $before = $this->app['config']->get('auth');
 
         foreach ([
-            static fn () => $builder->addGuard('staff', Administrator::class, resetTable: 'admin_password_reset_tokens'),
-            static fn () => $builder->addGuard('web', Administrator::class),
+            static fn () => $builder->registersImplementation('staff', static fn (GuardSetup $g) => $g->model(Staff::class)->resetTable('admin_password_reset_tokens')),
+            static fn () => $builder->registersImplementation('staff', static fn (GuardSetup $g) => $g->model(Administrator::class)),
+            static fn () => $builder->registersImplementation('staff', static fn (GuardSetup $g) => $g),
+            static fn () => $builder->registersImplementation('staff', static fn (GuardSetup $g) => $g->model(stdClass::class)),
+            static fn () => $builder->registersImplementation('web', static fn (GuardSetup $g) => $g->model(Staff::class)),
             static fn () => $builder->guard('no-such-guard'),
             static fn () => $builder->table(Table::TwoFactor, 'people', 'testing'),
         ] as $mistake) {
@@ -241,9 +268,59 @@ final class AuthKitBuilderTest extends TestCase
             }
         }
 
-        $builder->guard('admin');
+        $this->assertSame($before, $this->app['config']->get('auth'), 'A refused guard left config behind.');
+    }
+
+    public function test_one_call_can_make_a_guard_the_primary_one(): void
+    {
+        (new AuthKitBuilder($this->app))->registersImplementation('admin', static fn (GuardSetup $admin) => $admin->primary());
+
         $this->assertSame('admin', $this->app['config']->get('fortify.guard'));
         $this->assertSame('admin', AuthKit::guard());
+    }
+
+    public function test_it_registers_channels_providers_and_issuers(): void
+    {
+        $this->assertInstanceOf(SmsChannel::class, $this->app->make(OneTimeCodeChannelRegistryInterface::class)->get('sms'));
+        $this->assertTrue($this->app->make(IdentityProviderRegistryInterface::class)->has('okta'));
+
+        $registry = $this->app->make(TokenIssuerRegistryInterface::class);
+        $this->assertSame('opaque', $this->app['config']->get('laranail.authkit.tokens.driver'));
+        $this->assertNotNull($registry);
+    }
+
+    public function test_it_names_the_sign_in_extras(): void
+    {
+        $config = $this->app['config'];
+
+        $this->assertSame(['email', 'sms'], AuthKit::passwordlessChannels());
+        $this->assertTrue($config->get('laranail.authkit.passwordless.enabled'));
+        $this->assertTrue($config->get('laranail.authkit.turnstile.enabled'));
+        $this->assertSame('site', $config->get('laranail.authkit.turnstile.site_key'));
+        $this->assertTrue($config->get('laranail.authkit.suspicious_login.enabled'));
+        $this->assertSame(40, $config->get('laranail.authkit.suspicious_login.threshold'));
+    }
+
+    public function test_one_call_holds_a_guard_and_its_tables(): void
+    {
+        $builder = new AuthKitBuilder($this->app);
+        $config = $this->app['config'];
+
+        $builder->registersImplementation('staff', static fn (GuardSetup $staff) => $staff
+            ->model(Staff::class)
+            ->table(Table::Sessions, 'staff_and_all_sessions', 'testing'));
+
+        $this->assertSame('staff_and_all_sessions', $config->get('laranail.authkit.sessions.table'));
+        $this->assertSame('testing', $config->get('laranail.authkit.sessions.connection'));
+
+        try {
+            $builder->registersImplementation('partner', static fn (GuardSetup $partner) => $partner
+                ->model(Partner::class)
+                ->table(Table::Sessions, 'partner_sessions'));
+            $this->fail('A second guard renamed an application-wide table.');
+        } catch (InvalidArgumentException) {
+            $this->assertNull($config->get('auth.guards.partner'));
+        }
     }
 
     protected function getPackageProviders($app): array
