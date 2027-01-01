@@ -32,6 +32,7 @@ it('keeps integer keys on its own tables when the host redefines id()', function
     (require __DIR__ . '/../../database/migrations/tables/2026_12_11_000000_create_authkit_tables.php')->up();
 
     foreach ($tables as $table) {
-        expect(Schema::getColumnType($table, 'id'))->toBe('integer', $table);
+        // Each engine names its own integer type; a UUID key would be none of these.
+        expect(Schema::getColumnType($table, 'id'))->toBeIn(['integer', 'int', 'int8', 'bigint'], $table);
     }
 });
