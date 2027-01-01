@@ -19,12 +19,19 @@ final class RequireTwoFactorAuthentication
         private CurrentGuard $currentGuard,
     ) {}
 
-    public function handle(Request $request, Closure $next): Response
+    /** `:required` asks only where the account's guard requires a factor; bare, it always asks. */
+    public function handle(Request $request, Closure $next, ?string $mode = null): Response
     {
         $user = $request->user();
 
         if ($user === null) {
             abort(401);
+        }
+
+        $guard = $this->currentGuard->sessionGuardFor($user) ?? $this->currentGuard->name();
+
+        if ($mode === 'required' && ! AuthKit::twoFactorRequired($guard)) {
+            return $next($request);
         }
 
         if (! $this->twoFactor->enabled($user)) {
@@ -38,7 +45,7 @@ final class RequireTwoFactorAuthentication
             $verified = is_array($abilities) && in_array('two-factor:verified', $abilities, true);
         } else {
             $verified = $request->hasSession()
-                && AuthKit::twoFactorVerified($request->session(), $this->currentGuard->sessionGuardFor($user) ?? $this->currentGuard->name(), $user);
+                && AuthKit::twoFactorVerified($request->session(), $guard, $user);
         }
 
         if (! $verified) {

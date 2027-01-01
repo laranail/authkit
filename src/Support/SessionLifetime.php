@@ -7,22 +7,21 @@ namespace Simtabi\Laranail\AuthKit\Support;
 use Illuminate\Contracts\Session\Session;
 use Simtabi\Laranail\AuthKit\Enums\PolicySetting;
 use Illuminate\Contracts\Config\Repository as Config;
-use Simtabi\Laranail\AuthKit\Contracts\AuthKitSettingsInterface;
 
 /** `sessions.absolute_lifetime_minutes` for a browser sign-in, on any route. */
 final readonly class SessionLifetime
 {
     public function __construct(
-        private AuthKitSettingsInterface $settings,
+        private GuardPolicy $policy,
         private Config $config,
     ) {}
 
     /** Whether this guard's sign-in in the session is past the lifetime. */
     public function ended(Session $session, string $guard): bool
     {
-        $minutes = $this->settings->integer(PolicySetting::SessionsAbsoluteLifetimeMinutes);
+        $minutes = $this->policy->limit(PolicySetting::SessionsAbsoluteLifetimeMinutes, $guard);
 
-        if ($minutes === null || $minutes < 1) {
+        if ($minutes === null) {
             return false;
         }
 

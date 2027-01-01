@@ -124,6 +124,31 @@ an application writes itself belong in `boot()`.
 A guard name may hold letters, digits, hyphens and underscores, because it ends up in middleware
 strings, cookie names and throttle keys.
 
+## Security policy per guard
+
+A guard can ask more, or less, of its users than the application asks of everyone:
+
+```php
+AuthKit::configure()
+    ->sessionTimeouts(idleMinutes: 60, absoluteMinutes: 1440)
+    ->registerGuard('staff', fn (GuardSetup $staff) => $staff
+        ->model(Staff::class)
+        ->requireTwoFactor()
+        ->sessionTimeouts(idleMinutes: 15, absoluteMinutes: 480));
+```
+
+The same closure takes `lockout(maxAttempts: 5, minutes: 30)`, `maxSessions(3)` and
+`passwords(minLength: 20, maxLength: 128, checkBreached: true)`.
+
+A guard's password settings apply to the NIST policy; with `passwords.policy` set to `application`,
+Laravel's `Password::default()` decides for every guard. The minimum is never under 8, and
+`requireTwoFactor()` on a guard does not lower it by itself.
+
+A value the guard does not set is the application's: `sessionTimeouts(15, null)` keeps the
+application's absolute lifetime. `requireTwoFactor(false)` excuses a guard from an application-wide
+requirement. The shorter password minimum that goes with required two-factor applies only when the
+whole application requires it.
+
 ## Where to call it
 
 The whole chain belongs in a service provider's `register()`, and nothing on it is called from

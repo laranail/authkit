@@ -37,6 +37,9 @@ final class GuardSetup
 
     private bool $primary = false;
 
+    /** @var array<string, bool|int> */
+    private array $policy = [];
+
     /** @var array<string, array{Table, string, ?string}> */
     private array $tables = [];
 
@@ -175,6 +178,80 @@ final class GuardSetup
         return $this;
     }
 
+    /** Whether this guard's users must hold a second factor, whatever the application asks of others. */
+    public function requireTwoFactor(bool $required = true): self
+    {
+        $this->policy['two_factor.required'] = $required;
+
+        return $this;
+    }
+
+    /** This guard's own idle lock and absolute lifetime. Null keeps the application's. */
+    public function sessionTimeouts(?int $idleMinutes, ?int $absoluteMinutes): self
+    {
+        foreach (['sessions.idle_lock_minutes' => $idleMinutes, 'sessions.absolute_lifetime_minutes' => $absoluteMinutes] as $key => $minutes) {
+            if ($minutes !== null && $minutes < 1) {
+                $this->refuse('needs session timeouts of at least one minute, or null');
+            }
+
+            if ($minutes !== null) {
+                $this->policy[$key] = $minutes;
+            }
+        }
+
+        return $this;
+    }
+
+    /** What a new password of this guard needs. What is left null keeps the application's. */
+    public function passwords(?int $minLength = null, ?int $maxLength = null, ?bool $checkBreached = null): self
+    {
+        if (($minLength !== null && $minLength < PasswordPolicy::MULTI_FACTOR_MINIMUM)
+            || ($maxLength !== null && $maxLength < max($minLength ?? 0, PasswordPolicy::ACCEPTED_LENGTH))) {
+            $this->refuse(sprintf(
+                'needs a password minimum of at least %d and a maximum that accepts at least %d characters',
+                PasswordPolicy::MULTI_FACTOR_MINIMUM,
+                PasswordPolicy::ACCEPTED_LENGTH,
+            ));
+        }
+
+        foreach (['min_length' => $minLength, 'max_length' => $maxLength, 'check_breached' => $checkBreached] as $key => $value) {
+            if ($value !== null) {
+                $this->policy['passwords.' . $key] = $value;
+            }
+        }
+
+        return $this;
+    }
+
+    /** Failed sign-ins before this guard's accounts lock. Null minutes keeps the application's. */
+    public function lockout(int $maxAttempts, ?int $minutes = null): self
+    {
+        // NIST SP 800-63B-4 3.2.2 allows no more than 100.
+        if ($maxAttempts < 1 || $maxAttempts > 100 || ($minutes !== null && $minutes < 1)) {
+            $this->refuse('needs a lockout of 1 to 100 attempts and, if timed, at least one minute');
+        }
+
+        $this->policy['lockout.max_attempts'] = $maxAttempts;
+
+        if ($minutes !== null) {
+            $this->policy['lockout.duration_minutes'] = $minutes;
+        }
+
+        return $this;
+    }
+
+    /** How many browsers and tokens one account of this guard may hold at once. */
+    public function maxSessions(int $sessions): self
+    {
+        if ($sessions < 1) {
+            $this->refuse('needs at least one session');
+        }
+
+        $this->policy['sessions.max_per_account'] = $sessions;
+
+        return $this;
+    }
+
     /** The guard AuthKit and Fortify sign people in on. */
     public function primary(): self
     {
@@ -225,6 +302,10 @@ final class GuardSetup
 
         if ($this->rememberMinutes !== null) {
             $this->config->set('auth.guards.' . $this->name . '.remember', $this->rememberMinutes);
+        }
+
+        foreach ($this->policy as $key => $value) {
+            $this->config->set('laranail.authkit.guard_policies.' . $this->name . '.' . $key, $value);
         }
 
         if ($this->primary) {

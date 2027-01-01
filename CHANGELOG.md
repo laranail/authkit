@@ -7,6 +7,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- `requireTwoFactor()`, `sessionTimeouts()`, `lockout()`, `maxSessions()` and `passwords()` inside `registerGuard()`, for one guard's users.
+  `AuthKit::twoFactorRequired()` takes the guard, and `laranail-authkit-two-factor:required` asks
+  only where the account's guard requires a factor.
+
 ### Removed
 
 - **Breaking:** `registersImplementation()`, named in the 0.7.0 release candidates. Rename the call to

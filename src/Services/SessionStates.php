@@ -25,6 +25,7 @@ use Illuminate\Contracts\Auth\Authenticatable;
 use Simtabi\Laranail\AuthKit\Support\Savepoint;
 use Simtabi\Laranail\AuthKit\Support\AccountKey;
 use Simtabi\Laranail\AuthKit\Enums\PolicySetting;
+use Simtabi\Laranail\AuthKit\Support\GuardPolicy;
 use Simtabi\Laranail\AuthKit\Enums\SessionVerdict;
 use Simtabi\Laranail\AuthKit\Events\SessionLocked;
 use Simtabi\Laranail\AuthKit\Events\TokensRevoked;
@@ -34,7 +35,6 @@ use Simtabi\Laranail\AuthKit\Support\SessionStamp;
 use Simtabi\Laranail\AuthKit\Events\SessionUnlocked;
 use Illuminate\Contracts\Auth\Factory as AuthFactory;
 use Simtabi\Laranail\AuthKit\Contracts\SessionStatesInterface;
-use Simtabi\Laranail\AuthKit\Contracts\AuthKitSettingsInterface;
 use Simtabi\Laranail\AuthKit\Contracts\BrowserSessionsInterface;
 use Simtabi\Laranail\AuthKit\Contracts\PasswordConfirmationsInterface;
 
@@ -53,9 +53,9 @@ final class SessionStates implements SessionStatesInterface
         private PasswordConfirmationsInterface $confirmations,
         private AuthFactory $auth,
         private BrowserSessionsInterface $browserSessions,
-        private AuthKitSettingsInterface $settings,
         private CurrentGuard $currentGuard,
         private GuardSignOut $signOut,
+        private GuardPolicy $policy,
     ) {}
 
     /** The row of a token that is not a model: known by its id, so an adapter can name it. */
@@ -75,7 +75,7 @@ final class SessionStates implements SessionStatesInterface
         $now = now()->getTimestamp();
         $state = $this->state($credential, $now);
 
-        if ($this->hasExpired($state, $now)) {
+        if ($this->hasExpired($state, $now, $this->guardOf($request->user()))) {
             $this->expire($request, $credential);
 
             return SessionVerdict::Expired;
@@ -144,7 +144,7 @@ final class SessionStates implements SessionStatesInterface
     {
         $credential = $this->credential($request);
         $idle = $this->idleMinutes($request->user());
-        $absolute = $this->positive(PolicySetting::SessionsAbsoluteLifetimeMinutes);
+        $absolute = $this->policy->limit(PolicySetting::SessionsAbsoluteLifetimeMinutes, $this->guardOf($request->user()));
 
         if ($credential === null) {
             return ['locked' => false, 'idle_lock_minutes' => $idle, 'locks_in' => null, 'expires_in' => null];
@@ -179,7 +179,7 @@ final class SessionStates implements SessionStatesInterface
 
     public function enforceTokenCap(Authenticatable $user): int
     {
-        $max = $this->positive(PolicySetting::SessionsMaxPerAccount);
+        $max = $this->policy->limit(PolicySetting::SessionsMaxPerAccount, $this->guardOf($user));
 
         if ($max === null || ! method_exists($user, 'tokens')) {
             return 0;
@@ -214,7 +214,7 @@ final class SessionStates implements SessionStatesInterface
 
     public function enforceBrowserSessionCap(Authenticatable $user): int
     {
-        $max = $this->positive(PolicySetting::SessionsMaxPerAccount);
+        $max = $this->policy->limit(PolicySetting::SessionsMaxPerAccount, $this->guardOf($user));
 
         // The sign-in under way writes its own row when the request ends, so keep one fewer.
         return $max === null ? 0 : $this->browserSessions->deleteOldestFor($user, max(0, $max - 1));
@@ -266,8 +266,8 @@ final class SessionStates implements SessionStatesInterface
             return;
         }
 
-        if ($this->idleMinutes($user) === null
-            && $this->positive(PolicySetting::SessionsAbsoluteLifetimeMinutes) === null) {
+        if ($this->idleMinutes($user, $guard) === null
+            && $this->policy->limit(PolicySetting::SessionsAbsoluteLifetimeMinutes, $guard) === null) {
             return;
         }
 
@@ -292,7 +292,7 @@ final class SessionStates implements SessionStatesInterface
         $credential = $this->credential($request) ?? throw new RuntimeException('There is no signed-in token or session to unlock.');
         $now = now()->getTimestamp();
 
-        if ($this->hasExpired($this->state($credential, $now), $now)) {
+        if ($this->hasExpired($this->state($credential, $now), $now, $this->guardOf($credential['user']))) {
             $this->expire($request, $credential);
 
             return SessionVerdict::Expired;
@@ -320,9 +320,15 @@ final class SessionStates implements SessionStatesInterface
      * shorter: an account cannot stretch the window the application set. With no application window
      * it adds one only when `sessions.idle_lock_by_account_alone` says so.
      */
-    private function idleMinutes(?Authenticatable $user): ?int
+    /** The session guard holding the account; a token signs in on the primary one. */
+    private function guardOf(?Authenticatable $user): string
     {
-        $idle = $this->positive(PolicySetting::SessionsIdleLockMinutes);
+        return ($user === null ? null : $this->currentGuard->sessionGuardFor($user)) ?? $this->primaryGuard();
+    }
+
+    private function idleMinutes(?Authenticatable $user, ?string $guard = null): ?int
+    {
+        $idle = $this->policy->limit(PolicySetting::SessionsIdleLockMinutes, $guard ?? $this->guardOf($user));
         $attribute = $this->config->get('laranail.authkit.sessions.idle_lock_attribute');
 
         if ($user === null || ! is_string($attribute) || $attribute === '' || ($idle === null && ! $this->accountsMayLockAlone())) {
@@ -412,9 +418,9 @@ final class SessionStates implements SessionStatesInterface
     }
 
     /** @param array{started_at: int, last_active_at: int, locked_at: int|null} $state */
-    private function hasExpired(array $state, int $now): bool
+    private function hasExpired(array $state, int $now, string $guard): bool
     {
-        $absolute = $this->positive(PolicySetting::SessionsAbsoluteLifetimeMinutes);
+        $absolute = $this->policy->limit(PolicySetting::SessionsAbsoluteLifetimeMinutes, $guard);
 
         return $absolute !== null && $now - $state['started_at'] >= $absolute * 60;
     }
@@ -551,13 +557,6 @@ final class SessionStates implements SessionStatesInterface
     }
 
     /** A positive whole number of minutes (or tokens) from `sessions.*`, or null for off. */
-    private function positive(PolicySetting $setting): ?int
-    {
-        $value = $this->settings->integer($setting);
-
-        return $value !== null && $value > 0 ? $value : null;
-    }
-
     /**
      * Run a query, turning a missing table into an error that says what to do.
      *

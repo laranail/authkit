@@ -11,7 +11,7 @@ use Illuminate\Contracts\Auth\Authenticatable;
 use Simtabi\Laranail\AuthKit\Support\Savepoint;
 use Simtabi\Laranail\AuthKit\Support\AccountKey;
 use Simtabi\Laranail\AuthKit\Enums\PolicySetting;
-use Simtabi\Laranail\AuthKit\Contracts\AuthKitSettingsInterface;
+use Simtabi\Laranail\AuthKit\Support\GuardPolicy;
 use Simtabi\Laranail\AuthKit\Contracts\TokenContinuityInterface;
 
 /**
@@ -23,13 +23,16 @@ final readonly class TokenContinuity implements TokenContinuityInterface
         private DatabaseManager $db,
         private Repository $config,
         private AccountKey $accounts,
-        private AuthKitSettingsInterface $settings,
+        private GuardPolicy $policy,
     ) {}
 
     public function continueToken(Authenticatable $user, string $previousTokenId, string $nextTokenId, DateTimeInterface $previousIssuedAt): void
     {
-        if (($this->settings->integer(PolicySetting::SessionsIdleLockMinutes) ?? 0) <= 0
-            && ($this->settings->integer(PolicySetting::SessionsAbsoluteLifetimeMinutes) ?? 0) <= 0) {
+        // Tokens sign in on the primary guard.
+        $guard = (string) $this->config->get('laranail.authkit.guard', 'web');
+
+        if ($this->policy->limit(PolicySetting::SessionsIdleLockMinutes, $guard) === null
+            && $this->policy->limit(PolicySetting::SessionsAbsoluteLifetimeMinutes, $guard) === null) {
             return;
         }
 
