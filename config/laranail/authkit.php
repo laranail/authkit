@@ -283,10 +283,13 @@ return [
         'absolute_lifetime_minutes' => is_numeric(env('AUTHKIT_SESSIONS_ABSOLUTE_LIFETIME_MINUTES')) ? (int) env('AUTHKIT_SESSIONS_ABSOLUTE_LIFETIME_MINUTES') : null,
         'max_per_account'           => is_numeric(env('AUTHKIT_SESSIONS_MAX_PER_ACCOUNT')) ? (int) env('AUTHKIT_SESSIONS_MAX_PER_ACCOUNT') : null,
         // A user attribute holding the account's own idle lock, in minutes. Only ever shorter than
-        // `idle_lock_minutes`, and ignored while that is off. The application owns the column.
-        'idle_lock_attribute' => null,
-        'connection'          => null,
-        'table'               => 'authkit_session_states',
+        // `idle_lock_minutes`, and ignored while that is off unless `idle_lock_by_account_alone` is
+        // true; then an account's own value (a day at most) locks it and no value never does.
+        // The application owns the column.
+        'idle_lock_attribute'        => null,
+        'idle_lock_by_account_alone' => false,
+        'connection'                 => null,
+        'table'                      => 'authkit_session_states',
     ],
 
     // Where an administrator's policy values come from. `config` uses this file alone.

@@ -66,7 +66,9 @@ against the code budget, not the account lockout.
 
 An account may lock sooner than the application does. Name a user attribute holding its own idle
 lock, in minutes, in `sessions.idle_lock_attribute`; the shorter of the two applies. It is never
-longer than `sessions.idle_lock_minutes`, and it adds no lock while that setting is off. The
+longer than `sessions.idle_lock_minutes`. While that setting is off it adds no lock, unless
+`sessions.idle_lock_by_account_alone` is `true`: then each account with a value locks after it (a day
+at most) and an account with none never does. The
 application owns the column and the page where an account sets it.
 
 ## Absolute lifetime

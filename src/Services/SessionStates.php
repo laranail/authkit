@@ -43,6 +43,8 @@ final class SessionStates implements SessionStatesInterface
     /** Activity is written at most this often, so a busy client costs one write a minute, not one a request. */
     private const int ACTIVITY_RESOLUTION_SECONDS = 60;
 
+    private const int LONGEST_ACCOUNT_IDLE_MINUTES = 1440;
+
     public function __construct(
         private DatabaseManager $db,
         private Repository $config,
@@ -258,14 +260,14 @@ final class SessionStates implements SessionStatesInterface
             return;
         }
 
-        if ($this->positive(PolicySetting::SessionsIdleLockMinutes) === null
-            && $this->positive(PolicySetting::SessionsAbsoluteLifetimeMinutes) === null) {
-            return;
-        }
-
         $user = $instance->user();
 
         if ($user === null) {
+            return;
+        }
+
+        if ($this->idleMinutes($user) === null
+            && $this->positive(PolicySetting::SessionsAbsoluteLifetimeMinutes) === null) {
             return;
         }
 
@@ -306,25 +308,35 @@ final class SessionStates implements SessionStatesInterface
         return SessionVerdict::Active;
     }
 
+    private function accountsMayLockAlone(): bool
+    {
+        return (bool) $this->config->get('laranail.authkit.sessions.idle_lock_by_account_alone', false);
+    }
+
     /**
      * The idle lock for this account: the application's, or a shorter one the account chose.
      *
      * Read from the user attribute named in `sessions.idle_lock_attribute`, in minutes. Only ever
-     * shorter: an account cannot stretch the window the application set, and with no application
-     * window it cannot add one the application did not ask for.
+     * shorter: an account cannot stretch the window the application set. With no application window
+     * it adds one only when `sessions.idle_lock_by_account_alone` says so.
      */
     private function idleMinutes(?Authenticatable $user): ?int
     {
         $idle = $this->positive(PolicySetting::SessionsIdleLockMinutes);
         $attribute = $this->config->get('laranail.authkit.sessions.idle_lock_attribute');
 
-        if ($idle === null || $user === null || ! is_string($attribute) || $attribute === '') {
+        if ($user === null || ! is_string($attribute) || $attribute === '' || ($idle === null && ! $this->accountsMayLockAlone())) {
             return $idle;
         }
 
         $own = $user->{$attribute} ?? null;
 
-        return is_numeric($own) && (int) $own > 0 ? min($idle, (int) $own) : $idle;
+        if (! is_numeric($own) || (int) $own <= 0) {
+            return $idle;
+        }
+
+        // Unused rows are pruned after a day, so an account's own window cannot be longer than one.
+        return min($idle ?? self::LONGEST_ACCOUNT_IDLE_MINUTES, (int) $own);
     }
 
     /**
