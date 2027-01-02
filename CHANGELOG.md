@@ -7,6 +7,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.7.0] - 2027-01-05
+
 ### Added
 
 - `accountable_type` and `accountable_id` on the lockout, session-state, login-attempt,
@@ -15,6 +17,30 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Soft deletes on the login-attempt, username-history, security-answer and passkey tables. A removed
   passkey or replaced answer is kept, and ignored. Deleting or claiming an account still removes
   every row for good, as do the retention prunes.
+- Security questions, off by default: preset or your own questions, hashed answers, a guess limit, and
+  `SecurityQuestionsInterface`. Answers are removed when an account is deleted or claimed. Run
+  `php artisan migrate` for the new `authkit_security_answers` table.
+- `VerifyPasswordlessCodeInterface`: check a sign-in code for a caller that signs in its own way, such
+  as a browser session.
+- Extra sign-up questions, and what runs after them, declared with `AuthKit::configure()->signup()`.
+  The account and its hooks are created in one transaction.
+- Onboarding steps with `->onboarding()` and the `laranail-authkit-onboarded` middleware.
+- `->exportData()` and `Support\AccountData`: an account's own data, without its credentials.
+- `requireTwoFactor()`, `sessionTimeouts()`, `lockout()`, `maxSessions()` and `passwords()` inside `registerGuard()`, for one guard's users.
+  `AuthKit::twoFactorRequired()` takes the guard, and `laranail-authkit-two-factor:required` asks
+  only where the account's guard requires a factor.
+- `registerGuard()` on the chain, in place of `registersImplementation()`.
+- `GuardSetup::gates()`: declare which roles of a guard's users hold each ability. Only that guard's
+  exact model passes, and an ability already defined is refused rather than replaced.
+- `registersImplementation()` refuses a guard name other than letters, digits, hyphens and
+  underscores.
+- `sessions.idle_lock_by_account_alone`: an account's own idle lock can work with no application
+  timeout. Off by default.
+- `AuthKit::configure()`: one fluent chain, called from a provider's `register()`, for settings,
+  behavior hooks, limits, `registersImplementation()` for one whole guard per call, table names, lockout, notifications, event listeners and logging,
+  one-time code channels, identity providers, token issuers, passwordless, Turnstile, suspicious sign-in,
+  and contract decorators, with enums for the names it takes. See `docs/extending.md`.
+- `TokenContinuityInterface`, for the adapter that handles a refresh grant: the new token keeps its predecessor's lock, idle time and start, which a refresh otherwise reset.
 
 ### Changed
 
@@ -22,8 +48,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   columns. An application that set `run_migrations` to `false` publishes
   `laranail::authkit-accountable-upgrade-migrations` first.
 - The tables above now link their rows to a user id, where they held only digests before.
-
-## [0.7.0] - 2027-01-05
+- **Breaking for custom implementations:** `SessionStatesInterface::signedIn()` takes the guard as an optional second argument.
+- With another guard still signed in, signing out keeps the session's other data and replaces only the session id. With one guard, the whole session is invalidated as before.
+- `password.confirm` resolves to `RequireOwnPasswordConfirmation`, a subclass of Laravel's `RequirePassword`.
+- **Breaking:** with the Eloquent provider, password sign-in accepts an identifier that differs from the stored value only in case or surrounding space. A spelling the database collation alone equates (accents, full-width forms) is refused. A sign-in in another case that a case-sensitive database refused before now succeeds, given the right password.
+- **Breaking:** a locked account can no longer start two-factor enrolment or link a provider with its password. Changing the password and deleting the account stay open to a locked holder, and allow ten wrong passwords an hour per account before answering 429.
 
 ### Security
 
@@ -59,41 +88,6 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Three methods taking a password did not mark it `#[\SensitiveParameter]`, so it could appear in a stack trace where `zend.exception_ignore_args` is off.
 - `sessions.max_per_account` could evict the token just issued when another shared its second and the ids were random, as Passport's are.
 - `sessions.max_per_account` counted revoked and expired tokens, so leftovers of a logout or a refresh pushed out working ones.
-
-### Changed
-
-- **Breaking for custom implementations:** `SessionStatesInterface::signedIn()` takes the guard as an optional second argument.
-- With another guard still signed in, signing out keeps the session's other data and replaces only the session id. With one guard, the whole session is invalidated as before.
-- `password.confirm` resolves to `RequireOwnPasswordConfirmation`, a subclass of Laravel's `RequirePassword`.
-- **Breaking:** with the Eloquent provider, password sign-in accepts an identifier that differs from the stored value only in case or surrounding space. A spelling the database collation alone equates (accents, full-width forms) is refused. A sign-in in another case that a case-sensitive database refused before now succeeds, given the right password.
-- **Breaking:** a locked account can no longer start two-factor enrolment or link a provider with its password. Changing the password and deleting the account stay open to a locked holder, and allow ten wrong passwords an hour per account before answering 429.
-
-### Added
-
-- Security questions, off by default: preset or your own questions, hashed answers, a guess limit, and
-  `SecurityQuestionsInterface`. Answers are removed when an account is deleted or claimed. Run
-  `php artisan migrate` for the new `authkit_security_answers` table.
-- `VerifyPasswordlessCodeInterface`: check a sign-in code for a caller that signs in its own way, such
-  as a browser session.
-- Extra sign-up questions, and what runs after them, declared with `AuthKit::configure()->signup()`.
-  The account and its hooks are created in one transaction.
-- Onboarding steps with `->onboarding()` and the `laranail-authkit-onboarded` middleware.
-- `->exportData()` and `Support\AccountData`: an account's own data, without its credentials.
-- `requireTwoFactor()`, `sessionTimeouts()`, `lockout()`, `maxSessions()` and `passwords()` inside `registerGuard()`, for one guard's users.
-  `AuthKit::twoFactorRequired()` takes the guard, and `laranail-authkit-two-factor:required` asks
-  only where the account's guard requires a factor.
-- `registerGuard()` on the chain, in place of `registersImplementation()`.
-- `GuardSetup::gates()`: declare which roles of a guard's users hold each ability. Only that guard's
-  exact model passes, and an ability already defined is refused rather than replaced.
-- `registersImplementation()` refuses a guard name other than letters, digits, hyphens and
-  underscores.
-- `sessions.idle_lock_by_account_alone`: an account's own idle lock can work with no application
-  timeout. Off by default.
-- `AuthKit::configure()`: one fluent chain, called from a provider's `register()`, for settings,
-  behavior hooks, limits, `registersImplementation()` for one whole guard per call, table names, lockout, notifications, event listeners and logging,
-  one-time code channels, identity providers, token issuers, passwordless, Turnstile, suspicious sign-in,
-  and contract decorators, with enums for the names it takes. See `docs/extending.md`.
-- `TokenContinuityInterface`, for the adapter that handles a refresh grant: the new token keeps its predecessor's lock, idle time and start, which a refresh otherwise reset.
 
 ### Removed
 
