@@ -187,8 +187,8 @@ AuthKit::configure()
     ->oauth(fn (OAuthSetup $oauth) => $oauth->userModel(PassportUser::class));
 ```
 
-`features()` takes the whole list. `authkit-ldap`, `authkit-sso` and `authkit-tenancy` have no
-implementation yet, so they add no step.
+`features()` takes the whole list. `authkit-ldap`, `authkit-sso` and `authkit-tenancy` add
+`ldap()`, `sso()` and `tenancy()` from their next releases.
 
 ## Tables, notifications and logs
 
