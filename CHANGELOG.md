@@ -7,11 +7,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
-### Added
-
-- Security questions, off by default: preset or your own questions, hashed answers, a guess limit, and
-  `SecurityQuestionsInterface`. Answers are removed when an account is deleted or claimed. Run
-  `php artisan migrate` for the new `authkit_security_answers` table.
+## [0.7.0] - 2027-01-05
 
 ### Security
 
@@ -24,11 +20,6 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A breached-password lookup that got no answer accepted the password silently. It still accepts it,
   and now logs a warning and dispatches `BreachCheckUnavailable`
   (`passwords.report_breach_outage`).
-
-## [0.7.0] - 2027-01-05
-
-### Security
-
 - An account enrolled in two-factor by Fortify itself (a confirmed secret, no method) is asked for
   its code again. It read as having no second factor and signed in on the password alone.
 - With several guards in one browser, they now stay separate. Signing in on one no longer unlocks another; a second factor or a password confirmation passed on one no longer counts for another; signing out, expiry and revocation end that guard only; and two accounts with the same id no longer share rate limits.
@@ -63,6 +54,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Security questions, off by default: preset or your own questions, hashed answers, a guess limit, and
+  `SecurityQuestionsInterface`. Answers are removed when an account is deleted or claimed. Run
+  `php artisan migrate` for the new `authkit_security_answers` table.
 - `VerifyPasswordlessCodeInterface`: check a sign-in code for a caller that signs in its own way, such
   as a browser session.
 - Extra sign-up questions, and what runs after them, declared with `AuthKit::configure()->signup()`.
