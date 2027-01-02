@@ -6,6 +6,9 @@ use Laravel\Fortify\Fortify;
 use Workbench\App\Models\User;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Route;
+use Workbench\App\Models\VerifyingUser;
+use Illuminate\Support\Facades\Notification;
+use Illuminate\Auth\Notifications\VerifyEmail;
 use Simtabi\Laranail\AuthKit\Tests\Support\FortifyRoutes;
 use Simtabi\Laranail\Package\Tools\Testing\TestCredentials;
 
@@ -92,14 +95,14 @@ it('serves Fortify\'s root sign-in when an application mounts those routes expli
 });
 
 it('still sends a verification link that works on a core-only install', function (): void {
-    Illuminate\Support\Facades\Notification::fake();
-    config(['auth.providers.users.model' => Workbench\App\Models\VerifyingUser::class]);
-    $user = Workbench\App\Models\VerifyingUser::query()->findOrFail(User::factory()->create(['email_verified_at' => null])->getKey());
+    Notification::fake();
+    config(['auth.providers.users.model' => VerifyingUser::class]);
+    $user = VerifyingUser::query()->findOrFail(User::factory()->create(['email_verified_at' => null])->getKey());
 
     $user->sendEmailVerificationNotification();
 
     $url = null;
-    Illuminate\Support\Facades\Notification::assertSentTo($user, Illuminate\Auth\Notifications\VerifyEmail::class, function ($notification) use ($user, &$url): bool {
+    Notification::assertSentTo($user, VerifyEmail::class, function ($notification) use ($user, &$url): bool {
         $url = $notification->toMail($user)->actionUrl;
 
         return true;

@@ -7,17 +7,22 @@ namespace Simtabi\Laranail\AuthKit\Actions;
 use NoDiscard;
 use Throwable;
 use Illuminate\Cache\RateLimiter;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Validation\ValidationException;
 use Illuminate\Contracts\Translation\Translator;
 use Illuminate\Contracts\Cache\Repository as Cache;
+use Simtabi\Laranail\AuthKit\Enums\TwoFactorMethod;
+use Simtabi\Laranail\AuthKit\Enums\AccountClaimProof;
 use Simtabi\Laranail\AuthKit\Services\AccountLockout;
+use Simtabi\Laranail\AuthKit\Enums\OneTimeCodePurpose;
 use Simtabi\Laranail\AuthKit\Support\UserModelResolver;
 use Simtabi\Laranail\AuthKit\Services\LoginRiskAssessor;
 use Simtabi\Laranail\AuthKit\Services\OneTimeCodeLimits;
 use Simtabi\Laranail\AuthKit\Support\PasswordlessOutcome;
+use Simtabi\Laranail\AuthKit\Contracts\ClaimAccountInterface;
 use Simtabi\Laranail\AuthKit\Contracts\OneTimeCodesInterface;
 use Simtabi\Laranail\AuthKit\Events\PasswordlessCodeAccepted;
 use Simtabi\Laranail\AuthKit\Events\PasswordlessCodeRejected;
@@ -69,7 +74,7 @@ final class CompletePasswordlessLogin implements CompletePasswordlessLoginInterf
         private TwoFactorAuthenticationInterface $twoFactor,
         private TwoFactorChallengesInterface $challenges,
         private IssueTokenForUserInterface $issuer,
-        private \Simtabi\Laranail\AuthKit\Contracts\ClaimAccountInterface $claims,
+        private ClaimAccountInterface $claims,
         private RateLimiter $limiter,
         private Translator $translator,
     ) {}
@@ -174,8 +179,8 @@ final class CompletePasswordlessLogin implements CompletePasswordlessLoginInterf
         // a factor on such an account may be its registrant's, and keeping it would hand the
         // address's owner a challenge only the registrant can answer. A text-message code proves a
         // number the registrant chose, so it claims nothing.
-        if ($user instanceof \Illuminate\Database\Eloquent\Model && ($entry['channel'] ?? null) === \Simtabi\Laranail\AuthKit\Enums\TwoFactorMethod::EMAIL->value) {
-            $this->claims->execute($user, \Simtabi\Laranail\AuthKit\Enums\AccountClaimProof::OneTimeCode);
+        if ($user instanceof Model && ($entry['channel'] ?? null) === TwoFactorMethod::EMAIL->value) {
+            $this->claims->execute($user, AccountClaimProof::OneTimeCode);
         }
 
         $secondFactor = $this->twoFactor->enabled($user);
@@ -212,13 +217,13 @@ final class CompletePasswordlessLogin implements CompletePasswordlessLoginInterf
         // and reads as NONE there, and both fail the check below, so the behaviour is unchanged.
         $method = $this->twoFactor->methodFor($user);
 
-        if ($method !== \Simtabi\Laranail\AuthKit\Enums\TwoFactorMethod::EMAIL
-            && $method !== \Simtabi\Laranail\AuthKit\Enums\TwoFactorMethod::SMS) {
+        if ($method !== TwoFactorMethod::EMAIL
+            && $method !== TwoFactorMethod::SMS) {
             return [];
         }
 
         try {
-            $hint = $this->twoFactor->sendCode($user, \Simtabi\Laranail\AuthKit\Enums\OneTimeCodePurpose::TwoFactorChallenge);
+            $hint = $this->twoFactor->sendCode($user, OneTimeCodePurpose::TwoFactorChallenge);
         } catch (Throwable) {
             // As on the password path: a recovery code still completes the challenge, and the
             // reason has already reached the application through `OneTimeCodeDeliveryFailed`.

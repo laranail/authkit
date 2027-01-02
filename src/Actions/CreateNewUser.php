@@ -5,11 +5,18 @@ declare(strict_types=1);
 namespace Simtabi\Laranail\AuthKit\Actions;
 
 use Illuminate\Validation\Rule;
+use Illuminate\Contracts\Events\Dispatcher;
+use Simtabi\Laranail\AuthKit\Support\Signup;
 use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Auth\Access\AuthorizationException;
+use Simtabi\Laranail\AuthKit\Events\UserRegistered;
+use Simtabi\Laranail\AuthKit\Enums\RegistrationPath;
 use Simtabi\Laranail\AuthKit\Support\UserModelResolver;
 use Simtabi\Laranail\AuthKit\Http\Requests\RegisterRequest;
 use Simtabi\Laranail\AuthKit\Services\UserProvisioningService;
 use Simtabi\Laranail\AuthKit\Contracts\UserValidationInterface;
+use Simtabi\Laranail\AuthKit\Contracts\ChosenPasswordsInterface;
+use Simtabi\Laranail\AuthKit\Contracts\RegistrationPolicyInterface;
 use Laravel\Fortify\Contracts\CreatesNewUsers as FortifyCreateNewUser;
 
 class CreateNewUser implements FortifyCreateNewUser
@@ -17,10 +24,10 @@ class CreateNewUser implements FortifyCreateNewUser
     public function __construct(
         private UserProvisioningService $provisioning,
         private UserValidationInterface $validation,
-        private \Illuminate\Contracts\Events\Dispatcher $events,
-        private \Simtabi\Laranail\AuthKit\Contracts\RegistrationPolicyInterface $registration,
-        private \Simtabi\Laranail\AuthKit\Contracts\ChosenPasswordsInterface $chosenPasswords,
-        private \Simtabi\Laranail\AuthKit\Support\Signup $signup,
+        private Dispatcher $events,
+        private RegistrationPolicyInterface $registration,
+        private ChosenPasswordsInterface $chosenPasswords,
+        private Signup $signup,
     ) {}
 
     /**
@@ -42,8 +49,8 @@ class CreateNewUser implements FortifyCreateNewUser
         // Asked before validation, so a closed registration says so rather than listing the
         // fields of a form that cannot succeed. 403, not 422: nothing the caller types will help.
         $email = isset($input['email']) && is_string($input['email']) ? $input['email'] : null;
-        if (! $this->registration->allows(\Simtabi\Laranail\AuthKit\Enums\RegistrationPath::Password, $email)) {
-            throw new \Illuminate\Auth\Access\AuthorizationException(__('laranail/authkit::messages.registration_closed'));
+        if (! $this->registration->allows(RegistrationPath::Password, $email)) {
+            throw new AuthorizationException(__('laranail/authkit::messages.registration_closed'));
         }
 
         $this->validation->validate(
@@ -66,7 +73,7 @@ class CreateNewUser implements FortifyCreateNewUser
 
         $this->chosenPasswords->record($user);
 
-        $this->events->dispatch(new \Simtabi\Laranail\AuthKit\Events\UserRegistered($user::class, (string) $user->getAuthIdentifier()));
+        $this->events->dispatch(new UserRegistered($user::class, (string) $user->getAuthIdentifier()));
 
         return $user;
     }

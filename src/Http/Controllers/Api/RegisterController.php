@@ -7,6 +7,7 @@ namespace Simtabi\Laranail\AuthKit\Http\Controllers\Api;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Auth\Events\Registered;
+use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Simtabi\Laranail\AuthKit\Contracts\LoginUserInterface;
 use Simtabi\Laranail\AuthKit\Contracts\IssueTokenForUserInterface;
@@ -17,7 +18,7 @@ class RegisterController extends AbstractRegisterController
 {
     public function __construct(
         private IssueTokenForUserInterface $issuer,
-        \Illuminate\Contracts\Events\Dispatcher $events,
+        Dispatcher $events,
     ) {
         parent::__construct($events);
     }

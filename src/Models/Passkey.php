@@ -6,10 +6,14 @@ namespace Simtabi\Laranail\AuthKit\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Laravel\Passkeys\Passkey as BasePasskey;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
+use Simtabi\Laranail\AuthKit\Support\EmailVerification;
 
 class Passkey extends BasePasskey
 {
+    use SoftDeletes;
+
     /** @return MorphTo<Model, $this> */
     public function user(): MorphTo
     {
@@ -45,7 +49,7 @@ class Passkey extends BasePasskey
     protected static function booted(): void
     {
         static::creating(static function (self $passkey): void {
-            \Simtabi\Laranail\AuthKit\Support\EmailVerification::assertVerified($passkey->passkeyable);
+            EmailVerification::assertVerified($passkey->passkeyable);
         });
     }
 }

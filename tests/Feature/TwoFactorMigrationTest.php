@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Database\QueryException;
 use Illuminate\Database\Schema\Blueprint;
 
 // The provider loads the two-factor migration, so the lazy refresh runs it against whatever
@@ -169,7 +170,7 @@ function statementFails(callable $statement): bool
         $statement();
 
         return false;
-    } catch (Illuminate\Database\QueryException) {
+    } catch (QueryException) {
         if ($savepoint) {
             $connection->statement('ROLLBACK TO SAVEPOINT authkit_expected_failure');
         }

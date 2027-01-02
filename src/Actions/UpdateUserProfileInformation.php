@@ -7,8 +7,10 @@ namespace Simtabi\Laranail\AuthKit\Actions;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Validation\ValidationException;
+use Simtabi\Laranail\AuthKit\Events\ProfileUpdated;
 use Simtabi\Laranail\AuthKit\Events\UsernameChanged;
 use Laravel\Fortify\Contracts\UpdatesUserProfileInformation;
 use Simtabi\Laranail\AuthKit\Contracts\EmailChangeInterface;
@@ -21,7 +23,7 @@ class UpdateUserProfileInformation implements UpdatesUserProfileInformation
     public function __construct(
         private UserValidationInterface $validation,
         private EmailChangeInterface $emailChange,
-        private \Illuminate\Contracts\Events\Dispatcher $events,
+        private Dispatcher $events,
         private UsernameHistoryInterface $usernames,
     ) {}
 
@@ -98,7 +100,7 @@ class UpdateUserProfileInformation implements UpdatesUserProfileInformation
             $user->forceFill($attributes)->save();
         });
 
-        $this->events->dispatch(new \Simtabi\Laranail\AuthKit\Events\ProfileUpdated($user::class, (string) $user->getAuthIdentifier()));
+        $this->events->dispatch(new ProfileUpdated($user::class, (string) $user->getAuthIdentifier()));
 
         if ($usernameChanges) {
             $this->events->dispatch(new UsernameChanged(

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Support\Str;
 use Workbench\App\Models\User;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Facades\Exceptions;
@@ -98,12 +99,12 @@ it('turns the breach check off from the store, and keeps it on when the config o
 });
 
 it('still checks a new password against breaches when the config omits the setting', function (): void {
-    Illuminate\Support\Facades\Http::fake(['api.pwnedpasswords.com/*' => Illuminate\Support\Facades\Http::response('')]);
+    Http::fake(['api.pwnedpasswords.com/*' => Http::response('')]);
     config(['laranail.authkit.passwords' => ['policy' => 'nist']]);
 
     Validator::make(['password' => Str::random(20)], ['password' => AuthKit::passwordRules()])->passes();
 
-    Illuminate\Support\Facades\Http::assertSent(static fn ($request): bool => str_contains($request->url(), 'api.pwnedpasswords.com'));
+    Http::assertSent(static fn ($request): bool => str_contains($request->url(), 'api.pwnedpasswords.com'));
 });
 
 it('clamps a stored value to the setting\'s bounds', function (): void {

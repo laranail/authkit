@@ -46,7 +46,8 @@ final readonly class TokenContinuity implements TokenContinuityInterface
 
             // Without a row the predecessor never made a request, so it has been idle since issue.
             $connection->table($table)->updateOrInsert(['credential_key' => SessionStates::namedTokenKey($nextTokenId)], [
-                'account_key'    => $this->accounts->for($user, (string) $this->config->get('laranail.authkit.guard', 'web')),
+                'account_key' => $this->accounts->for($user, (string) $this->config->get('laranail.authkit.guard', 'web')),
+                ...$this->accounts->morph($user),
                 'started_at'     => (int) ($row->started_at ?? $issued),
                 'last_active_at' => (int) ($row->last_active_at ?? min(now()->getTimestamp(), $issued)),
                 'locked_at'      => $row->locked_at ?? null,

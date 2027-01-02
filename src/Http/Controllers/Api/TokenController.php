@@ -9,6 +9,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Database\Eloquent\Model;
+use Laravel\Sanctum\PersonalAccessToken;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Simtabi\Laranail\AuthKit\Events\TokensRevoked;
@@ -76,7 +77,7 @@ final class TokenController
         return response()->json(['status' => 'success', 'data' => ['revoked' => $revoked]]);
     }
 
-    /** @return MorphMany<\Laravel\Sanctum\PersonalAccessToken, covariant Model> */
+    /** @return MorphMany<PersonalAccessToken, covariant Model> */
     private function tokens(Authenticatable&Model $user): MorphMany
     {
         if (! method_exists($user, 'tokens')) {

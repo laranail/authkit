@@ -6,6 +6,7 @@ use Workbench\App\Models\User;
 use Simtabi\Laranail\AuthKit\Events;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Contracts\Auth\Authenticatable;
 use Simtabi\Laranail\AuthKit\Enums\TwoFactorMethod;
 use Simtabi\Laranail\AuthKit\Services\OneTimeCodes;
 use Simtabi\Laranail\AuthKit\Support\DestinationMask;
@@ -13,6 +14,8 @@ use Simtabi\Laranail\AuthKit\Enums\OneTimeCodePurpose;
 use Simtabi\Laranail\AuthKit\Actions\SendTwoFactorCode;
 use Simtabi\Laranail\AuthKit\Notifications\OneTimeCode;
 use Simtabi\Laranail\AuthKit\Services\OneTimeCodeIdentity;
+use Simtabi\Laranail\AuthKit\Enums\OneTimeCodeDeliveryFailure;
+use Simtabi\Laranail\AuthKit\Contracts\OneTimeCodeChannelInterface;
 use Simtabi\Laranail\AuthKit\Exceptions\OneTimeCodeDeliveryException;
 use Simtabi\Laranail\AuthKit\Contracts\OneTimeCodeChannelRegistryInterface;
 
@@ -86,16 +89,16 @@ it('leaves no live code behind when the transport refuses', function (): void {
 
     $user = User::factory()->create(['email' => 'ama@example.com']);
 
-    app(OneTimeCodeChannelRegistryInterface::class)->register('mail', new class implements Simtabi\Laranail\AuthKit\Contracts\OneTimeCodeChannelInterface
+    app(OneTimeCodeChannelRegistryInterface::class)->register('mail', new class implements OneTimeCodeChannelInterface
     {
         public function send(
-            Illuminate\Contracts\Auth\Authenticatable $user,
+            Authenticatable $user,
             string $destination,
             string $code,
             int $expiresInMinutes,
             OneTimeCodePurpose $purpose,
         ): void {
-            throw OneTimeCodeDeliveryException::because(Simtabi\Laranail\AuthKit\Enums\OneTimeCodeDeliveryFailure::TransportFailed);
+            throw OneTimeCodeDeliveryException::because(OneTimeCodeDeliveryFailure::TransportFailed);
         }
     });
 

@@ -6,6 +6,7 @@ namespace Simtabi\Laranail\AuthKit\Services;
 
 use NoDiscard;
 use Throwable;
+use Illuminate\Http\Client\Factory;
 use Simtabi\Laranail\AuthKit\Contracts\TurnstileInterface;
 
 class Turnstile implements TurnstileInterface
@@ -13,7 +14,7 @@ class Turnstile implements TurnstileInterface
     public function __construct(
         protected string $url,
         protected string $secretKey,
-        private \Illuminate\Http\Client\Factory $http,
+        private Factory $http,
     ) {}
 
     #[NoDiscard('a verification result that is not acted on lets the request through')]

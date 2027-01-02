@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Auth\Events\Verified;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Event;
 use Workbench\App\Models\VerifyingUser;
 use Illuminate\Support\Facades\Notification;
@@ -107,7 +108,7 @@ it('verifies without claiming: the account keeps its password', function (): voi
     $this->withToken($this->token)->postJson('api/auth/email/verification-code')->assertStatus(202);
     $this->withToken($this->token)->postJson('api/auth/email/verify/code', ['code' => sentVerificationCode()])->assertOk();
 
-    expect(Illuminate\Support\Facades\Hash::check(TestCredentials::password(), $this->user->fresh()->password))->toBeTrue();
+    expect(Hash::check(TestCredentials::password(), $this->user->fresh()->password))->toBeTrue();
 });
 
 it('sends nothing to an address that is already verified', function (): void {

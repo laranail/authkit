@@ -12,6 +12,7 @@ use Laravel\Sanctum\SanctumServiceProvider;
 use Orchestra\Testbench\TestCase as BaseTestCase;
 use Simtabi\Laranail\Otp\Providers\OtpServiceProvider;
 use Simtabi\Laranail\AuthKit\Providers\AuthKitServiceProvider;
+use Simtabi\Laranail\Password\Providers\PasswordServiceProvider;
 
 abstract class TestCase extends BaseTestCase
 {
@@ -85,7 +86,7 @@ abstract class TestCase extends BaseTestCase
             // registers its provider. A database migrated once per process (MySQL, MariaDB,
             // PostgreSQL, a SQLite file) is migrated by whichever test touches it first, so the
             // table comes from here rather than from that file's provider.
-            dirname((string) new ReflectionClass(\Simtabi\Laranail\Password\Providers\PasswordServiceProvider::class)->getFileName(), 3) . '/database/migrations',
+            dirname((string) new ReflectionClass(PasswordServiceProvider::class)->getFileName(), 3) . '/database/migrations',
         ]);
     }
 }

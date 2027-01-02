@@ -2,9 +2,12 @@
 
 declare(strict_types=1);
 
+use Illuminate\Http\Request;
 use Workbench\App\Models\User;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Testing\TestResponse;
 use Illuminate\Validation\ValidationException;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Simtabi\Laranail\AuthKit\Contracts\DeleteUserInterface;
 use Simtabi\Laranail\Package\Tools\Testing\TestCredentials;
 use Simtabi\Laranail\AuthKit\Contracts\AccountLockoutInterface;
@@ -37,7 +40,7 @@ function locked(): bool
     return app(AccountLockoutInterface::class)->retryAfter(test()->user->fresh(), 'web') > 0;
 }
 
-function changePasswordFrom(string $current): Illuminate\Testing\TestResponse
+function changePasswordFrom(string $current): TestResponse
 {
     $next = TestCredentials::password('next');
 
@@ -72,7 +75,7 @@ it('counts a wrong password toward the lockout when deleting the account', funct
     foreach (range(1, 3) as $attempt) {
         try {
             $delete->execute($this->user->fresh(), TestCredentials::password('wrong'));
-        } catch (ValidationException|TooManyRequestsHttpException|Illuminate\Http\Exceptions\HttpResponseException) {
+        } catch (ValidationException|TooManyRequestsHttpException|HttpResponseException) {
         }
     }
 
@@ -104,7 +107,7 @@ it('counts a wrong password toward the lockout when enrolling a second factor', 
 
 it('counts a wrong password toward the lockout when linking a provider', function (): void {
     foreach (range(1, 3) as $attempt) {
-        $request = Illuminate\Http\Request::create('/account/connections', 'POST', ['password' => TestCredentials::password('wrong')]);
+        $request = Request::create('/account/connections', 'POST', ['password' => TestCredentials::password('wrong')]);
 
         try {
             app(IdentityLinkingInterface::class)->issueIntent($request, $this->user->fresh(), 'web', 'github');

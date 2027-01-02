@@ -6,6 +6,7 @@ use Workbench\App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Validation\ValidationException;
@@ -17,6 +18,7 @@ use Simtabi\Laranail\AuthKit\Contracts\DeleteUserInterface;
 use Simtabi\Laranail\Package\Tools\Testing\TestCredentials;
 use Simtabi\Laranail\AuthKit\Contracts\TokenIssuerInterface;
 use Simtabi\Laranail\AuthKit\Contracts\TokenIssuerRegistryInterface;
+use Simtabi\Laranail\AuthKit\Http\Controllers\Api\DeleteAccountController;
 
 class SoftDeletedAccountUser extends User
 {
@@ -226,8 +228,8 @@ it('does not remove a different populations password reset with the same email',
 });
 
 it('invalidates the current session when the controller is used with stateful authentication', function (): void {
-    Illuminate\Support\Facades\Route::middleware(['web', 'auth:web'])
-        ->delete('/stateful-account-deletion', Simtabi\Laranail\AuthKit\Http\Controllers\Api\DeleteAccountController::class);
+    Route::middleware(['web', 'auth:web'])
+        ->delete('/stateful-account-deletion', DeleteAccountController::class);
     $csrf = bin2hex(random_bytes(20));
     $this->actingAs($this->user, 'web')->withSession(['private-marker' => 'present', '_token' => $csrf])
         ->deleteJson('/stateful-account-deletion', ['password' => $this->password])->assertNoContent()

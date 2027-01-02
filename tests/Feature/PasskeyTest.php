@@ -8,8 +8,11 @@ use Workbench\App\Models\User;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 use Laravel\Fortify\Contracts\PasskeyUser;
+use Laravel\Passkeys\Actions\VerifyPasskey;
 use Simtabi\Laranail\AuthKit\Models\Passkey;
 use Laravel\Passkeys\PasskeysServiceProvider;
+use Laravel\Passkeys\Exceptions\InvalidPasskeyException;
+use Simtabi\Laranail\AuthKit\Actions\VerifyOwnedPasskey;
 use Simtabi\Laranail\AuthKit\Tests\Support\FortifyRoutes;
 use Laravel\Passkeys\Http\Controllers\PasskeyLoginController;
 use Simtabi\Laranail\AuthKit\Providers\AuthKitServiceProvider;
@@ -159,15 +162,15 @@ it('refuses another model\'s passkey with the same id at sign-in and confirmatio
     $other = (new OtherPasskeyOwner)->newFromBuilder($user->getAttributes());
     $passkey = (new Passkey)->forceFill(['passkeyable_type' => $other->getMorphClass(), 'passkeyable_id' => $user->getKey()]);
     $passkey->setRelation('user', User::query()->getModel()->newFromBuilder($user->getAttributes()));
-    $verify = app(Laravel\Passkeys\Actions\VerifyPasskey::class);
+    $verify = app(VerifyPasskey::class);
 
     expect(fn () => $verify->ensurePasskeyBelongsToUser($passkey, $user))
-        ->toThrow(Laravel\Passkeys\Exceptions\InvalidPasskeyException::class);
+        ->toThrow(InvalidPasskeyException::class);
 
     $passkey->setRelation('user', $user);
 
-    expect(fn () => (new Simtabi\Laranail\AuthKit\Actions\VerifyOwnedPasskey(OtherPasskeyOwner::class))->ensurePasskeyBelongsToUser($passkey, null))
-        ->toThrow(Laravel\Passkeys\Exceptions\InvalidPasskeyException::class)
+    expect(fn () => (new VerifyOwnedPasskey(OtherPasskeyOwner::class))->ensurePasskeyBelongsToUser($passkey, null))
+        ->toThrow(InvalidPasskeyException::class)
         ->and(app(PasskeyLoginController::class))
         ->toBeInstanceOf(Simtabi\Laranail\AuthKit\Http\Controllers\PasskeyLoginController::class);
 });

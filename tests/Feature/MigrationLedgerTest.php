@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Database\Schema\Blueprint;
+use Simtabi\Laranail\AuthKit\Models\User;
 
 /**
  * Two migrations decide what their `down()` may destroy by asking which migrations have run, and
@@ -145,7 +146,7 @@ it('drops the token table it made, and does not read its own row as Sanctum\'s',
  * Both connections hold a table of this name, so a migration that ignores the connection still
  * finds one to alter and silently changes the wrong database rather than erroring.
  */
-final class SecondDatabaseUser extends Simtabi\Laranail\AuthKit\Models\User
+final class SecondDatabaseUser extends User
 {
     protected $connection = 'authkit_second';
 
@@ -153,7 +154,7 @@ final class SecondDatabaseUser extends Simtabi\Laranail\AuthKit\Models\User
 }
 
 /** A user model on a table of its own, to show the table is not the literal 'users'. */
-final class OtherTableUser extends Simtabi\Laranail\AuthKit\Models\User
+final class OtherTableUser extends User
 {
     protected $table = 'authkit_accounts';
 }

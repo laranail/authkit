@@ -6,6 +6,7 @@ namespace Simtabi\Laranail\AuthKit\Http\Middleware;
 
 use Closure;
 use Illuminate\Http\Request;
+use Psr\Log\LoggerInterface;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -28,7 +29,7 @@ final class DeprecatedTwoFactorAlias
 
     public function __construct(
         private readonly RequireTwoFactorAuthentication $middleware,
-        private \Psr\Log\LoggerInterface $logger,
+        private LoggerInterface $logger,
     ) {}
 
     /** @internal Lets a test observe the once-per-process warning again. */

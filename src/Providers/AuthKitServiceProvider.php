@@ -32,6 +32,7 @@ use Simtabi\Laranail\Package\Tools\Package;
 use Illuminate\Contracts\Auth\StatefulGuard;
 use Laravel\Fortify\Actions\ConfirmPassword;
 use Simtabi\Laranail\AuthKit\Models\Passkey;
+use Simtabi\Laranail\AuthKit\Support\Signup;
 use Simtabi\Laranail\AuthKit\Support\AuthKit;
 use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Contracts\Auth\Authenticatable;
@@ -40,8 +41,10 @@ use Illuminate\Auth\Middleware\RequirePassword;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Events\MigrationStarted;
 use Simtabi\Laranail\AuthKit\Support\AccountKey;
+use Simtabi\Laranail\AuthKit\Support\Onboarding;
 use Illuminate\Contracts\Routing\ResponseFactory;
 use Simtabi\Laranail\AuthKit\Enums\PolicySetting;
+use Simtabi\Laranail\AuthKit\Support\AccountData;
 use Illuminate\Contracts\Notifications\Dispatcher;
 use Illuminate\Http\Client\Factory as HttpFactory;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -68,6 +71,7 @@ use Simtabi\Laranail\Package\Tools\Listeners\GuardMigrations;
 use Illuminate\Contracts\Events\Dispatcher as EventDispatcher;
 use Illuminate\Contracts\Config\Repository as ConfigRepository;
 use Simtabi\Laranail\AuthKit\Http\Middleware\AuthorizeForGuard;
+use Simtabi\Laranail\AuthKit\Http\Middleware\RequireOnboarding;
 use Simtabi\Laranail\AuthKit\Support\PasswordConfirmationStamp;
 use Simtabi\Laranail\AuthKit\Http\Middleware\EndOverAgeSessions;
 use Simtabi\Laranail\AuthKit\Http\Middleware\RequireTokenAbility;
@@ -171,6 +175,10 @@ class AuthKitServiceProvider extends PackageServiceProvider
                 paths: ['database/migrations/security-questions' => database_path(path: 'migrations')],
                 tag: 'laranail::authkit-security-question-migrations',
             )
+            ->publish(
+                paths: ['database/migrations/accountable-upgrade' => database_path(path: 'migrations')],
+                tag: 'laranail::authkit-accountable-upgrade-migrations',
+            )
             // Publish-only, unlike the migration tags above: it alters the application's users table, so it
             // runs only once the application has chosen to publish it. loadPackageMigrations()
             // deliberately leaves this directory out. The username history table is not here -- that one is
@@ -228,9 +236,9 @@ class AuthKitServiceProvider extends PackageServiceProvider
         });
         $this->app->singleton(Services\TwoFactorAuthentication::class);
         // Declarations made once while the application boots, not per-request state.
-        $this->app->singleton(\Simtabi\Laranail\AuthKit\Support\Signup::class);
-        $this->app->singleton(\Simtabi\Laranail\AuthKit\Support\Onboarding::class);
-        $this->app->singleton(\Simtabi\Laranail\AuthKit\Support\AccountData::class);
+        $this->app->singleton(Signup::class);
+        $this->app->singleton(Onboarding::class);
+        $this->app->singleton(AccountData::class);
 
         $this->app->bind(abstract: Contracts\AttemptEmailPasswordLoginInterface::class, concrete: Actions\AttemptEmailPasswordLogin::class);
         $this->app->bind(abstract: Contracts\CheckEmailExistsInterface::class, concrete: Actions\CheckEmailExists::class);
@@ -339,6 +347,7 @@ class AuthKitServiceProvider extends PackageServiceProvider
                 $app->make(Dispatcher::class),
                 $app->make(Contracts\AccountLockoutInterface::class),
                 $checks,
+                $app->make(AccountKey::class),
             );
         });
     }
@@ -491,7 +500,7 @@ class AuthKitServiceProvider extends PackageServiceProvider
 
         $router = $this->app->make('router');
 
-        $router->aliasMiddleware(\Simtabi\Laranail\AuthKit\Http\Middleware\RequireOnboarding::ALIAS, \Simtabi\Laranail\AuthKit\Http\Middleware\RequireOnboarding::class);
+        $router->aliasMiddleware(RequireOnboarding::ALIAS, RequireOnboarding::class);
         $router->aliasMiddleware(
             self::TWO_FACTOR_MIDDLEWARE,
             RequireTwoFactorAuthentication::class,
@@ -653,6 +662,7 @@ class AuthKitServiceProvider extends PackageServiceProvider
             $this->packagePath('database/migrations/two-factor'),
             $this->packagePath('database/migrations/two-factor-upgrade'),
             $this->packagePath('database/migrations/security-questions'),
+            $this->packagePath('database/migrations/accountable-upgrade'),
             $this->packagePath('database/migrations/tokens'),
         ]);
     }

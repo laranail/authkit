@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\Route;
 use Laravel\Sanctum\PersonalAccessToken;
 use Illuminate\Auth\Events\OtherDeviceLogout;
 use Simtabi\Laranail\AuthKit\Events\SessionLoggedOut;
+use Simtabi\Laranail\AuthKit\Contracts\LogoutUserInterface;
 use Simtabi\Laranail\Package\Tools\Testing\TestCredentials;
 use Simtabi\Laranail\AuthKit\Http\Requests\UpdatePasswordRequest;
 use Simtabi\Laranail\AuthKit\Http\Controllers\AbstractLogoutController;
@@ -187,7 +188,7 @@ it('ends the cookie session when a first-party client logs out through the token
     request()->setLaravelSession(app('session.store'));
     $this->actingAs($this->webUser, 'web');
 
-    app(Simtabi\Laranail\AuthKit\Contracts\LogoutUserInterface::class)->execute('sanctum');
+    app(LogoutUserInterface::class)->execute('sanctum');
 
     expect(auth('web')->check())->toBeFalse();
 });

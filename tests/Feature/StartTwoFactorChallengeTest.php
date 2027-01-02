@@ -6,6 +6,7 @@ use Workbench\App\Models\User;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Notification;
 use Simtabi\Laranail\AuthKit\Enums\TwoFactorMethod;
+use Simtabi\Laranail\AuthKit\Notifications\OneTimeCode;
 use Simtabi\Laranail\Package\Tools\Testing\TestCredentials;
 use Simtabi\Laranail\AuthKit\Actions\StartTwoFactorChallenge;
 
@@ -61,7 +62,7 @@ it('issues a challenge the challenge endpoint accepts', function (): void {
     $started = app(StartTwoFactorChallenge::class)->execute($user, 'web');
 
     $code = null;
-    Notification::assertSentOnDemand(Simtabi\Laranail\AuthKit\Notifications\OneTimeCode::class, function ($notification) use (&$code): bool {
+    Notification::assertSentOnDemand(OneTimeCode::class, function ($notification) use (&$code): bool {
         $code = $notification->code;
 
         return true;

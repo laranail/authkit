@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Http\Request;
 use Laravel\Sanctum\HasApiTokens;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Facades\Hash;
@@ -9,7 +10,10 @@ use Illuminate\Support\Facades\Route;
 use Workbench\App\Models\VerifyingUser;
 use Laravel\Sanctum\PersonalAccessToken;
 use Laravel\Fortify\Contracts\PasskeyUser;
+use Illuminate\Contracts\Events\Dispatcher;
+use Illuminate\Contracts\Auth\StatefulGuard;
 use Illuminate\Support\Facades\Notification;
+use Simtabi\Laranail\AuthKit\Support\AuthKit;
 use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Validation\ValidationException;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -160,7 +164,7 @@ it('sends a registrant of the class without the contract to the verification not
     Route::get('/verify-notice', static fn (): string => 'notice')->name('verification.notice');
     Route::getRoutes()->refreshNameLookups();
 
-    $controller = new class(app(Illuminate\Contracts\Events\Dispatcher::class)) extends AbstractRegisterController
+    $controller = new class(app(Dispatcher::class)) extends AbstractRegisterController
     {
         public function afterRegistration(Illuminate\Contracts\Auth\Authenticatable $user): mixed
         {
@@ -178,7 +182,7 @@ it('sends and follows a verification link through the class without the contract
     $this->postJson('api/auth/email/verification-notification')->assertOk();
     Notification::assertSentTimes(VerifyEmail::class, 1);
 
-    $this->getJson(URL::temporarySignedRoute(Simtabi\Laranail\AuthKit\Support\AuthKit::apiRouteNamePrefix() . 'verification.verify', now()->addHour(), [
+    $this->getJson(URL::temporarySignedRoute(AuthKit::apiRouteNamePrefix() . 'verification.verify', now()->addHour(), [
         'id' => $this->user->getKey(), 'hash' => sha1((string) $this->user->email),
     ]))->assertOk();
 
@@ -198,12 +202,12 @@ it('resends the link from the sign-in and reset traits through the class without
             $this->assertAddressIsProven($user);
         }
 
-        protected function guard(): Illuminate\Contracts\Auth\StatefulGuard
+        protected function guard(): StatefulGuard
         {
             return auth('web');
         }
 
-        protected function credentials(Illuminate\Http\Request $request): array
+        protected function credentials(Request $request): array
         {
             return [];
         }

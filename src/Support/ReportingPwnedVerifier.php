@@ -6,6 +6,7 @@ namespace Simtabi\Laranail\AuthKit\Support;
 
 use Exception;
 use Psr\Log\LoggerInterface;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Stringable;
 use Illuminate\Http\Client\Factory;
 use Illuminate\Contracts\Config\Repository;
@@ -31,7 +32,7 @@ final class ReportingPwnedVerifier extends NotPwnedVerifier
     /**
      * @param string $hashPrefix
      *
-     * @return \Illuminate\Support\Collection<int, non-falsy-string>
+     * @return Collection<int, non-falsy-string>
      */
     protected function search($hashPrefix)
     {

@@ -7,6 +7,22 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- `accountable_type` and `accountable_id` on the lockout, session-state, login-attempt,
+  username-history and security-answer tables, so a row names the account it belongs to. Rows written
+  before the upgrade, and lockouts of identifiers that match no account, keep them null.
+- Soft deletes on the login-attempt, username-history, security-answer and passkey tables. A removed
+  passkey or replaced answer is kept, and ignored. Deleting or claiming an account still removes
+  every row for good, as do the retention prunes.
+
+### Changed
+
+- Run `php artisan migrate` when upgrading. The sign-in, lockout and session features read the new
+  columns. An application that set `run_migrations` to `false` publishes
+  `laranail::authkit-accountable-upgrade-migrations` first.
+- The tables above now link their rows to a user id, where they held only digests before.
+
 ## [0.7.0] - 2027-01-05
 
 ### Security

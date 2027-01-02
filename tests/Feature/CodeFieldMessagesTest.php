@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Workbench\App\Models\User;
 use Illuminate\Support\Facades\Validator;
+use Simtabi\Laranail\AuthKit\Services\OneTimeCodes;
 use Simtabi\Laranail\AuthKit\Services\TwoFactorAuthentication;
 
 /**
@@ -40,7 +41,7 @@ it('keeps the proof bound a list of plain strings', function (): void {
 it('keeps the delivered code rules on the configured length', function (): void {
     config(['laranail.authkit.one_time_codes.length' => 8]);
 
-    $rules = app(Simtabi\Laranail\AuthKit\Services\OneTimeCodes::class)->validationRules();
+    $rules = app(OneTimeCodes::class)->validationRules();
 
     expect($rules)->each->toBeString()
         ->and(messageFor($rules, '1234567'))->toBe('The code field must be at least 8 characters.');

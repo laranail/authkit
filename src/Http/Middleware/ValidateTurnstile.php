@@ -6,13 +6,15 @@ namespace Simtabi\Laranail\AuthKit\Http\Middleware;
 
 use Closure;
 use Illuminate\Http\Request;
+use Illuminate\Contracts\Config\Repository;
+use Illuminate\Contracts\Validation\Factory;
 use Simtabi\Laranail\AuthKit\Support\AuthKit;
 
 class ValidateTurnstile
 {
     public function __construct(
-        private \Illuminate\Contracts\Config\Repository $config,
-        private \Illuminate\Contracts\Validation\Factory $validator,
+        private Repository $config,
+        private Factory $validator,
     ) {}
 
     public function handle(Request $request, Closure $next): mixed

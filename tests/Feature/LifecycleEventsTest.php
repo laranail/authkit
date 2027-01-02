@@ -9,6 +9,7 @@ use Simtabi\Laranail\AuthKit\Events;
 use Illuminate\Support\Facades\Event;
 use Simtabi\Laranail\AuthKit\Actions;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Validation\ValidationException;
 use Simtabi\Laranail\Package\Tools\Testing\TestCredentials;
 use Simtabi\Laranail\AuthKit\Services\TwoFactorAuthentication;
@@ -86,7 +87,7 @@ it('reports password changes only after valid current password proof', function 
     Event::assertDispatched(Events\PasswordUpdated::class, fn ($event) => $event->operation === 'update' && $event->userId === (string) $user->getKey());
 });
 
-class AuditedVerifiedUser extends User implements Illuminate\Contracts\Auth\MustVerifyEmail
+class AuditedVerifiedUser extends User implements MustVerifyEmail
 {
     protected $table = 'users';
 }

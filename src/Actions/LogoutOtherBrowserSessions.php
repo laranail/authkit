@@ -4,19 +4,22 @@ declare(strict_types=1);
 
 namespace Simtabi\Laranail\AuthKit\Actions;
 
+use Illuminate\Http\Request;
+use Illuminate\Contracts\Auth\Factory;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Simtabi\Laranail\AuthKit\Support\AccountKey;
 use Simtabi\Laranail\AuthKit\Support\ActiveGuard;
 use Simtabi\Laranail\AuthKit\Contracts\BrowserSessionsInterface;
+use Simtabi\Laranail\AuthKit\Contracts\PasswordNormalizerInterface;
 use Simtabi\Laranail\AuthKit\Contracts\LogoutOtherBrowserSessionsInterface;
 
 class LogoutOtherBrowserSessions implements LogoutOtherBrowserSessionsInterface
 {
     public function __construct(
         private readonly BrowserSessionsInterface $sessions,
-        private \Illuminate\Contracts\Auth\Factory $auth,
-        private \Illuminate\Http\Request $request,
-        private \Simtabi\Laranail\AuthKit\Contracts\PasswordNormalizerInterface $passwords,
+        private Factory $auth,
+        private Request $request,
+        private PasswordNormalizerInterface $passwords,
         private ActiveGuard $activeGuard,
         private AccountKey $accounts,
     ) {}

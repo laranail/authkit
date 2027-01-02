@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Workbench\App\Models\User;
 use Laravel\Fortify\RecoveryCode;
+use Laravel\Fortify\Contracts\TwoFactorAuthenticationProvider;
 use Simtabi\Laranail\AuthKit\Services\TwoFactorAuthentication;
 
 /**
@@ -35,7 +36,7 @@ it('reads a list a Fortify-written column holds', function (): void {
 
 it('resumes a secret Fortify wrote with encrypt()', function (): void {
     $user = User::factory()->create(['email_verified_at' => now()]);
-    $secret = app(Laravel\Fortify\Contracts\TwoFactorAuthenticationProvider::class)->generateSecretKey(32);
+    $secret = app(TwoFactorAuthenticationProvider::class)->generateSecretKey(32);
 
     $user->forceFill([
         'two_factor_secret'       => encrypt($secret),

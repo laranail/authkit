@@ -6,6 +6,7 @@ use Workbench\App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Event;
+use Simtabi\Laranail\AuthKit\Tests\TestCase;
 use Simtabi\Laranail\AuthKit\Events\TokensRevoked;
 use Simtabi\Laranail\Package\Tools\Testing\TestCredentials;
 
@@ -23,7 +24,7 @@ trait AccountApiEnvironment
 uses(AccountApiEnvironment::class);
 
 /** Send the next request as this token: the guard keeps the first user it resolved otherwise. */
-function asToken(Simtabi\Laranail\AuthKit\Tests\TestCase $test, string $token): Simtabi\Laranail\AuthKit\Tests\TestCase
+function asToken(TestCase $test, string $token): TestCase
 {
     app('auth')->forgetGuards();
 

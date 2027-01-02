@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Workbench\App\Models\User;
+use Illuminate\Support\Facades\DB;
 use Simtabi\Laranail\AuthKit\Tests\Support\CountingHasher;
 use Simtabi\Laranail\Package\Tools\Testing\TestCredentials;
 
@@ -31,7 +32,7 @@ it('spends a password hash on an address that has no account, as on one that has
 
 it('spends a password hash on an account that has no password', function (): void {
     // Past the model's `hashed` cast, which would hash an empty string.
-    Illuminate\Support\Facades\DB::table('users')->where('id', $this->user->id)->update(['password' => '']);
+    DB::table('users')->where('id', $this->user->id)->update(['password' => '']);
 
     expect(hashOperations('ama@example.com'))->toBe(1);
 });

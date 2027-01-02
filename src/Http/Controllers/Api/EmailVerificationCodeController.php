@@ -9,6 +9,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Auth\Events\Verified;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Contracts\Events\Dispatcher;
+use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Validation\ValidationException;
 use Simtabi\Laranail\AuthKit\Enums\TwoFactorMethod;
@@ -96,12 +97,12 @@ final class EmailVerificationCodeController
         return $this->verified('email_verified');
     }
 
-    private function verifiable(Request $request): MustVerifyEmail&\Illuminate\Contracts\Auth\Authenticatable
+    private function verifiable(Request $request): MustVerifyEmail&Authenticatable
     {
         // The class that carries the contract, which may not be the signed-in one.
         $user = EmailVerification::subject($this->authenticatedUser($request));
 
-        abort_unless($user instanceof \Illuminate\Contracts\Auth\Authenticatable, 404);
+        abort_unless($user instanceof Authenticatable, 404);
 
         return $user;
     }

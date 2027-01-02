@@ -10,6 +10,7 @@ use Simtabi\Laranail\AuthKit\Notifications\OneTimeCode;
 use Simtabi\Laranail\AuthKit\Services\OneTimeCodeIdentity;
 use Simtabi\Laranail\Package\Tools\Testing\TestCredentials;
 use Simtabi\Laranail\AuthKit\Contracts\OneTimeCodesInterface;
+use Simtabi\Laranail\AuthKit\Contracts\AccountLockoutInterface;
 use Simtabi\Laranail\AuthKit\Contracts\ChosenPasswordsInterface;
 use Simtabi\Laranail\AuthKit\Tests\Fixtures\FixedPasswordOrigin;
 
@@ -108,7 +109,7 @@ it('never feeds the account lockout with a wrong code', function (): void {
         $this->withToken($this->token)->postJson('api/auth/user/confirm-password', ['code' => $code === '000000' ? '111111' : '000000']);
     }
 
-    expect(app(Simtabi\Laranail\AuthKit\Contracts\AccountLockoutInterface::class)->retryAfter($this->user, 'web'))->toBe(0);
+    expect(app(AccountLockoutInterface::class)->retryAfter($this->user, 'web'))->toBe(0);
 });
 
 it('still confirms with the password, as before', function (): void {

@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace Simtabi\Laranail\AuthKit\Tests\Fixtures;
 
-use SensitiveParameter;
 use Illuminate\Contracts\Auth\Authenticatable;
-use Simtabi\Laranail\AuthKit\Enums\OneTimeCodePurpose;
+use SensitiveParameter;
 use Simtabi\Laranail\AuthKit\Contracts\OneTimeCodeChannelInterface;
+use Simtabi\Laranail\AuthKit\Enums\OneTimeCodePurpose;
 
 final class SmsChannel implements OneTimeCodeChannelInterface
 {

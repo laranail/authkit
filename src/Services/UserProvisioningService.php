@@ -6,8 +6,10 @@ namespace Simtabi\Laranail\AuthKit\Services;
 
 use Illuminate\Support\Str;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Contracts\Hashing\Hasher;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Simtabi\Laranail\AuthKit\Support\UserModelResolver;
+use Simtabi\Laranail\AuthKit\Contracts\PasswordNormalizerInterface;
 
 /**
  * Creates and updates the user record itself.
@@ -25,8 +27,8 @@ use Simtabi\Laranail\AuthKit\Support\UserModelResolver;
 class UserProvisioningService
 {
     public function __construct(
-        private \Illuminate\Contracts\Hashing\Hasher $hasher,
-        private \Simtabi\Laranail\AuthKit\Contracts\PasswordNormalizerInterface $passwords,
+        private Hasher $hasher,
+        private PasswordNormalizerInterface $passwords,
     ) {}
 
     /**

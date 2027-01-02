@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Workbench\App\Models\User;
+use Illuminate\Testing\TestResponse;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -34,7 +35,7 @@ beforeEach(function (): void {
     $this->user = User::factory()->create(['email' => 'ama@example.com']);
 });
 
-function startPasswordless(string $email): Illuminate\Testing\TestResponse
+function startPasswordless(string $email): TestResponse
 {
     return test()->postJson('api/auth/passwordless/start', ['email' => $email, 'channel' => 'email']);
 }

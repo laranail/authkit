@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Route;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Contracts\Config\Repository;
+use Illuminate\Contracts\Events\Dispatcher;
 use Simtabi\Laranail\AuthKit\Support\AuthKit;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Simtabi\Laranail\AuthKit\Support\EmailVerification;
@@ -19,7 +20,7 @@ use Laravel\Fortify\Contracts\CreatesNewUsers as FortifyCreateNewUser;
 abstract class AbstractRegisterController extends AbstractAuthController
 {
     public function __construct(
-        protected \Illuminate\Contracts\Events\Dispatcher $events,
+        protected Dispatcher $events,
     ) {}
 
     public function store(

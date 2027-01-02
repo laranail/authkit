@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace Simtabi\Laranail\AuthKit\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Http\JsonResponse;
 use Simtabi\Laranail\AuthKit\Support\AuthKit;
 use Simtabi\Laranail\AuthKit\Enums\AuthStatus;
 use Simtabi\Laranail\AuthKit\Support\AuthResult;
 use Simtabi\Laranail\AuthKit\Contracts\LoginUserInterface;
+use Simtabi\Laranail\AuthKit\Contracts\AccountLockoutInterface;
 use Simtabi\Laranail\AuthKit\Contracts\AttemptEmailPasswordLoginInterface;
 use Simtabi\Laranail\AuthKit\Http\Requests\AttemptEmailPasswordLoginRequest;
 
@@ -99,7 +101,7 @@ abstract class AbstractAttemptEmailPasswordLoginController extends AbstractAuthC
             ->withErrors(provider: [$field => __('laranail/authkit::messages.email_unconfirmed')]);
     }
 
-    protected function unconfirmedResponse(AuthResult $result): \Illuminate\Http\JsonResponse
+    protected function unconfirmedResponse(AuthResult $result): JsonResponse
     {
         // 403, as the framework's `verified` middleware answers for an unproven address, and for
         // the same reason: the credentials were accepted and the one thing missing is the proof.
@@ -126,7 +128,7 @@ abstract class AbstractAttemptEmailPasswordLoginController extends AbstractAuthC
         ]);
     }
 
-    protected function lockedResponse(AuthResult $result): \Illuminate\Http\JsonResponse
+    protected function lockedResponse(AuthResult $result): JsonResponse
     {
         $untilReset = $this->lockedUntilReset($result);
 
@@ -157,7 +159,7 @@ abstract class AbstractAttemptEmailPasswordLoginController extends AbstractAuthC
      * dispatch around it. `Api\LoginController` read an inline copy of this shape until the
      * envelopes were unified; the copy is gone and both now read this method.
      */
-    protected function failedResponse(AuthResult $result): \Illuminate\Http\JsonResponse
+    protected function failedResponse(AuthResult $result): JsonResponse
     {
         return $this->jsonResponse(
             status: 'failed',
@@ -178,7 +180,7 @@ abstract class AbstractAttemptEmailPasswordLoginController extends AbstractAuthC
      * stored by a cache". `lockedResponse()` has always set it on its own 429 and this path did not,
      * which is the half of the inconsistency that was actually normative.
      */
-    protected function throttledResponse(AuthResult $result): \Illuminate\Http\JsonResponse
+    protected function throttledResponse(AuthResult $result): JsonResponse
     {
         return $this->jsonResponse(
             status: 'throttled',
@@ -190,7 +192,7 @@ abstract class AbstractAttemptEmailPasswordLoginController extends AbstractAuthC
 
     private function lockedUntilReset(AuthResult $result): bool
     {
-        return $result->retryAfterSeconds === \Simtabi\Laranail\AuthKit\Contracts\AccountLockoutInterface::UNTIL_RESET;
+        return $result->retryAfterSeconds === AccountLockoutInterface::UNTIL_RESET;
     }
 
     private function lockedMessage(AuthResult $result): string

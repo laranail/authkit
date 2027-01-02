@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Database\Events\MigrationStarted;
+use Simtabi\Laranail\AuthKit\Support\RollbackGuard;
 use Simtabi\Laranail\AuthKit\Support\MigrationGuards;
 use Simtabi\Laranail\Package\Tools\Attributes\Destructive;
 use Simtabi\Laranail\Package\Tools\Database\GuardedOperation;
@@ -36,9 +37,9 @@ function destructiveMigrations(): array
         }
     }
 
-    // Non-vacuity, and a ceiling: 8 of the 9 migrations destroy something on rollback. The eighth
+    // Non-vacuity, and a ceiling: 9 of the 10 migrations destroy something on rollback. The eighth
     // is the two-factor upgrade, whose down() does nothing at all.
-    expect($found)->toHaveCount(8);
+    expect($found)->toHaveCount(9);
 
     return $found;
 }
@@ -164,7 +165,7 @@ it('has no Support\\RollbackGuard any more, and nothing in the package names it'
     $files = glob(dirname(__DIR__, 2) . '/src/{,*/,*/*/}*.php', GLOB_BRACE) ?: [];
 
     expect(count($files))->toBeGreaterThan(200)
-        ->and(class_exists(Simtabi\Laranail\AuthKit\Support\RollbackGuard::class))->toBeFalse();
+        ->and(class_exists(RollbackGuard::class))->toBeFalse();
 
     $naming = array_filter($files, static fn (string $file): bool => str_contains((string) file_get_contents($file), 'RollbackGuard'));
 

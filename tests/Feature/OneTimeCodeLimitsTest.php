@@ -9,6 +9,7 @@ use Simtabi\Laranail\AuthKit\Enums\OneTimeCodePurpose;
 use Simtabi\Laranail\AuthKit\Notifications\OneTimeCode;
 use Simtabi\Laranail\AuthKit\Services\OneTimeCodeLimits;
 use Simtabi\Laranail\Package\Tools\Testing\TestCredentials;
+use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
 
 trait ChannelFactorEnabled
 {
@@ -166,7 +167,7 @@ it('holds a resend behind the cooldown, then lets it through', function (): void
     $limits->recordSend($this->user, OneTimeCodePurpose::TwoFactorChallenge);
 
     expect(fn () => $limits->assertCanSend($this->user, OneTimeCodePurpose::TwoFactorChallenge))
-        ->toThrow(Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException::class);
+        ->toThrow(TooManyRequestsHttpException::class);
 
     // A different purpose has its own cooldown: being sent a login code must not block an
     // enrolment the user is in the middle of.
@@ -196,12 +197,12 @@ it('caps sends over a rolling day, not a calendar one', function (): void {
     }
 
     expect(fn () => $limits->assertCanSend($this->user, OneTimeCodePurpose::TwoFactorChallenge))
-        ->toThrow(Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException::class);
+        ->toThrow(TooManyRequestsHttpException::class);
 
     // Rolling, so there is no midnight that hands out two full allowances either side of it.
     $this->travel(22)->hours();
     expect(fn () => $limits->assertCanSend($this->user, OneTimeCodePurpose::TwoFactorChallenge))
-        ->toThrow(Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException::class);
+        ->toThrow(TooManyRequestsHttpException::class);
 
     $this->travel(2)->hours();
     $limits->assertCanSend($this->user, OneTimeCodePurpose::TwoFactorChallenge);
@@ -216,7 +217,7 @@ it('keys both budgets on the account, so another alias of it cannot escape them'
     $limits->recordVerifyFailure($this->user);
 
     expect(fn () => $limits->assertCanVerify($this->user))
-        ->toThrow(Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException::class);
+        ->toThrow(TooManyRequestsHttpException::class);
 
     // A second account is unaffected: one account's attacker must not lock out the rest.
     $limits->assertCanVerify($other);

@@ -8,6 +8,7 @@ use DateTimeInterface;
 use InvalidArgumentException;
 use Laravel\Sanctum\HasApiTokens;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Contracts\Config\Repository;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Simtabi\Laranail\AuthKit\Support\TokenResult;
 use Simtabi\Laranail\AuthKit\Support\SharedAccounts;
@@ -19,7 +20,7 @@ class SanctumTokenIssuer implements TokenIssuerInterface
     private const string TWO_FACTOR_VERIFIED = 'two-factor:verified';
 
     public function __construct(
-        private \Illuminate\Contracts\Config\Repository $config,
+        private Repository $config,
     ) {}
 
     public function issue(

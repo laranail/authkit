@@ -7,6 +7,7 @@ use Illuminate\Http\Request;
 use Illuminate\Session\Store;
 use Workbench\App\Models\User;
 use Illuminate\Session\ArraySessionHandler;
+use Simtabi\Laranail\AuthKit\Support\LinkIntent;
 use Simtabi\Laranail\AuthKit\Services\IdentityLinking;
 use Simtabi\Laranail\AuthKit\Enums\IdentityLinkFailure;
 use Simtabi\Laranail\AuthKit\Tests\Support\LocklessStore;
@@ -281,7 +282,7 @@ it('offers no way to pass an email address into a link', function (): void {
         }
     }
 
-    foreach ((new ReflectionClass(Simtabi\Laranail\AuthKit\Support\LinkIntent::class))->getProperties() as $property) {
+    foreach ((new ReflectionClass(LinkIntent::class))->getProperties() as $property) {
         $checked++;
         expect(Str::lower($property->getName()))->not->toContain('email');
     }

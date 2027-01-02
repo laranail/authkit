@@ -6,6 +6,7 @@ namespace Simtabi\Laranail\AuthKit\Tests\Feature;
 
 use LogicException;
 use InvalidArgumentException;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Contracts\Auth\Access\Gate;
 use Simtabi\Laranail\AuthKit\Tests\TestCase;
 use Simtabi\Laranail\AuthKit\Support\GuardSetup;
@@ -95,7 +96,7 @@ final class GuardGatesTest extends TestCase
             ->gates(['manage-billing' => [StaffRole::Owner], 'work' => StaffRole::cases()]));
     }
 
-    /** @param class-string<\Illuminate\Database\Eloquent\Model> $model */
+    /** @param class-string<Model> $model */
     private function person(string $model, mixed $role): object
     {
         return (new $model)->forceFill(['id' => 1, 'role' => $role]);

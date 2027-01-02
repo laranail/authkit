@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
+use Simtabi\Laranail\Otp\Services\OtpService;
 use Simtabi\Laranail\AuthKit\Services\OneTimeCodes;
 use Simtabi\Laranail\AuthKit\Providers\AuthKitServiceProvider;
 use Simtabi\Laranail\AuthKit\Http\Middleware\DeprecatedTwoFactorAlias;
@@ -48,7 +49,7 @@ it('ships no laranail/otp compatibility shim of its own', function (): void {
     expect(config('laranail.authkit.one_time_codes'))->toBeArray()
         ->and(file_exists(dirname(__DIR__, 2) . '/src/Facades/Otp.php'))->toBeFalse()
         ->and(app(OneTimeCodes::class))->toBeInstanceOf(OneTimeCodes::class)
-        ->and(app('laranail.otp'))->toBeInstanceOf(Simtabi\Laranail\Otp\Services\OtpService::class);
+        ->and(app('laranail.otp'))->toBeInstanceOf(OtpService::class);
 });
 
 it('registers the two-factor middleware under the vendor-scoped alias', function (): void {

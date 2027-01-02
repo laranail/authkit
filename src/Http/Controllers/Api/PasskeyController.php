@@ -19,6 +19,7 @@ use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Validation\ValidationException;
 use Simtabi\Laranail\AuthKit\Support\AccountKey;
 use Webauthn\PublicKeyCredentialCreationOptions;
+use Simtabi\Laranail\AuthKit\Support\EmailVerification;
 use Laravel\Passkeys\Exceptions\InvalidPasskeyException;
 use Laravel\Passkeys\Actions\GenerateRegistrationOptions;
 use Simtabi\Laranail\AuthKit\Contracts\PasskeyCeremoniesInterface;
@@ -51,7 +52,7 @@ final class PasskeyController
         $user = $this->passkeyUser($request);
 
         // Here as well as on the model, so a client is refused before the ceremony, not after it.
-        \Simtabi\Laranail\AuthKit\Support\EmailVerification::assertVerified($user);
+        EmailVerification::assertVerified($user);
 
         $options = $generate($user);
 

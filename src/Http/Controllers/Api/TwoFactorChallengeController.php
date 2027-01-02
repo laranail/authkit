@@ -11,8 +11,12 @@ use Illuminate\Validation\ValidationException;
 use Simtabi\Laranail\AuthKit\Support\SingleUseLock;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Simtabi\Laranail\AuthKit\Support\UserModelResolver;
+use Simtabi\Laranail\AuthKit\Services\TwoFactorChallenges;
+use Simtabi\Laranail\AuthKit\Contracts\UserPresenterInterface;
+use Simtabi\Laranail\AuthKit\Contracts\AccountLockoutInterface;
 use Simtabi\Laranail\AuthKit\Exceptions\SingleUseLockException;
 use Simtabi\Laranail\AuthKit\Contracts\IssueTokenForUserInterface;
+use Simtabi\Laranail\AuthKit\Contracts\LoginRiskAssessorInterface;
 use Simtabi\Laranail\AuthKit\Contracts\OneTimeCodeLimitsInterface;
 use Simtabi\Laranail\AuthKit\Contracts\TwoFactorAuthenticationInterface;
 
@@ -21,9 +25,9 @@ final class TwoFactorChallengeController
     public function __construct(
         private \Illuminate\Contracts\Cache\Repository $cache,
         private SingleUseLock $singleUseLock,
-        private \Simtabi\Laranail\AuthKit\Contracts\AccountLockoutInterface $lockout,
-        private \Simtabi\Laranail\AuthKit\Contracts\LoginRiskAssessorInterface $risk,
-        private \Simtabi\Laranail\AuthKit\Contracts\UserPresenterInterface $presenter,
+        private AccountLockoutInterface $lockout,
+        private LoginRiskAssessorInterface $risk,
+        private UserPresenterInterface $presenter,
         private Repository $config,
     ) {}
 
@@ -46,7 +50,7 @@ final class TwoFactorChallengeController
             'code' => ['required', 'string', 'min:1', 'max:64', 'regex:/^[\x20-\x7e]+$/'],
         ]);
 
-        $key = \Simtabi\Laranail\AuthKit\Services\TwoFactorChallenges::keyFor($validated['challenge_token']);
+        $key = TwoFactorChallenges::keyFor($validated['challenge_token']);
 
         $consume = function () use ($key, $validated, $twoFactor, $issuer, $limits, $request): JsonResponse {
             $challenge = $this->cache->get($key);
@@ -65,7 +69,7 @@ final class TwoFactorChallengeController
             $user = $model::query()->find($challenge['user_id']);
             // Proved against a password that has since been replaced: sign in again.
             if ($user !== null && isset($challenge['password'])
-                && ! hash_equals((string) $challenge['password'], \Simtabi\Laranail\AuthKit\Services\TwoFactorChallenges::passwordDigest($user))) {
+                && ! hash_equals((string) $challenge['password'], TwoFactorChallenges::passwordDigest($user))) {
                 $this->cache->forget($key);
 
                 throw ValidationException::withMessages(['code' => __('laranail/authkit::messages.challenge_expired')]);

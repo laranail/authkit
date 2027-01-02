@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Workbench\App\Models\User;
+use Illuminate\Support\Facades\DB;
 use Simtabi\Laranail\AuthKit\Enums\TwoFactorMethod;
 use Simtabi\Laranail\AuthKit\Services\OneTimeCodes;
 use Simtabi\Laranail\AuthKit\Enums\OneTimeCodePurpose;
@@ -83,7 +84,7 @@ it('stores no address or phone number', function (): void {
 
     app(OneTimeCodes::class)->generate($identity);
 
-    $stored = Illuminate\Support\Facades\DB::table(config('laranail.authkit.one_time_codes.table'))->first();
+    $stored = DB::table(config('laranail.authkit.one_time_codes.table'))->first();
 
     // The destination is not an input to the identifier, so the table cannot hold contact data
     // even by accident -- the same digest-only discipline the suspicious-login feature states.

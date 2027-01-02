@@ -9,6 +9,7 @@ use Illuminate\Database\DatabaseManager;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Contracts\Auth\Authenticatable;
+use Simtabi\Laranail\AuthKit\Support\AccountKey;
 use Simtabi\Laranail\AuthKit\Support\LoginAttempt;
 use Simtabi\Laranail\AuthKit\Support\LoginHistory;
 use Simtabi\Laranail\AuthKit\Support\LoginRiskAssessment;
@@ -44,6 +45,7 @@ final class LoginRiskAssessor implements LoginRiskAssessorInterface
         private Notifications $notifications,
         private AccountLockoutInterface $lockout,
         private array $checks,
+        private AccountKey $accounts,
     ) {}
 
     public function enabled(): bool
@@ -77,7 +79,7 @@ final class LoginRiskAssessor implements LoginRiskAssessorInterface
         );
 
         if (! $successful) {
-            $this->insert($attempt, successful: false, score: 0, reasons: []);
+            $this->insert($user, $attempt, successful: false, score: 0, reasons: []);
 
             return null;
         }
@@ -97,7 +99,7 @@ final class LoginRiskAssessor implements LoginRiskAssessorInterface
 
         // Written before notifying, so the attempt is recorded even if mail fails, and so this
         // sign-in joins the history the next one is judged against either way.
-        $this->insert($attempt, successful: true, score: $score, reasons: $reasons);
+        $this->insert($user, $attempt, successful: true, score: $score, reasons: $reasons);
 
         if ($suspicious) {
             $this->events->dispatch(new SuspiciousLoginDetected(
@@ -136,6 +138,7 @@ final class LoginRiskAssessor implements LoginRiskAssessorInterface
     private function historyFor(LoginAttempt $attempt): LoginHistory
     {
         $trusted = fn (): Builder => $this->query()
+            ->whereNull('deleted_at')
             ->where('account_key', $attempt->accountKey)
             ->where('successful', true);
 
@@ -146,6 +149,7 @@ final class LoginRiskAssessor implements LoginRiskAssessorInterface
             ipSeen: $attempt->ipHash !== null && $trusted()->where('ip_hash', $attempt->ipHash)->exists(),
             deviceSeen: $attempt->deviceHash !== null && $trusted()->where('device_hash', $attempt->deviceHash)->exists(),
             recentFailures: $this->query()
+                ->whereNull('deleted_at')
                 ->where('account_key', $attempt->accountKey)
                 ->where('successful', false)
                 ->where('occurred_at', '>=', $attempt->occurredAt - $window)
@@ -154,10 +158,11 @@ final class LoginRiskAssessor implements LoginRiskAssessorInterface
     }
 
     /** @param list<string> $reasons */
-    private function insert(LoginAttempt $attempt, bool $successful, int $score, array $reasons): void
+    private function insert(Authenticatable $user, LoginAttempt $attempt, bool $successful, int $score, array $reasons): void
     {
         $this->query()->insert([
             'account_key' => $attempt->accountKey,
+            ...$this->accounts->morph($user),
             'guard'       => $attempt->guard,
             'ip_hash'     => $attempt->ipHash,
             'device_hash' => $attempt->deviceHash,

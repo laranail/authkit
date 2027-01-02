@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Simtabi\Laranail\AuthKit\Http\Controllers\Api;
 
 use Illuminate\Http\JsonResponse;
+use Simtabi\Laranail\AuthKit\Contracts\UserPresenterInterface;
 use Simtabi\Laranail\AuthKit\Contracts\StartPasswordlessLoginInterface;
 use Simtabi\Laranail\AuthKit\Http\Requests\StartPasswordlessLoginRequest;
 use Simtabi\Laranail\AuthKit\Contracts\CompletePasswordlessLoginInterface;
@@ -32,7 +33,7 @@ final class PasswordlessLoginController
     public function verify(
         CompletePasswordlessLoginRequest $request,
         CompletePasswordlessLoginInterface $complete,
-        \Simtabi\Laranail\AuthKit\Contracts\UserPresenterInterface $presenter,
+        UserPresenterInterface $presenter,
     ): JsonResponse {
         $validated = $request->validated();
 

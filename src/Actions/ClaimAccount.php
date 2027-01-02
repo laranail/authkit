@@ -23,7 +23,10 @@ use Simtabi\Laranail\AuthKit\Contracts\ClaimAccountInterface;
 use Simtabi\Laranail\AuthKit\Contracts\OneTimeCodesInterface;
 use Simtabi\Laranail\AuthKit\Contracts\SessionStatesInterface;
 use Simtabi\Laranail\AuthKit\Contracts\BrowserSessionsInterface;
+use Simtabi\Laranail\AuthKit\Contracts\ChosenPasswordsInterface;
+use Simtabi\Laranail\AuthKit\Contracts\PasswordHistoryInterface;
 use Simtabi\Laranail\AuthKit\Contracts\LoginRiskAssessorInterface;
+use Simtabi\Laranail\AuthKit\Contracts\SecurityQuestionsInterface;
 use Simtabi\Laranail\AuthKit\Contracts\TokenIssuerRegistryInterface;
 
 /**
@@ -60,9 +63,9 @@ final class ClaimAccount implements ClaimAccountInterface
         private SessionStatesInterface $sessionStates,
         private OneTimeCodesInterface $codes,
         private OneTimeCodeIdentity $identity,
-        private \Simtabi\Laranail\AuthKit\Contracts\PasswordHistoryInterface $passwordHistory,
-        private \Simtabi\Laranail\AuthKit\Contracts\SecurityQuestionsInterface $securityQuestions,
-        private \Simtabi\Laranail\AuthKit\Contracts\ChosenPasswordsInterface $chosenPasswords,
+        private PasswordHistoryInterface $passwordHistory,
+        private SecurityQuestionsInterface $securityQuestions,
+        private ChosenPasswordsInterface $chosenPasswords,
     ) {}
 
     public function execute(Model&Authenticatable $user, AccountClaimProof $proof): void
@@ -101,7 +104,8 @@ final class ClaimAccount implements ClaimAccountInterface
             $this->issuers->revokeAll($current);
 
             if ($current instanceof PasskeyUser) {
-                $current->passkeys()->delete();
+                // Soft-deleted passkeys go too.
+                $current->passkeys()->getQuery()->forceDelete();
             }
 
             $this->sessions->deleteOthersFor($current);

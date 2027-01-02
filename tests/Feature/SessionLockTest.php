@@ -3,18 +3,23 @@
 declare(strict_types=1);
 
 use Workbench\App\Models\User;
+use Illuminate\Auth\Events\Login;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Database\QueryException;
 use Laravel\Sanctum\PersonalAccessToken;
 use Simtabi\Laranail\AuthKit\Tests\TestCase;
 use Simtabi\Laranail\AuthKit\Support\AuthKit;
+use Simtabi\Laranail\AuthKit\Models\SessionState;
 use Simtabi\Laranail\AuthKit\Events\SessionLocked;
 use Simtabi\Laranail\AuthKit\Events\TokensRevoked;
 use Simtabi\Laranail\AuthKit\Events\SessionUnlocked;
 use Simtabi\Laranail\Package\Tools\Testing\TestCredentials;
+use Simtabi\Laranail\AuthKit\Contracts\SessionStatesInterface;
 
 trait SessionLockEnvironment
 {
@@ -169,18 +174,18 @@ it('forgets a token\'s state when it logs out and when the account is deleted', 
 
     $other = $this->user->createToken('laptop')->plainTextToken;
     sessionClient($this, $other)->postJson('api/auth/user/lock')->assertOk();
-    app(Simtabi\Laranail\AuthKit\Contracts\SessionStatesInterface::class)->forget($this->user);
+    app(SessionStatesInterface::class)->forget($this->user);
 
     expect(DB::table($table)->count())->toBe(0);
 });
 
-it('keeps only digests', function (): void {
+it('keeps no token or session id, only digests and the owning account', function (): void {
     sessionClient($this, $this->token)->postJson('api/auth/user/lock')->assertOk();
 
     $row = (array) DB::table((string) config('laranail.authkit.sessions.table'))->first();
     [$id, $secret] = explode('|', $this->token, 2);
 
-    expect(array_keys($row))->toBe(['credential_key', 'account_key', 'started_at', 'last_active_at', 'locked_at'])
+    expect(array_keys($row))->toBe(['credential_key', 'account_key', 'started_at', 'last_active_at', 'locked_at', 'accountable_type', 'accountable_id'])
         ->and(json_encode($row))->not->toContain($secret)
         ->and($row['credential_key'])->toMatch('/^[0-9a-f]{64}$/');
 });
@@ -204,7 +209,7 @@ it('locks a browser session too, and the lock survives a session id rotation', f
 
 it('fails closed when the state table is missing', function (): void {
     $table = (string) config('laranail.authkit.sessions.table');
-    Illuminate\Support\Facades\Schema::drop($table);
+    Schema::drop($table);
     $this->withoutExceptionHandling();
 
     try {
@@ -213,10 +218,10 @@ it('fails closed when the state table is missing', function (): void {
     } catch (RuntimeException $exception) {
         // A QueryException is a RuntimeException whose message names the table too, so the raw
         // error would pass a looser assertion. Only the translated one names the remedy.
-        expect($exception)->not->toBeInstanceOf(Illuminate\Database\QueryException::class)
+        expect($exception)->not->toBeInstanceOf(QueryException::class)
             ->and($exception->getMessage())->toContain("[{$table}], which does not exist")
             ->and($exception->getMessage())->toContain('laranail::authkit-session-migrations')
-            ->and($exception->getPrevious())->toBeInstanceOf(Illuminate\Database\QueryException::class);
+            ->and($exception->getPrevious())->toBeInstanceOf(QueryException::class);
     }
 });
 
@@ -230,7 +235,7 @@ it('ends the least recently active browsers beyond the cap when a browser signs 
         ]);
     }
 
-    event(new Illuminate\Auth\Events\Login('web', $this->user, false));
+    event(new Login('web', $this->user, false));
 
     // Room is left for the browser signing in now, whose row is written when its request ends.
     expect(DB::table('sessions')->pluck('id')->all())->toBe(['recent']);
@@ -251,7 +256,7 @@ function browserRoutes(): void
         return 'signed in';
     });
     Route::middleware(['web', 'auth'])->get('/_test/lock', static function (): string {
-        app(Simtabi\Laranail\AuthKit\Contracts\SessionStatesInterface::class)->lock(request());
+        app(SessionStatesInterface::class)->lock(request());
 
         return 'locked';
     });
@@ -294,7 +299,7 @@ it('prunes quiet rows, and a pruned idle token is still locked when it returns',
     sessionClient($this, $tablet)->getJson('api/auth/user/tokens')->assertOk();
     expect(DB::table($table)->count())->toBe(3);
 
-    $this->artisan('model:prune', ['--model' => [Simtabi\Laranail\AuthKit\Models\SessionState::class]])->assertSuccessful();
+    $this->artisan('model:prune', ['--model' => [SessionState::class]])->assertSuccessful();
 
     expect(DB::table($table)->count())->toBe(1);
     sessionClient($this, $this->token)->getJson('api/auth/user/tokens')->assertStatus(423);
@@ -310,7 +315,7 @@ it('keeps a lock made on request when no idle lock is set', function (): void {
     sessionClient($this, $laptop)->postJson('api/auth/user/lock')->assertOk();
     $this->travel(2)->days();
 
-    $this->artisan('model:prune', ['--model' => [Simtabi\Laranail\AuthKit\Models\SessionState::class]])->assertSuccessful();
+    $this->artisan('model:prune', ['--model' => [SessionState::class]])->assertSuccessful();
 
     expect(DB::table($table)->count())->toBe(1);
     sessionClient($this, $laptop)->getJson('api/auth/user/tokens')->assertStatus(423);
@@ -324,7 +329,7 @@ it('prunes a row past the absolute lifetime, locked or not', function (): void {
     sessionClient($this, $this->token)->postJson('api/auth/user/lock')->assertOk();
     $this->travel(61)->minutes();
 
-    $this->artisan('model:prune', ['--model' => [Simtabi\Laranail\AuthKit\Models\SessionState::class]])->assertSuccessful();
+    $this->artisan('model:prune', ['--model' => [SessionState::class]])->assertSuccessful();
 
     expect(DB::table($table)->count())->toBe(0);
     sessionClient($this, $this->token)->getJson('api/auth/user/tokens')->assertUnauthorized();
