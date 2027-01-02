@@ -5,21 +5,14 @@ declare(strict_types=1);
 namespace Simtabi\Laranail\AuthKit\Commands;
 
 use Throwable;
-use Illuminate\Database\Connection;
-use Illuminate\Contracts\Cache\Factory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Contracts\Config\Repository;
 use Laravel\Passkeys\Contracts\PasskeyUser;
 use Illuminate\Contracts\Cache\LockProvider;
 use Illuminate\Database\Schema\Builder as Schema;
-use Simtabi\Laranail\AuthKit\Enums\PolicySetting;
 use Illuminate\Database\ConnectionResolverInterface;
-use Simtabi\Laranail\AuthKit\Support\PasswordStates;
 use Simtabi\Laranail\Package\Tools\Commands\Command;
 use Simtabi\Laranail\AuthKit\Support\UserModelResolver;
-use Simtabi\Laranail\AuthKit\Contracts\SettingsStoreInterface;
-use Simtabi\Laranail\Password\Eloquent\Models\PasswordStateRecord;
-use Simtabi\Laranail\AuthKit\Contracts\PasswordNormalizerInterface;
 
 /**
  * Says whether this application has what Auth Kit's enabled features need, and what to do if not.
@@ -167,7 +160,7 @@ final class DoctorCommand extends Command
         $required = (bool) $config->get('laranail.authkit.single_use.require_lock', true);
 
         try {
-            $store = $this->laravel->make(Factory::class)->store()->getStore();
+            $store = $this->laravel->make(\Illuminate\Contracts\Cache\Factory::class)->store()->getStore();
         } catch (Throwable $exception) {
             $this->check('Cache locking', false, sprintf('The cache store could not be resolved: %s', $exception->getMessage()));
 
@@ -201,7 +194,7 @@ final class DoctorCommand extends Command
         }
 
         try {
-            $this->laravel->make(PasswordNormalizerInterface::class)->normalize('doctor');
+            $this->laravel->make(\Simtabi\Laranail\AuthKit\Contracts\PasswordNormalizerInterface::class)->normalize('doctor');
             $this->check('Unicode normalisation', true, '');
         } catch (Throwable $exception) {
             $this->check('Unicode normalisation', false, $exception->getMessage());
@@ -215,8 +208,8 @@ final class DoctorCommand extends Command
         }
 
         // The state row laranail/password keeps, which is where the flag lives when it is installed.
-        if (PasswordStates::store($this->laravel) !== null) {
-            $state = new PasswordStateRecord;
+        if (\Simtabi\Laranail\AuthKit\Support\PasswordStates::store($this->laravel) !== null) {
+            $state = new \Simtabi\Laranail\Password\Eloquent\Models\PasswordStateRecord;
 
             $this->checkTable($db, $state->getConnectionName(), $state->getTable(), 'Password state table', 'Run php artisan migrate.');
 
@@ -257,7 +250,7 @@ final class DoctorCommand extends Command
         try {
             $resolved = $db->connection($connection);
 
-            return $resolved instanceof Connection ? $resolved->getSchemaBuilder() : null;
+            return $resolved instanceof \Illuminate\Database\Connection ? $resolved->getSchemaBuilder() : null;
         } catch (Throwable) {
             // An outage reads as unavailable, never as "not installed".
             return null;
@@ -268,8 +261,8 @@ final class DoctorCommand extends Command
     private function checkSettingsStore(Repository $config): void
     {
         try {
-            $this->laravel->make(SettingsStoreInterface::class)
-                ->find(PolicySetting::LockoutMaxAttempts->value);
+            $this->laravel->make(\Simtabi\Laranail\AuthKit\Contracts\SettingsStoreInterface::class)
+                ->find(\Simtabi\Laranail\AuthKit\Enums\PolicySetting::LockoutMaxAttempts->value);
             $this->check('Settings store', true, '');
         } catch (Throwable $exception) {
             $this->check('Settings store', false, sprintf(

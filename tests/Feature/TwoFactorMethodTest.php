@@ -3,11 +3,9 @@
 declare(strict_types=1);
 
 use Workbench\App\Models\User;
-use Laravel\Fortify\RecoveryCode;
 use Illuminate\Support\Facades\Validator;
 use Simtabi\Laranail\AuthKit\Enums\TwoFactorMethod;
 use Simtabi\Laranail\AuthKit\Services\OneTimeCodes;
-use Laravel\Fortify\Actions\EnableTwoFactorAuthentication;
 use Simtabi\Laranail\AuthKit\Services\TwoFactorAuthentication;
 
 function enrolledWith(TwoFactorMethod $method): User
@@ -87,7 +85,7 @@ it('keeps the six-digit shape for an authenticator code', function (): void {
 
 it('admits both a method code and a recovery code where a step-up accepts either', function (): void {
     $twoFactor = app(TwoFactorAuthentication::class);
-    $recovery = RecoveryCode::generate();
+    $recovery = Laravel\Fortify\RecoveryCode::generate();
 
     // Behaviour preserved: this is what `min:6|max:21` expressed, now derived from both lengths.
     $totp = $twoFactor->proofRulesFor(enrolledWith(TwoFactorMethod::TOTP));
@@ -111,7 +109,7 @@ it('admits both a method code and a recovery code where a step-up accepts either
  */
 it('keeps the factor of an account enrolled by Fortify itself', function (): void {
     $user = User::factory()->create();
-    app(EnableTwoFactorAuthentication::class)($user);
+    app(Laravel\Fortify\Actions\EnableTwoFactorAuthentication::class)($user);
     $user->forceFill(['two_factor_confirmed_at' => now()])->save();
     $twoFactor = app(TwoFactorAuthentication::class);
 

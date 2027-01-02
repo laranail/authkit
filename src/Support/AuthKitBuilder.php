@@ -7,7 +7,6 @@ namespace Simtabi\Laranail\AuthKit\Support;
 use Closure;
 use LogicException;
 use SensitiveParameter;
-use Illuminate\Http\Request;
 use InvalidArgumentException;
 use Illuminate\Log\LogManager;
 use Illuminate\Cache\RateLimiter;
@@ -24,7 +23,6 @@ use Illuminate\Contracts\Foundation\Application;
 use Simtabi\Laranail\AuthKit\Enums\RedirectTarget;
 use Simtabi\Laranail\AuthKit\Enums\LoginIdentifier;
 use Simtabi\Laranail\AuthKit\Enums\TwoFactorMethod;
-use Simtabi\Laranail\AuthKit\Enums\RegistrationPath;
 use Simtabi\Laranail\AuthKit\Enums\ThrottledEndpoint;
 use Illuminate\Notifications\Events\NotificationSending;
 use Simtabi\Laranail\AuthKit\Contracts\TokenIssuerInterface;
@@ -354,8 +352,8 @@ final class AuthKitBuilder
     }
 
     /**
-     * @param Closure(RegistrationPath, ?string, bool): bool $hook given the path, the
-     *                                                             address and the shipped answer
+     * @param Closure(\Simtabi\Laranail\AuthKit\Enums\RegistrationPath, ?string, bool): bool $hook given the path, the
+     *                                                                                             address and the shipped answer
      */
     public function registrationAllowedWhen(Closure $hook): self
     {
@@ -389,7 +387,7 @@ final class AuthKitBuilder
     /**
      * Replace the limit on one endpoint.
      *
-     * @param Closure(Request): mixed $limit
+     * @param Closure(\Illuminate\Http\Request): mixed $limit
      */
     public function limit(ThrottledEndpoint $endpoint, Closure $limit): self
     {

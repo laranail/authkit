@@ -8,7 +8,6 @@ use LogicException;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Contracts\Hashing\Hasher;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Validation\ValidationException;
 use Simtabi\Laranail\AuthKit\Enums\TwoFactorMethod;
@@ -25,7 +24,7 @@ final class TwoFactorManagementController
     use ResolvesAuthenticatedUser;
 
     public function __construct(
-        private Hasher $hasher,
+        private \Illuminate\Contracts\Hashing\Hasher $hasher,
     ) {}
 
     public function show(Request $request, TwoFactorAuthenticationInterface $twoFactor): JsonResponse

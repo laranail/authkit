@@ -4,53 +4,43 @@ declare(strict_types=1);
 
 namespace Simtabi\Laranail\AuthKit\Actions;
 
-use Illuminate\Http\Request;
-use Illuminate\Contracts\Auth\Factory;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Contracts\Hashing\Hasher;
-use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Validation\ValidationException;
 use Illuminate\Contracts\Auth\CanResetPassword;
 use Simtabi\Laranail\AuthKit\Support\AccountKey;
 use Simtabi\Laranail\AuthKit\Support\ActiveGuard;
-use Simtabi\Laranail\AuthKit\Support\ResetTokens;
 use Laravel\Fortify\Contracts\UpdatesUserPasswords;
 use Simtabi\Laranail\AuthKit\Support\SessionGuards;
-use Simtabi\Laranail\AuthKit\Events\PasswordUpdated;
 use Simtabi\Laranail\AuthKit\Contracts\EmailChangeInterface;
 use Simtabi\Laranail\AuthKit\Support\CurrentPasswordGuesses;
 use Simtabi\Laranail\AuthKit\Contracts\AccountLockoutInterface;
 use Simtabi\Laranail\AuthKit\Contracts\UserValidationInterface;
 use Simtabi\Laranail\AuthKit\Contracts\BrowserSessionsInterface;
-use Simtabi\Laranail\AuthKit\Contracts\ChosenPasswordsInterface;
-use Simtabi\Laranail\AuthKit\Contracts\PasswordHistoryInterface;
 use Simtabi\Laranail\AuthKit\Http\Requests\UpdatePasswordRequest;
-use Simtabi\Laranail\AuthKit\Contracts\PasswordNormalizerInterface;
 use Simtabi\Laranail\AuthKit\Contracts\TokenIssuerRegistryInterface;
-use Simtabi\Laranail\AuthKit\Contracts\PasswordChangeRequirementsInterface;
 
 class UpdateUserPassword implements UpdatesUserPasswords
 {
     public function __construct(
-        private Hasher $hasher,
+        private \Illuminate\Contracts\Hashing\Hasher $hasher,
         private UserValidationInterface $validation,
         private TokenIssuerRegistryInterface $issuers,
-        private Factory $auth,
-        private Request $request,
+        private \Illuminate\Contracts\Auth\Factory $auth,
+        private \Illuminate\Http\Request $request,
         private BrowserSessionsInterface $sessions,
-        private Dispatcher $events,
+        private \Illuminate\Contracts\Events\Dispatcher $events,
         private AccountLockoutInterface $lockout,
-        private PasswordNormalizerInterface $passwords,
-        private PasswordChangeRequirementsInterface $passwordChanges,
-        private ChosenPasswordsInterface $chosenPasswords,
-        private PasswordHistoryInterface $history,
+        private \Simtabi\Laranail\AuthKit\Contracts\PasswordNormalizerInterface $passwords,
+        private \Simtabi\Laranail\AuthKit\Contracts\PasswordChangeRequirementsInterface $passwordChanges,
+        private \Simtabi\Laranail\AuthKit\Contracts\ChosenPasswordsInterface $chosenPasswords,
+        private \Simtabi\Laranail\AuthKit\Contracts\PasswordHistoryInterface $history,
         private ActiveGuard $activeGuard,
         private SessionGuards $sessionGuards,
         private AccountKey $accounts,
         private EmailChangeInterface $emailChanges,
         private CurrentPasswordGuesses $guesses,
-        private ResetTokens $resetTokens,
+        private \Simtabi\Laranail\AuthKit\Support\ResetTokens $resetTokens,
     ) {}
 
     /**
@@ -156,7 +146,7 @@ class UpdateUserPassword implements UpdatesUserPasswords
         $this->passwordChanges->clear($user);
         $this->chosenPasswords->record($user);
 
-        $this->events->dispatch(new PasswordUpdated($user::class, (string) $user->getAuthIdentifier(), 'update'));
+        $this->events->dispatch(new \Simtabi\Laranail\AuthKit\Events\PasswordUpdated($user::class, (string) $user->getAuthIdentifier(), 'update'));
     }
 
     /**

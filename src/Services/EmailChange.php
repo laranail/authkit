@@ -19,7 +19,6 @@ use Simtabi\Laranail\AuthKit\Enums\SecurityChange;
 use Illuminate\Contracts\Cache\Repository as Cache;
 use Simtabi\Laranail\AuthKit\Support\SessionGuards;
 use Illuminate\Contracts\Config\Repository as Config;
-use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Contracts\Events\Dispatcher as Events;
 use Simtabi\Laranail\AuthKit\Support\SessionRevocations;
 use Simtabi\Laranail\AuthKit\Events\EmailChangeCancelled;
@@ -200,7 +199,7 @@ final class EmailChange implements EmailChangeInterface
         }
         try {
             $record = $this->encrypter->decrypt($encrypted);
-        } catch (DecryptException) {
+        } catch (\Illuminate\Contracts\Encryption\DecryptException) {
             return null;
         }
 

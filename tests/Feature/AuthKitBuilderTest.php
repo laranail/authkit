@@ -9,21 +9,15 @@ use stdClass;
 use LogicException;
 use ReflectionClass;
 use Illuminate\Http\Request;
-use Psr\Log\LoggerInterface;
 use InvalidArgumentException;
-use Laravel\Fortify\Features;
 use Illuminate\Auth\GenericUser;
 use Illuminate\Cache\RateLimiter;
-use Illuminate\Support\Facades\Mail;
-use Illuminate\Support\Facades\Event;
 use Illuminate\Cache\RateLimiting\Limit;
 use Simtabi\Laranail\AuthKit\Enums\Table;
 use Simtabi\Laranail\AuthKit\Enums\Feature;
 use Simtabi\Laranail\AuthKit\Tests\TestCase;
 use Simtabi\Laranail\AuthKit\Support\AuthKit;
 use Simtabi\Laranail\AuthKit\Support\GuardSetup;
-use Illuminate\Notifications\AnonymousNotifiable;
-use Illuminate\Contracts\Notifications\Dispatcher;
 use Simtabi\Laranail\AuthKit\Enums\RedirectTarget;
 use Simtabi\Laranail\AuthKit\Enums\SecurityChange;
 use Simtabi\Laranail\AuthKit\Tests\Fixtures\Staff;
@@ -33,7 +27,6 @@ use Simtabi\Laranail\AuthKit\Events\ProfileUpdated;
 use Simtabi\Laranail\AuthKit\Enums\RegistrationPath;
 use Simtabi\Laranail\AuthKit\Support\AuthKitBuilder;
 use Simtabi\Laranail\AuthKit\Tests\Fixtures\Partner;
-use Illuminate\Notifications\Events\NotificationSent;
 use Simtabi\Laranail\AuthKit\Enums\ThrottledEndpoint;
 use Simtabi\Laranail\AuthKit\Tests\Fixtures\Customer;
 use Simtabi\Laranail\AuthKit\Support\IdentityProvider;
@@ -200,7 +193,7 @@ final class AuthKitBuilderTest extends TestCase
         $this->assertSame(array_keys($config['throttles']), array_column(ThrottledEndpoint::cases(), 'value'));
         $this->assertSame([], array_diff($config['fortify']['features'], array_column(Feature::cases(), 'value')));
         $this->assertSame(
-            [Features::registration(), Features::resetPasswords(), Features::emailVerification(), AuthKit::SOCIAL_LOGIN],
+            [\Laravel\Fortify\Features::registration(), \Laravel\Fortify\Features::resetPasswords(), \Laravel\Fortify\Features::emailVerification(), AuthKit::SOCIAL_LOGIN],
             [Feature::Registration->value, Feature::ResetPasswords->value, Feature::EmailVerification->value, Feature::SocialLogin->value],
         );
 
@@ -233,7 +226,7 @@ final class AuthKitBuilderTest extends TestCase
 
     public function test_it_logs_authkit_events_without_their_payload(): void
     {
-        $log = Mockery::mock(LoggerInterface::class);
+        $log = Mockery::mock(\Psr\Log\LoggerInterface::class);
         $log->shouldReceive('info')->once()->with('authkit.ProfileUpdated', ['userType' => 'user', 'userId' => '5']);
         $this->app['log']->extend('spy', static fn () => $log);
         $this->app['config']->set('logging.channels.authkit', ['driver' => 'spy']);
@@ -243,14 +236,14 @@ final class AuthKitBuilderTest extends TestCase
 
     public function test_the_application_can_stop_an_authkit_notification(): void
     {
-        Event::fake([NotificationSent::class]);
-        $notifiable = (new AnonymousNotifiable)->route('mail', 'jo@example.com');
-        Mail::fake();
+        \Illuminate\Support\Facades\Event::fake([\Illuminate\Notifications\Events\NotificationSent::class]);
+        $notifiable = (new \Illuminate\Notifications\AnonymousNotifiable)->route('mail', 'jo@example.com');
+        \Illuminate\Support\Facades\Mail::fake();
 
-        $this->app->make(Dispatcher::class)
+        $this->app->make(\Illuminate\Contracts\Notifications\Dispatcher::class)
             ->sendNow([$notifiable], new AccountSecurityChanged(SecurityChange::PASSWORD_CHANGED));
 
-        Event::assertNotDispatched(NotificationSent::class);
+        \Illuminate\Support\Facades\Event::assertNotDispatched(\Illuminate\Notifications\Events\NotificationSent::class);
     }
 
     public function test_it_refuses_a_guard_that_would_share_reset_tokens_or_accounts(): void

@@ -5,7 +5,6 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\DB;
 use Simtabi\Laranail\AuthKit\Models\OneTimeCode;
 use Simtabi\Laranail\AuthKit\Services\OneTimeCodes;
-use Illuminate\Contracts\Encryption\DecryptException;
 
 /**
  * Behaviour the 2026-12-07 laranail/otp audit added, ported with its findings cited: F-002 to
@@ -150,7 +149,7 @@ it('stores a keyed hash of the code, not the code or a reversible form of it (F-
 
     expect($stored)->not->toBe($code->token)
         ->and($stored)->toMatch('/^[0-9a-f]{64}$/')
-        ->and(fn () => decrypt($stored))->toThrow(DecryptException::class);
+        ->and(fn () => decrypt($stored))->toThrow(Illuminate\Contracts\Encryption\DecryptException::class);
 });
 
 it('binds the code to its identifier, so it fails for any other identifier (F-013)', function (): void {

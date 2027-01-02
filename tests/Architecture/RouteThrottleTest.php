@@ -3,9 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Str;
-use Illuminate\Cache\RateLimiter;
 use Illuminate\Support\Facades\Route;
-use Simtabi\Laranail\AuthKit\Support\AuthKit;
 
 /**
  * Every throttle this package puts on a route must have a key of its own.
@@ -45,7 +43,7 @@ function authKitThrottles(): array
             // package's to key. Derived from the config rather than hardcoded, so changing the
             // group's middleware moves the exclusion with it -- a literal `throttle:api` here
             // matched nothing, because the default is the expanded form.
-            if (in_array($middleware, AuthKit::apiMiddleware(), true)) {
+            if (in_array($middleware, Simtabi\Laranail\AuthKit\Support\AuthKit::apiMiddleware(), true)) {
                 continue;
             }
 
@@ -64,7 +62,7 @@ it('gives every throttle a registered, vendor-scoped limiter of its own', functi
     expect($throttles)->not->toBeEmpty()
         ->and(count($throttles))->toBeGreaterThanOrEqual(10);
 
-    $limiter = app(RateLimiter::class);
+    $limiter = app(Illuminate\Cache\RateLimiter::class);
 
     foreach ($throttles as $throttle) {
         $arguments = explode(',', Str::after($throttle['middleware'], 'throttle:'));

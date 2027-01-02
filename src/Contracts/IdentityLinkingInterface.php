@@ -7,7 +7,6 @@ namespace Simtabi\Laranail\AuthKit\Contracts;
 use Illuminate\Http\Request;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Simtabi\Laranail\AuthKit\Support\LinkIntent;
-use Simtabi\Laranail\AuthKit\Exceptions\IdentityLinkException;
 
 /**
  * Adding a sign-in method to an account that is already signed in.
@@ -25,7 +24,7 @@ interface IdentityLinkingInterface
      * password confirmation, or a password supplied on this request for a client that has no
      * session. The returned token is the only copy; only a hash of it is stored.
      *
-     * @throws IdentityLinkException
+     * @throws \Simtabi\Laranail\AuthKit\Exceptions\IdentityLinkException
      */
     public function issueIntent(Request $request, Authenticatable $user, string $guard, string $provider): string;
 
@@ -36,7 +35,7 @@ interface IdentityLinkingInterface
      * authentication context are all compared against what was recorded, so a callback landing on
      * a different session or a different account is refused rather than applied.
      *
-     * @throws IdentityLinkException
+     * @throws \Simtabi\Laranail\AuthKit\Exceptions\IdentityLinkException
      */
     public function consumeIntent(Request $request, string $token, Authenticatable $user, string $guard, string $provider): LinkIntent;
 
@@ -47,7 +46,7 @@ interface IdentityLinkingInterface
      * provider package looks that up, because it owns the table. The same user is idempotent; a
      * different user is refused, never switched and never transferred.
      *
-     * @throws IdentityLinkException
+     * @throws \Simtabi\Laranail\AuthKit\Exceptions\IdentityLinkException
      */
     public function assertLinkable(Authenticatable $user, ?Authenticatable $currentOwner): void;
 }

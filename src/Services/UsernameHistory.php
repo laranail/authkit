@@ -11,7 +11,6 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Query\Builder;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\QueryException;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Contracts\Config\Repository;
@@ -128,7 +127,7 @@ final readonly class UsernameHistory implements UsernameHistoryInterface
 
         // Read off the account, not out of history: a cooldown is about how recently this account
         // chose a handle, which holds even with history off and with the table empty.
-        $setAt = $user instanceof Model
+        $setAt = $user instanceof \Illuminate\Database\Eloquent\Model
             ? $user->getAttribute('username_set_at')
             : null;
 

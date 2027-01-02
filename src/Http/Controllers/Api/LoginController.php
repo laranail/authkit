@@ -7,8 +7,6 @@ namespace Simtabi\Laranail\AuthKit\Http\Controllers\Api;
 use Throwable;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Contracts\Config\Repository;
-use Illuminate\Contracts\Auth\Authenticatable;
 use Simtabi\Laranail\AuthKit\Enums\AuthStatus;
 use Simtabi\Laranail\AuthKit\Support\AuthResult;
 use Simtabi\Laranail\AuthKit\Enums\TwoFactorMethod;
@@ -27,7 +25,7 @@ class LoginController extends AbstractAttemptEmailPasswordLoginController
 {
     public function __construct(
         private IssueTokenForUserInterface $issuer,
-        private Repository $config,
+        private \Illuminate\Contracts\Config\Repository $config,
         private TwoFactorAuthenticationInterface $twoFactor,
         private OneTimeCodeLimitsInterface $limits,
         private TwoFactorChallengesInterface $challenges,
@@ -157,7 +155,7 @@ class LoginController extends AbstractAttemptEmailPasswordLoginController
      * It duplicated `TwoFactorManagementController::show()`'s inline unwrapping and read a property
      * `Authenticatable` does not declare. The surface is unchanged for every caller here.
      */
-    private function methodFor(Authenticatable $user): string
+    private function methodFor(\Illuminate\Contracts\Auth\Authenticatable $user): string
     {
         return $this->twoFactor->methodFor($user)->value;
     }
@@ -165,7 +163,7 @@ class LoginController extends AbstractAttemptEmailPasswordLoginController
     /**
      * @return array{destination_hint?: string, code_expires_in?: int, resend_available_in?: int}
      */
-    private function sendChallengeCode(Authenticatable $user): array
+    private function sendChallengeCode(\Illuminate\Contracts\Auth\Authenticatable $user): array
     {
         $method = TwoFactorMethod::tryFrom($this->methodFor($user));
 

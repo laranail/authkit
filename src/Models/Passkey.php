@@ -8,7 +8,6 @@ use Illuminate\Database\Eloquent\Model;
 use Laravel\Passkeys\Passkey as BasePasskey;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
-use Simtabi\Laranail\AuthKit\Support\EmailVerification;
 
 class Passkey extends BasePasskey
 {
@@ -49,7 +48,7 @@ class Passkey extends BasePasskey
     protected static function booted(): void
     {
         static::creating(static function (self $passkey): void {
-            EmailVerification::assertVerified($passkey->passkeyable);
+            \Simtabi\Laranail\AuthKit\Support\EmailVerification::assertVerified($passkey->passkeyable);
         });
     }
 }

@@ -9,24 +9,13 @@ use Throwable;
 use BackedEnum;
 use LogicException;
 use Laravel\Fortify\RecoveryCode;
-use Illuminate\Contracts\Config\Repository;
-use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Contracts\Auth\Authenticatable;
-use Illuminate\Contracts\Encryption\Encrypter;
 use Simtabi\Laranail\AuthKit\Enums\TwoFactorMethod;
 use Simtabi\Laranail\AuthKit\Support\SingleUseLock;
 use Illuminate\Contracts\Cache\LockTimeoutException;
-use Illuminate\Contracts\Encryption\StringEncrypter;
-use Simtabi\Laranail\AuthKit\Events\RecoveryCodeUsed;
-use Simtabi\Laranail\AuthKit\Events\TwoFactorEnabled;
 use Simtabi\Laranail\AuthKit\Enums\OneTimeCodePurpose;
-use Simtabi\Laranail\AuthKit\Events\TwoFactorDisabled;
-use Simtabi\Laranail\AuthKit\Actions\SendTwoFactorCode;
-use Simtabi\Laranail\AuthKit\Support\EmailVerification;
 use Simtabi\Laranail\AuthKit\Contracts\OneTimeCodesInterface;
-use Simtabi\Laranail\AuthKit\Events\RecoveryCodesRegenerated;
 use Laravel\Fortify\Contracts\TwoFactorAuthenticationProvider;
-use Simtabi\Laranail\AuthKit\Contracts\AccountLockoutInterface;
 use Simtabi\Laranail\AuthKit\Contracts\TwoFactorAuthenticationInterface;
 
 final class TwoFactorAuthentication implements TwoFactorAuthenticationInterface
@@ -47,25 +36,25 @@ final class TwoFactorAuthentication implements TwoFactorAuthenticationInterface
      * here -- once, at construction, with a message naming what is missing, rather than as a
      * PHP error deep in an enrolment.
      */
-    private readonly \Illuminate\Contracts\Encryption\Encrypter&StringEncrypter $encrypter;
+    private readonly \Illuminate\Contracts\Encryption\Encrypter&\Illuminate\Contracts\Encryption\StringEncrypter $encrypter;
 
     public function __construct(
         private TwoFactorAuthenticationProvider $provider,
         private OneTimeCodesInterface $codes,
         private OneTimeCodeIdentity $identity,
-        private SendTwoFactorCode $codeSender,
-        private Repository $config,
+        private \Simtabi\Laranail\AuthKit\Actions\SendTwoFactorCode $codeSender,
+        private \Illuminate\Contracts\Config\Repository $config,
         private \Illuminate\Contracts\Cache\Repository $cache,
         private SingleUseLock $singleUseLock,
-        private AccountLockoutInterface $lockout,
-        Encrypter $encrypter,
-        private Dispatcher $events,
+        private \Simtabi\Laranail\AuthKit\Contracts\AccountLockoutInterface $lockout,
+        \Illuminate\Contracts\Encryption\Encrypter $encrypter,
+        private \Illuminate\Contracts\Events\Dispatcher $events,
     ) {
-        if (! $encrypter instanceof StringEncrypter) {
+        if (! $encrypter instanceof \Illuminate\Contracts\Encryption\StringEncrypter) {
             throw new LogicException(sprintf(
                 'laranail/authkit needs an encrypter implementing %s to store two-factor secrets; '
                 . '[%s] does not. Laravel\'s own encrypter does.',
-                StringEncrypter::class,
+                \Illuminate\Contracts\Encryption\StringEncrypter::class,
                 $encrypter::class,
             ));
         }
@@ -161,7 +150,7 @@ final class TwoFactorAuthentication implements TwoFactorAuthenticationInterface
      */
     public function beginTotp(Authenticatable $user): array
     {
-        EmailVerification::assertVerified($user);
+        \Simtabi\Laranail\AuthKit\Support\EmailVerification::assertVerified($user);
 
         if ($this->enabled($user)) {
             throw new LogicException(__('laranail/authkit::messages.two_factor_already_enabled'));
@@ -203,7 +192,7 @@ final class TwoFactorAuthentication implements TwoFactorAuthenticationInterface
         $codes = $this->withUserLock($user, fn (): ?array => $this->confirmLocked($user, $code));
 
         if (is_array($codes)) {
-            $this->events->dispatch(new TwoFactorEnabled($user::class, (string) $user->getAuthIdentifier()));
+            $this->events->dispatch(new \Simtabi\Laranail\AuthKit\Events\TwoFactorEnabled($user::class, (string) $user->getAuthIdentifier()));
         }
 
         return is_array($codes) ? $codes : null;
@@ -225,7 +214,7 @@ final class TwoFactorAuthentication implements TwoFactorAuthenticationInterface
      */
     public function beginChannel(Authenticatable $user, TwoFactorMethod $method): array
     {
-        EmailVerification::assertVerified($user);
+        \Simtabi\Laranail\AuthKit\Support\EmailVerification::assertVerified($user);
 
         if ($this->enabled($user)) {
             throw new LogicException(__('laranail/authkit::messages.two_factor_already_enabled'));
@@ -345,7 +334,7 @@ final class TwoFactorAuthentication implements TwoFactorAuthenticationInterface
         }
 
         if ($wasEnabled) {
-            $this->events->dispatch(new TwoFactorDisabled($user::class, (string) $user->getAuthIdentifier()));
+            $this->events->dispatch(new \Simtabi\Laranail\AuthKit\Events\TwoFactorDisabled($user::class, (string) $user->getAuthIdentifier()));
         }
     }
 
@@ -382,7 +371,7 @@ final class TwoFactorAuthentication implements TwoFactorAuthenticationInterface
     {
         $codes = array_map(static fn (): string => RecoveryCode::generate(), range(1, 8));
         $this->fill($user, ['two_factor_recovery_codes' => $this->encrypter->encryptString(json_encode($codes, JSON_THROW_ON_ERROR))]);
-        $this->events->dispatch(new RecoveryCodesRegenerated($user::class, (string) $user->getAuthIdentifier()));
+        $this->events->dispatch(new \Simtabi\Laranail\AuthKit\Events\RecoveryCodesRegenerated($user::class, (string) $user->getAuthIdentifier()));
 
         return $codes;
     }
@@ -511,7 +500,7 @@ final class TwoFactorAuthentication implements TwoFactorAuthenticationInterface
                     ? null
                     : $this->encrypter->encryptString(json_encode(array_values($codes), JSON_THROW_ON_ERROR)),
             ]);
-            $this->events->dispatch(new RecoveryCodeUsed($user::class, (string) $user->getAuthIdentifier(), count($codes)));
+            $this->events->dispatch(new \Simtabi\Laranail\AuthKit\Events\RecoveryCodeUsed($user::class, (string) $user->getAuthIdentifier(), count($codes)));
 
             return true;
         }

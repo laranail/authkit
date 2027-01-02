@@ -12,7 +12,6 @@ use Illuminate\Auth\Passwords\PasswordBroker;
 use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Validation\ValidationException;
-use Illuminate\Auth\Notifications\ResetPassword;
 use Simtabi\Laranail\AuthKit\Events\EmailConfirmed;
 use Simtabi\Laranail\AuthKit\Traits\AuthenticatesUsers;
 use Simtabi\Laranail\AuthKit\Notifications\ConfirmEmail;
@@ -198,7 +197,7 @@ it('sends a verification link instead of a reset link while the address is unpro
     expect($response)->toBe('sent');
     expect($controller->responses)->toBe([['sent', PasswordBroker::RESET_LINK_SENT]]);
     Notification::assertSentTo($this->user, VerifyEmail::class);
-    Notification::assertNotSentTo($this->user, ResetPassword::class);
+    Notification::assertNotSentTo($this->user, Illuminate\Auth\Notifications\ResetPassword::class);
 });
 
 it('sends the reset link once the address is proven', function (): void {
@@ -208,7 +207,7 @@ it('sends the reset link once the address is proven', function (): void {
 
     expect($controller->sendResetLinkEmail(Request::create('/password/email', 'POST', ['email' => $this->user->email])))->toBe('sent');
 
-    Notification::assertSentTo($this->user, ResetPassword::class);
+    Notification::assertSentTo($this->user, Illuminate\Auth\Notifications\ResetPassword::class);
     Notification::assertNotSentTo($this->user, VerifyEmail::class);
 });
 

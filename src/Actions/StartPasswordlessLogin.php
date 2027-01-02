@@ -7,7 +7,6 @@ namespace Simtabi\Laranail\AuthKit\Actions;
 use Throwable;
 use Illuminate\Contracts\Config\Repository;
 use Simtabi\Laranail\AuthKit\Support\AuthKit;
-use Illuminate\Contracts\Auth\Authenticatable;
 use Simtabi\Laranail\AuthKit\Support\AccountKey;
 use Illuminate\Contracts\Cache\Repository as Cache;
 use Simtabi\Laranail\AuthKit\Enums\TwoFactorMethod;
@@ -102,7 +101,7 @@ final class StartPasswordlessLogin implements StartPasswordlessLoginInterface
         );
     }
 
-    private function send(Authenticatable $user, TwoFactorMethod $method): void
+    private function send(\Illuminate\Contracts\Auth\Authenticatable $user, TwoFactorMethod $method): void
     {
         try {
             $this->limits->assertCanSend($user, OneTimeCodePurpose::Passwordless);
@@ -120,7 +119,7 @@ final class StartPasswordlessLogin implements StartPasswordlessLoginInterface
         }
     }
 
-    private function resolve(string $identifier): ?Authenticatable
+    private function resolve(string $identifier): ?\Illuminate\Contracts\Auth\Authenticatable
     {
         $model = UserModelResolver::resolve((string) $this->config->get('laranail.authkit.guard', 'web'));
         $query = $model::query();

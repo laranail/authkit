@@ -14,7 +14,6 @@ use Simtabi\Laranail\AuthKit\Events\AccountLocked;
 use Simtabi\Laranail\AuthKit\Events\AccountUnlocked;
 use Simtabi\Laranail\AuthKit\Services\AccountLockout;
 use Simtabi\Laranail\AuthKit\Events\AuthenticationFailed;
-use Simtabi\Laranail\AuthKit\Contracts\DeleteUserInterface;
 use Simtabi\Laranail\Package\Tools\Testing\TestCredentials;
 use Simtabi\Laranail\AuthKit\Actions\AttemptEmailPasswordLogin;
 use Simtabi\Laranail\AuthKit\Contracts\IssueTokenForUserInterface;
@@ -359,7 +358,7 @@ it('removes the lockout record when its account is deleted', function (): void {
     for ($i = 0; $i < 3; $i++) {
         $lockout->recordFailure($this->user, 'web');
     }
-    app(DeleteUserInterface::class)->execute($this->user, $this->password);
+    app(Simtabi\Laranail\AuthKit\Contracts\DeleteUserInterface::class)->execute($this->user, $this->password);
     expect(DB::table('authkit_account_lockouts')->where('account_key', $lockout->keyFor($this->user, 'web'))->exists())->toBeFalse();
 });
 

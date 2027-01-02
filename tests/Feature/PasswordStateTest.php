@@ -9,13 +9,11 @@ use Illuminate\Support\Facades\Schema;
 use Workbench\App\Models\VerifyingUser;
 use Laravel\Fortify\FortifyServiceProvider;
 use Laravel\Sanctum\SanctumServiceProvider;
-use Simtabi\Laranail\AuthKit\Enums\AccountClaimProof;
 use Simtabi\Laranail\AuthKit\Actions\ResetUserPassword;
 use Simtabi\Laranail\AuthKit\Actions\UpdateUserPassword;
 use Simtabi\Laranail\AuthKit\Contracts\DeleteUserInterface;
 use Simtabi\Laranail\AuthKit\Events\PasswordChangeRequired;
 use Simtabi\Laranail\Package\Tools\Testing\TestCredentials;
-use Simtabi\Laranail\AuthKit\Contracts\ClaimAccountInterface;
 use Simtabi\Laranail\AuthKit\Providers\AuthKitServiceProvider;
 use Simtabi\Laranail\Password\Domain\Contracts\StateRepository;
 use Simtabi\Laranail\AuthKit\Contracts\ChosenPasswordsInterface;
@@ -163,7 +161,7 @@ it('forgets a chosen password when the account is claimed by its address\'s owne
     app(ChosenPasswordsInterface::class)->record($user);
     expect(app(ChosenPasswordsInterface::class)->chosen($user->fresh()))->toBeTrue();
 
-    app(ClaimAccountInterface::class)->execute($user, AccountClaimProof::IdentityProvider);
+    app(Simtabi\Laranail\AuthKit\Contracts\ClaimAccountInterface::class)->execute($user, Simtabi\Laranail\AuthKit\Enums\AccountClaimProof::IdentityProvider);
 
     expect(app(ChosenPasswordsInterface::class)->chosen($user->fresh()))->toBeFalse()
         ->and(passwordStates()->snapshot($user)->origin)->toBe(PasswordOrigin::Generated);
@@ -209,7 +207,7 @@ it('clears a flag the account carried when it is claimed, because the password i
     app(ChosenPasswordsInterface::class)->record($user);
     app(PasswordChangeRequirementsInterface::class)->flag($user, 'leak');
 
-    app(ClaimAccountInterface::class)->execute($user, AccountClaimProof::IdentityProvider);
+    app(Simtabi\Laranail\AuthKit\Contracts\ClaimAccountInterface::class)->execute($user, Simtabi\Laranail\AuthKit\Enums\AccountClaimProof::IdentityProvider);
 
     // The claim removes the account's state row with the history it purges, as deleting does, and then
     // records the password it wrote as one nobody chose. Before the state row, the flag survived a

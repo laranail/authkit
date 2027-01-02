@@ -5,11 +5,9 @@ declare(strict_types=1);
 namespace Simtabi\Laranail\AuthKit\Actions;
 
 use Illuminate\Contracts\Session\Session;
-use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\Auth\Factory as AuthFactory;
-use Simtabi\Laranail\AuthKit\Events\SessionAuthenticated;
 use Simtabi\Laranail\AuthKit\Contracts\LoginUserInterface;
 use Simtabi\Laranail\AuthKit\Contracts\AccountStatusInterface;
 
@@ -18,7 +16,7 @@ class LoginUser implements LoginUserInterface
     public function __construct(
         private AuthFactory $auth,
         private Session $session,
-        private Dispatcher $events,
+        private \Illuminate\Contracts\Events\Dispatcher $events,
         private AccountStatusInterface $accounts,
     ) {}
 
@@ -33,6 +31,6 @@ class LoginUser implements LoginUserInterface
 
         $this->auth->guard($guard)->login($user, $remember);
         $this->session->regenerate();
-        $this->events->dispatch(new SessionAuthenticated($user::class, (string) $user->getAuthIdentifier(), $guard, $remember));
+        $this->events->dispatch(new \Simtabi\Laranail\AuthKit\Events\SessionAuthenticated($user::class, (string) $user->getAuthIdentifier(), $guard, $remember));
     }
 }

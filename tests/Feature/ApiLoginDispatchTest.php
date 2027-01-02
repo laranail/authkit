@@ -8,7 +8,6 @@ use Illuminate\Http\Request;
 use Workbench\App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Simtabi\Laranail\AuthKit\Support\AuthResult;
-use Simtabi\Laranail\AuthKit\Services\TwoFactorAuthentication;
 use Simtabi\Laranail\AuthKit\Http\Controllers\Api\LoginController;
 
 /**
@@ -43,7 +42,7 @@ it('gates a two-factor account at the parent dispatch seam, instead of minting a
 
     // Non-vacuity: the factor must really be enabled, or the assertion below passes for the
     // wrong reason.
-    expect(app(TwoFactorAuthentication::class)->enabled($user->fresh()))
+    expect(app(\Simtabi\Laranail\AuthKit\Services\TwoFactorAuthentication::class)->enabled($user->fresh()))
         ->toBeTrue();
 
     $response = $controller->probePassed(AuthResult::passed($user->fresh()));
@@ -68,7 +67,7 @@ it('gates a two-factor account at the parent dispatch seam, instead of minting a
 it('issues a token at that seam for an account with no factor', function (): void {
     $user = User::factory()->create();
 
-    expect(app(TwoFactorAuthentication::class)->enabled($user))
+    expect(app(\Simtabi\Laranail\AuthKit\Services\TwoFactorAuthentication::class)->enabled($user))
         ->toBeFalse();
 
     $response = app(PassedProbe::class)->probePassed(AuthResult::passed($user));

@@ -3,13 +3,11 @@
 declare(strict_types=1);
 
 use Workbench\App\Models\User;
-use Illuminate\Testing\TestResponse;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Simtabi\Laranail\AuthKit\Enums\AuthStatus;
-use Simtabi\Laranail\AuthKit\Support\AuthResult;
 use Simtabi\Laranail\AuthKit\Events\AuthenticationFailed;
 use Simtabi\Laranail\Package\Tools\Testing\TestCredentials;
 
@@ -55,7 +53,7 @@ beforeEach(function (): void {
     ]);
 });
 
-function attemptUnverifiedSignIn(array $overrides = []): TestResponse
+function attemptUnverifiedSignIn(array $overrides = []): Illuminate\Testing\TestResponse
 {
     return test()->postJson('api/auth/login', $overrides + [
         'email'    => test()->user->email,
@@ -183,7 +181,7 @@ it('cannot refuse a model that does not verify addresses', function (): void {
 it('is the status the enum names, and the result carries the account', function (): void {
     expect(AuthStatus::Unconfirmed->value)->toBe('unconfirmed');
 
-    $result = AuthResult::unconfirmed($this->user, verificationSent: true, resendAvailableInSeconds: 30);
+    $result = Simtabi\Laranail\AuthKit\Support\AuthResult::unconfirmed($this->user, verificationSent: true, resendAvailableInSeconds: 30);
 
     expect($result->isPassed())->toBeFalse();
     expect($result->authenticated()->getAuthIdentifier())->toBe($this->user->getKey());

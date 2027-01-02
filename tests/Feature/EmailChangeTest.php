@@ -4,16 +4,13 @@ declare(strict_types=1);
 
 use Workbench\App\Models\User;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Encryption\Encrypter;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Notification;
 use Simtabi\Laranail\AuthKit\Tests\TestCase;
 use Illuminate\Validation\ValidationException;
-use Illuminate\Notifications\AnonymousNotifiable;
 use Simtabi\Laranail\AuthKit\Events\EmailChanged;
 use Simtabi\Laranail\AuthKit\Services\EmailChange;
-use Simtabi\Laranail\AuthKit\Actions\ResetUserPassword;
 use Simtabi\Laranail\AuthKit\Events\EmailChangeCancelled;
 use Simtabi\Laranail\AuthKit\Events\EmailChangeRequested;
 use Simtabi\Laranail\Package\Tools\Testing\TestCredentials;
@@ -25,7 +22,7 @@ beforeEach(function (): void {
 
 function emailChangeProof(): string
 {
-    $notification = Notification::sent(new AnonymousNotifiable, VerifyEmailChange::class)->last();
+    $notification = Notification::sent(new Illuminate\Notifications\AnonymousNotifiable, VerifyEmailChange::class)->last();
     parse_str(parse_url($notification->url, PHP_URL_QUERY), $query);
 
     return $query['token'];
@@ -125,10 +122,10 @@ it('renders a translated notification and supports an application verification U
     config(['laranail.authkit.email_change.verification_url' => 'https://client.example.test/change?token={token}', 'laranail.authkit.email_change.expires_after_minutes' => 15]);
     $changes = app(EmailChange::class);
     $changes->request(User::factory()->create(), 'new@example.test');
-    $notification = Notification::sent(new AnonymousNotifiable, VerifyEmailChange::class)->last();
+    $notification = Notification::sent(new Illuminate\Notifications\AnonymousNotifiable, VerifyEmailChange::class)->last();
     expect($notification->url)->toStartWith('https://client.example.test/change?token=')
         ->and($notification->minutes)->toBe(15)
-        ->and($notification->toMail(new AnonymousNotifiable)->subject)->toBe('Verify your new email address');
+        ->and($notification->toMail(new Illuminate\Notifications\AnonymousNotifiable)->subject)->toBe('Verify your new email address');
 });
 
 it('exposes pending request verification and cancellation to authenticated API clients', function (): void {
@@ -246,7 +243,7 @@ it('cancels a pending email change when the password is changed or reset', funct
 
     $reset = User::factory()->create();
     app(EmailChange::class)->request($reset, 'reset-target@example.test');
-    app(ResetUserPassword::class)->reset($reset, [
+    app(Simtabi\Laranail\AuthKit\Actions\ResetUserPassword::class)->reset($reset, [
         'password'              => TestCredentials::password('reset'),
         'password_confirmation' => TestCredentials::password('reset'),
     ]);
@@ -271,8 +268,8 @@ it('invalidates pending requests when the encryption key changes', function (): 
     $changes->request($user, 'new@example.test');
     $proof = emailChangeProof();
     $cipher = config('app.cipher');
-    app()->instance(Illuminate\Contracts\Encryption\Encrypter::class, new Encrypter(
-        Encrypter::generateKey($cipher),
+    app()->instance(Illuminate\Contracts\Encryption\Encrypter::class, new Illuminate\Encryption\Encrypter(
+        Illuminate\Encryption\Encrypter::generateKey($cipher),
         $cipher,
     ));
     $changes = app(EmailChange::class);
@@ -283,7 +280,7 @@ it('invalidates pending requests when the encryption key changes', function (): 
 it('accepts a default emailed verification URL with the requesting account bearer token', function (): void {
     $user = User::factory()->create();
     app(EmailChange::class)->request($user, 'new@example.test');
-    $url = Notification::sent(new AnonymousNotifiable, VerifyEmailChange::class)->last()->url;
+    $url = Notification::sent(new Illuminate\Notifications\AnonymousNotifiable, VerifyEmailChange::class)->last()->url;
     $token = $user->createToken('verification')->plainTextToken;
     confirmEmailChangeApiPassword($this, $token);
     emailChangeAsToken($this, $token)->getJson($url)->assertOk();

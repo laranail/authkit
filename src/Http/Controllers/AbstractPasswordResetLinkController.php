@@ -6,16 +6,14 @@ namespace Simtabi\Laranail\AuthKit\Http\Controllers;
 
 use Illuminate\Support\Str;
 use Illuminate\Http\Request;
-use Illuminate\Contracts\Config\Repository;
 use Illuminate\Contracts\Auth\PasswordBroker;
 use Simtabi\Laranail\AuthKit\Support\AuthKit;
-use Illuminate\Contracts\Auth\PasswordBrokerFactory;
 
 abstract class AbstractPasswordResetLinkController extends AbstractAuthController
 {
     public function __construct(
-        private Repository $config,
-        private PasswordBrokerFactory $passwords,
+        private \Illuminate\Contracts\Config\Repository $config,
+        private \Illuminate\Contracts\Auth\PasswordBrokerFactory $passwords,
     ) {}
 
     public function store(Request $request): mixed

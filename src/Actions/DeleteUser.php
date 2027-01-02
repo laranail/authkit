@@ -16,24 +16,13 @@ use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Validation\ValidationException;
 use Illuminate\Contracts\Auth\CanResetPassword;
 use Illuminate\Contracts\Translation\Translator;
-use Simtabi\Laranail\AuthKit\Support\ResetTokens;
 use Simtabi\Laranail\AuthKit\Enums\TwoFactorMethod;
 use Simtabi\Laranail\AuthKit\Events\AccountDeleted;
 use Simtabi\Laranail\AuthKit\Events\AccountDeleting;
 use Simtabi\Laranail\AuthKit\Enums\OneTimeCodePurpose;
-use Simtabi\Laranail\AuthKit\Services\OneTimeCodeIdentity;
 use Simtabi\Laranail\AuthKit\Contracts\DeleteUserInterface;
 use Simtabi\Laranail\AuthKit\Contracts\EmailChangeInterface;
-use Simtabi\Laranail\AuthKit\Support\CurrentPasswordGuesses;
-use Simtabi\Laranail\AuthKit\Contracts\OneTimeCodesInterface;
-use Simtabi\Laranail\AuthKit\Contracts\SessionStatesInterface;
-use Simtabi\Laranail\AuthKit\Contracts\AccountLockoutInterface;
 use Simtabi\Laranail\AuthKit\Contracts\BrowserSessionsInterface;
-use Simtabi\Laranail\AuthKit\Contracts\PasswordHistoryInterface;
-use Simtabi\Laranail\AuthKit\Contracts\UsernameHistoryInterface;
-use Simtabi\Laranail\AuthKit\Contracts\LoginRiskAssessorInterface;
-use Simtabi\Laranail\AuthKit\Contracts\SecurityQuestionsInterface;
-use Simtabi\Laranail\AuthKit\Contracts\PasswordNormalizerInterface;
 use Simtabi\Laranail\AuthKit\Contracts\TokenIssuerRegistryInterface;
 
 final class DeleteUser implements DeleteUserInterface
@@ -46,17 +35,17 @@ final class DeleteUser implements DeleteUserInterface
         private TokenIssuerRegistryInterface $issuers,
         private BrowserSessionsInterface $sessions,
         private EmailChangeInterface $emailChanges,
-        private AccountLockoutInterface $lockout,
-        private LoginRiskAssessorInterface $loginRisk,
-        private OneTimeCodesInterface $codes,
-        private OneTimeCodeIdentity $identity,
-        private SessionStatesInterface $sessionStates,
-        private PasswordNormalizerInterface $passwordForms,
-        private PasswordHistoryInterface $passwordHistory,
-        private SecurityQuestionsInterface $securityQuestions,
-        private UsernameHistoryInterface $usernameHistory,
-        private CurrentPasswordGuesses $guesses,
-        private ResetTokens $resetTokens,
+        private \Simtabi\Laranail\AuthKit\Contracts\AccountLockoutInterface $lockout,
+        private \Simtabi\Laranail\AuthKit\Contracts\LoginRiskAssessorInterface $loginRisk,
+        private \Simtabi\Laranail\AuthKit\Contracts\OneTimeCodesInterface $codes,
+        private \Simtabi\Laranail\AuthKit\Services\OneTimeCodeIdentity $identity,
+        private \Simtabi\Laranail\AuthKit\Contracts\SessionStatesInterface $sessionStates,
+        private \Simtabi\Laranail\AuthKit\Contracts\PasswordNormalizerInterface $passwordForms,
+        private \Simtabi\Laranail\AuthKit\Contracts\PasswordHistoryInterface $passwordHistory,
+        private \Simtabi\Laranail\AuthKit\Contracts\SecurityQuestionsInterface $securityQuestions,
+        private \Simtabi\Laranail\AuthKit\Contracts\UsernameHistoryInterface $usernameHistory,
+        private \Simtabi\Laranail\AuthKit\Support\CurrentPasswordGuesses $guesses,
+        private \Simtabi\Laranail\AuthKit\Support\ResetTokens $resetTokens,
     ) {}
 
     public function execute(Model&Authenticatable $user, #[SensitiveParameter] string $password): void

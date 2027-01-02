@@ -12,7 +12,6 @@ use Simtabi\Laranail\AuthKit\Enums\OneTimeCodePurpose;
 use Simtabi\Laranail\AuthKit\Notifications\OneTimeCode;
 use Simtabi\Laranail\AuthKit\Enums\OneTimeCodeDeliveryFailure;
 use Illuminate\Contracts\Notifications\Dispatcher as Notifications;
-use Simtabi\Laranail\AuthKit\Contracts\OneTimeCodeChannelInterface;
 use Simtabi\Laranail\AuthKit\Exceptions\OneTimeCodeDeliveryException;
 
 /**
@@ -22,7 +21,7 @@ use Simtabi\Laranail\AuthKit\Exceptions\OneTimeCodeDeliveryException;
  * the user's own `email` column -- which matters for an address being verified, and for an account
  * whose contact address differs from its login identifier.
  */
-final class MailOneTimeCodeChannel implements OneTimeCodeChannelInterface
+final class MailOneTimeCodeChannel implements \Simtabi\Laranail\AuthKit\Contracts\OneTimeCodeChannelInterface
 {
     public function __construct(private Notifications $notifications) {}
 

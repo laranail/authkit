@@ -5,9 +5,7 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
-use Illuminate\Support\ServiceProvider;
 use Simtabi\Laranail\AuthKit\Commands\InstallBaseCommand;
-use Illuminate\Database\UniqueConstraintViolationException;
 use Simtabi\Laranail\Package\Tools\Testing\TestCredentials;
 
 /**
@@ -90,7 +88,7 @@ it('drops what it made on rollback', function (): void {
 });
 
 it('publishes the base migrations under the skeleton\'s own file names', function (): void {
-    $published = ServiceProvider::pathsToPublish(null, InstallBaseCommand::PUBLISH_TAG);
+    $published = Illuminate\Support\ServiceProvider::pathsToPublish(null, InstallBaseCommand::PUBLISH_TAG);
 
     expect($published)->toHaveCount(1);
 
@@ -277,7 +275,7 @@ it('makes username unique, because an identifier can be looked up against it', f
 
         expect(fn () => DB::table('users')->insert([
             'name' => 'Kofi', 'username' => 'ama', 'email' => 'kofi@example.test', 'password' => $hash,
-        ]))->toThrow(UniqueConstraintViolationException::class);
+        ]))->toThrow(Illuminate\Database\UniqueConstraintViolationException::class);
 
         // And any number of accounts may have none: nullable and unique coexist on every driver.
         DB::table('users')->insert(['name' => 'No handle', 'email' => 'a@example.test', 'password' => $hash]);

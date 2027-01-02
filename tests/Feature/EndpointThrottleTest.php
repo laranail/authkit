@@ -6,14 +6,11 @@ use Illuminate\Http\Request;
 use Workbench\App\Models\User;
 use Illuminate\Cache\RateLimiter;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Testing\TestResponse;
 use Illuminate\Cache\RateLimiting\Limit;
-use Simtabi\Laranail\AuthKit\Tests\TestCase;
-use Simtabi\Laranail\AuthKit\Support\AuthKit;
 use Simtabi\Laranail\Package\Tools\Testing\TestCredentials;
 
 /** A wrong-password sign-in from one address, which the route throttle counts before the action. */
-function failSignIn(TestCase $test, string $email, string $ip = '203.0.113.7'): TestResponse
+function failSignIn(Simtabi\Laranail\AuthKit\Tests\TestCase $test, string $email, string $ip = '203.0.113.7'): Illuminate\Testing\TestResponse
 {
     return $test->withServerVariables(['REMOTE_ADDR' => $ip])
         ->postJson('/api/auth/login', ['email' => $email, 'password' => TestCredentials::password('wrong')]);
@@ -45,7 +42,7 @@ it('keeps a separate counter per endpoint and per client address', function (): 
     $reset = $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.7'])
         ->postJson('/api/auth/forgot-password', ['email' => $this->user->email]);
     expect($reset->status())->not->toBe(429);
-})->skip(fn (): bool => ! AuthKit::hasFeature('reset-passwords'), 'reset-passwords is off');
+})->skip(fn (): bool => ! Simtabi\Laranail\AuthKit\Support\AuthKit::hasFeature('reset-passwords'), 'reset-passwords is off');
 
 it('lets an application replace a limiter by registering its name', function (): void {
     app(RateLimiter::class)->for('laranail-authkit-login', fn (Request $request) => Limit::perMinute(1)->by($request->ip()));

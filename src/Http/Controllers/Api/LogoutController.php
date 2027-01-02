@@ -7,7 +7,6 @@ namespace Simtabi\Laranail\AuthKit\Http\Controllers\Api;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
 use Simtabi\Laranail\AuthKit\Contracts\LogoutUserInterface;
-use Simtabi\Laranail\AuthKit\Contracts\SessionStatesInterface;
 use Simtabi\Laranail\AuthKit\Contracts\TokenIssuerRegistryInterface;
 use Simtabi\Laranail\AuthKit\Http\Controllers\AbstractLogoutController;
 
@@ -15,7 +14,7 @@ class LogoutController extends AbstractLogoutController
 {
     public function __construct(
         private TokenIssuerRegistryInterface $issuers,
-        private SessionStatesInterface $sessions,
+        private \Simtabi\Laranail\AuthKit\Contracts\SessionStatesInterface $sessions,
     ) {}
 
     public function __invoke(Request $request, LogoutUserInterface $action): JsonResponse

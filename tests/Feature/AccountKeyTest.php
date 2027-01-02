@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 use Workbench\App\Models\User;
 use Illuminate\Auth\GenericUser;
-use Illuminate\Database\Eloquent\Model;
 use Simtabi\Laranail\AuthKit\Support\AccountKey;
 use Simtabi\Laranail\AuthKit\Services\AccountLockout;
 
@@ -50,7 +49,7 @@ it('keys a non-Eloquent user by its guard provider and class', function (): void
 
     config(['auth.guards.other' => ['driver' => 'session', 'provider' => 'others']]);
 
-    expect($user)->not->toBeInstanceOf(Model::class)
+    expect($user)->not->toBeInstanceOf(Illuminate\Database\Eloquent\Model::class)
         ->and($key->for($user, 'web'))->not->toBe($key->for($user, 'other'))
         ->and($key->for($user, 'web'))->toHaveLength(64);
 });

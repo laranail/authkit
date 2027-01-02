@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 use Laravel\Sanctum\Sanctum;
 use Workbench\App\Models\User;
-use Laravel\Sanctum\PersonalAccessToken;
 use Illuminate\Auth\Access\AuthorizationException;
 use Simtabi\Laranail\AuthKit\Tests\Support\FortifyRoutes;
 use Simtabi\Laranail\AuthKit\Contracts\LoginUserInterface;
@@ -66,7 +65,7 @@ it('refuses a disabled account its token even with the right password', function
         ->assertJsonPath('message', __('laranail/authkit::messages.account_unavailable'));
 
     expect($response->getContent())->not->toContain('"token"')
-        ->and(PersonalAccessToken::query()->count())->toBe(0);
+        ->and(Laravel\Sanctum\PersonalAccessToken::query()->count())->toBe(0);
 });
 
 it('refuses at the token issuer and at the browser sign-in, which every factor reaches', function (): void {

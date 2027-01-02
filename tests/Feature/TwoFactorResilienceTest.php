@@ -6,7 +6,6 @@ use Workbench\App\Models\User;
 use Illuminate\Cache\ArrayStore;
 use Illuminate\Cache\Repository;
 use Laravel\Fortify\RecoveryCode;
-use PragmaRX\Google2FA\Google2FA;
 use Illuminate\Contracts\Cache\Lock;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
@@ -103,7 +102,7 @@ it('refuses to confirm enrolment when the cache store cannot lock', function ():
     $twoFactor = app(TwoFactorAuthentication::class);
     $setup = $twoFactor->beginTotp($this->user);
 
-    expect(fn () => $twoFactor->confirm($this->user->fresh(), (new Google2FA)->getCurrentOtp($setup['secret'])))
+    expect(fn () => $twoFactor->confirm($this->user->fresh(), (new PragmaRX\Google2FA\Google2FA)->getCurrentOtp($setup['secret'])))
         ->toThrow(SingleUseLockException::class)
         ->and($twoFactor->enabled($this->user->fresh()))->toBeFalse();
 });
@@ -138,14 +137,14 @@ it('verifies without a lock only when the operator explicitly opts out', functio
 
     $twoFactor = app(TwoFactorAuthentication::class);
     $setup = $twoFactor->beginTotp($this->user);
-    (void) $twoFactor->confirm($this->user, (new Google2FA)->getCurrentOtp($setup['secret']));
+    (void) $twoFactor->confirm($this->user, (new PragmaRX\Google2FA\Google2FA)->getCurrentOtp($setup['secret']));
 
     // The positive case is the one that carries the behaviour this test is named for. Asserting
     // only that a wrong code fails passes just as well when the lock-less branch denies
     // everything: measured by making it `return false;`, all three tests in this file stayed
     // green. A correct code has to verify.
     cache()->flush();
-    $otp = (new Google2FA)->getCurrentOtp($setup['secret']);
+    $otp = (new PragmaRX\Google2FA\Google2FA)->getCurrentOtp($setup['secret']);
 
     expect($twoFactor->verifyChallenge($this->user->fresh(), $otp))->toBeTrue()
         ->and($twoFactor->verifyChallenge($this->user->fresh(), '000000'))->toBeFalse();
@@ -160,12 +159,12 @@ it('keeps the deprecated begin() and verify() working', function (): void {
     expect($setup['secret'])->toBeString()->not->toBe('')
         ->and($setup['qr_code_url'])->toContain('otpauth://');
 
-    (void) $twoFactor->confirm($this->user, (new Google2FA)->getCurrentOtp($setup['secret']));
+    (void) $twoFactor->confirm($this->user, (new PragmaRX\Google2FA\Google2FA)->getCurrentOtp($setup['secret']));
 
     // Fortify's provider is replay-aware and `confirm()` just consumed this window's code, so the
     // same code is correctly refused a second time. The case above flushes for the same reason.
     cache()->flush();
-    $otp = (new Google2FA)->getCurrentOtp($setup['secret']);
+    $otp = (new PragmaRX\Google2FA\Google2FA)->getCurrentOtp($setup['secret']);
 
     expect($twoFactor->verify($this->user->fresh(), $otp))->toBeTrue()
         ->and($twoFactor->verify($this->user->fresh(), '000000'))->toBeFalse();

@@ -14,7 +14,6 @@ use Simtabi\Laranail\Password\Domain\ValueObjects\Keep;
 use Simtabi\Laranail\AuthKit\Contracts\DeleteUserInterface;
 use Simtabi\Laranail\Package\Tools\Testing\TestCredentials;
 use Simtabi\Laranail\AuthKit\Providers\AuthKitServiceProvider;
-use Simtabi\Laranail\AuthKit\Contracts\ChosenPasswordsInterface;
 use Simtabi\Laranail\Password\Providers\PasswordServiceProvider;
 use Simtabi\Laranail\Password\Domain\Contracts\HistoryRepository;
 use Simtabi\Laranail\Password\Domain\ValueObjects\HashedPassword;
@@ -175,7 +174,7 @@ it('remembers no password the holder never chose', function (): void {
 
     // A provider-created account: a random password, recorded in the state row as one nobody chose.
     $user = User::factory()->create(['password' => Hash::make(bin2hex(random_bytes(16)))]);
-    app(ChosenPasswordsInterface::class)->forget($user);
+    app(Simtabi\Laranail\AuthKit\Contracts\ChosenPasswordsInterface::class)->forget($user);
 
     historyReset($user, TestCredentials::password('second'));
     historyReset($user->fresh(), TestCredentials::password('third'));

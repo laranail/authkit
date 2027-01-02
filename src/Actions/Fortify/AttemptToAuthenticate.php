@@ -4,12 +4,9 @@ declare(strict_types=1);
 
 namespace Simtabi\Laranail\AuthKit\Actions\Fortify;
 
-use Illuminate\Http\Request;
 use Laravel\Fortify\Fortify;
 use Laravel\Fortify\LoginRateLimiter;
 use Illuminate\Contracts\Auth\StatefulGuard;
-use Illuminate\Validation\ValidationException;
-use Simtabi\Laranail\AuthKit\Contracts\AccountStatusInterface;
 use Simtabi\Laranail\AuthKit\Contracts\PasswordNormalizerInterface;
 use Simtabi\Laranail\AuthKit\Contracts\PasswordChangeRequirementsInterface;
 use Laravel\Fortify\Actions\AttemptToAuthenticate as FortifyAttemptToAuthenticate;
@@ -31,13 +28,13 @@ final class AttemptToAuthenticate extends FortifyAttemptToAuthenticate
         LoginRateLimiter $limiter,
         private PasswordNormalizerInterface $passwords,
         private PasswordChangeRequirementsInterface $passwordChanges,
-        private AccountStatusInterface $accounts,
+        private \Simtabi\Laranail\AuthKit\Contracts\AccountStatusInterface $accounts,
     ) {
         parent::__construct($guard, $limiter);
     }
 
     /**
-     * @param Request $request
+     * @param \Illuminate\Http\Request $request
      * @param callable $next
      *
      * @return mixed
@@ -72,7 +69,7 @@ final class AttemptToAuthenticate extends FortifyAttemptToAuthenticate
             if ($user !== null && ! $this->accounts->canSignIn($user)) {
                 $this->guard->logout();
 
-                throw ValidationException::withMessages([
+                throw \Illuminate\Validation\ValidationException::withMessages([
                     Fortify::username() => [__('laranail/authkit::messages.account_unavailable')],
                 ]);
             }

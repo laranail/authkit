@@ -5,19 +5,14 @@ declare(strict_types=1);
 namespace Simtabi\Laranail\AuthKit\Services;
 
 use Illuminate\Http\Request;
-use Illuminate\Contracts\Config\Repository;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Simtabi\Laranail\AuthKit\Support\LinkIntent;
 use Simtabi\Laranail\AuthKit\Support\SingleUseLock;
-use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Contracts\Auth\Factory as AuthFactory;
 use Simtabi\Laranail\AuthKit\Enums\IdentityLinkFailure;
-use Simtabi\Laranail\AuthKit\Support\EmailVerification;
 use Illuminate\Contracts\Cache\Repository as CacheRepository;
 use Simtabi\Laranail\AuthKit\Exceptions\IdentityLinkException;
-use Simtabi\Laranail\AuthKit\Contracts\AccountLockoutInterface;
 use Simtabi\Laranail\AuthKit\Contracts\IdentityLinkingInterface;
-use Simtabi\Laranail\AuthKit\Contracts\PasswordNormalizerInterface;
 
 /**
  * Whether a sign-in method may be added to an account that is already signed in.
@@ -37,17 +32,17 @@ final class IdentityLinking implements IdentityLinkingInterface
     public function __construct(
         private CacheRepository $cache,
         private AuthFactory $auth,
-        private Repository $config,
-        private PasswordNormalizerInterface $passwords,
+        private \Illuminate\Contracts\Config\Repository $config,
+        private \Simtabi\Laranail\AuthKit\Contracts\PasswordNormalizerInterface $passwords,
         private SingleUseLock $singleUseLock,
-        private AccountLockoutInterface $lockout,
+        private \Simtabi\Laranail\AuthKit\Contracts\AccountLockoutInterface $lockout,
     ) {}
 
     public function issueIntent(Request $request, Authenticatable $user, string $guard, string $provider): string
     {
         // First, because it is the more fundamental refusal: a recent password proves the
         // registrant, and until the address is proven the registrant need not be its owner.
-        if (EmailVerification::pending($user)) {
+        if (\Simtabi\Laranail\AuthKit\Support\EmailVerification::pending($user)) {
             throw IdentityLinkException::because(IdentityLinkFailure::EmailUnverified);
         }
 
@@ -76,7 +71,7 @@ final class IdentityLinking implements IdentityLinkingInterface
 
         // After the spend, so the attempt is gone either way. The address can stop being verified
         // between start and finish -- an email change does that -- and the rule is the same.
-        if (EmailVerification::pending($user)) {
+        if (\Simtabi\Laranail\AuthKit\Support\EmailVerification::pending($user)) {
             throw IdentityLinkException::because(IdentityLinkFailure::EmailUnverified);
         }
 
@@ -135,7 +130,7 @@ final class IdentityLinking implements IdentityLinkingInterface
 
                 return is_array($record) ? $record : null;
             });
-        } catch (LockTimeoutException) {
+        } catch (\Illuminate\Contracts\Cache\LockTimeoutException) {
             return null;
         }
     }

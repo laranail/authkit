@@ -5,7 +5,6 @@ declare(strict_types=1);
 use Workbench\App\Models\User;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
-use Illuminate\Routing\Middleware\SubstituteBindings;
 use Simtabi\Laranail\Package\Tools\Testing\TestCredentials;
 use Simtabi\Laranail\AuthKit\Providers\AuthKitServiceProvider;
 
@@ -85,7 +84,7 @@ it('hands a bound route model to the ability', function (): void {
             'web',
             // Implicit binding is what turns {user} into a model; without it the ability
             // would receive the raw key and this test would prove nothing about binding.
-            SubstituteBindings::class,
+            Illuminate\Routing\Middleware\SubstituteBindings::class,
             AuthKitServiceProvider::AUTHORIZE_MIDDLEWARE . ':admin,touch,user',
         ]);
 

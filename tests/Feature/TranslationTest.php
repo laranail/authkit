@@ -4,10 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\ServiceProvider;
-use Simtabi\Laranail\AuthKit\Enums\IdentityLinkFailure;
-use Simtabi\Laranail\Package\Tools\Testing\TestCredentials;
 use Simtabi\Laranail\AuthKit\Providers\AuthKitServiceProvider;
-use Simtabi\Laranail\AuthKit\Http\Requests\UpdatePasswordRequest;
 
 it('loads the packaged English messages and falls back from an untranslated locale', function (): void {
     expect(__('laranail/authkit::messages.invalid_credentials'))->toBe('Invalid credentials.');
@@ -41,14 +38,14 @@ it('uses translated messages in API responses and validation errors', function (
         'messages.current_password_mismatch' => 'Localized current password error',
     ], 'sw', 'laranail/authkit');
     app()->setLocale('sw');
-    $this->postJson(route('laranail-auth-api.login'), ['email' => 'missing@example.com', 'password' => TestCredentials::password()])
+    $this->postJson(route('laranail-auth-api.login'), ['email' => 'missing@example.com', 'password' => Simtabi\Laranail\Package\Tools\Testing\TestCredentials::password()])
         ->assertUnprocessable()->assertJsonPath('data.message', 'Localized login failure');
-    expect(UpdatePasswordRequest::messagesFor()['current_password.current_password'])->toBe('Localized current password error');
+    expect(Simtabi\Laranail\AuthKit\Http\Requests\UpdatePasswordRequest::messagesFor()['current_password.current_password'])->toBe('Localized current password error');
 });
 
 it('translates identity-link failures while preserving their machine-readable reasons', function (): void {
     app('translator')->addLines(['messages.recent_authentication_required' => 'Localized confirmation'], 'sw', 'laranail/authkit');
     app()->setLocale('sw');
-    $failure = IdentityLinkFailure::RecentAuthenticationRequired;
+    $failure = Simtabi\Laranail\AuthKit\Enums\IdentityLinkFailure::RecentAuthenticationRequired;
     expect($failure->message())->toBe('Localized confirmation')->and($failure->value)->toBe('recent_authentication_required');
 });

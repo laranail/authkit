@@ -4,12 +4,10 @@ declare(strict_types=1);
 
 use Workbench\App\Models\User;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Testing\TestResponse;
 use Simtabi\Laranail\AuthKit\Events;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Notification;
 use Simtabi\Laranail\AuthKit\Enums\TwoFactorMethod;
-use Simtabi\Laranail\AuthKit\Services\AccountLockout;
 use Simtabi\Laranail\AuthKit\Notifications\OneTimeCode;
 
 trait PasswordlessEnabled
@@ -34,7 +32,7 @@ beforeEach(function (): void {
     $this->user = User::factory()->create(['email' => 'ama@example.com']);
 });
 
-function startFor(string $identifier): TestResponse
+function startFor(string $identifier): Illuminate\Testing\TestResponse
 {
     return test()->postJson('api/auth/passwordless/start', ['email' => $identifier, 'channel' => 'email']);
 }
@@ -215,7 +213,7 @@ it('stores no address for an unregistered identifier', function (): void {
 it('honours an existing lockout without ever feeding it', function (): void {
     config(['laranail.authkit.lockout.enabled' => true, 'laranail.authkit.lockout.max_attempts' => 3]);
 
-    $lockout = app(AccountLockout::class);
+    $lockout = app(Simtabi\Laranail\AuthKit\Services\AccountLockout::class);
     $start = startFor($this->user->email);
 
     foreach (range(1, 4) as $ignored) {

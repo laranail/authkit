@@ -4,11 +4,8 @@ declare(strict_types=1);
 
 use Illuminate\Http\Request;
 use Workbench\App\Models\User;
-use Illuminate\Auth\Events\Login;
-use Illuminate\Auth\SessionGuard;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
-use Simtabi\Laranail\AuthKit\Support\AccountKey;
 use Simtabi\Laranail\AuthKit\Support\SessionOwner;
 use Simtabi\Laranail\AuthKit\Actions\ResetUserPassword;
 use Simtabi\Laranail\AuthKit\Actions\UpdateUserPassword;
@@ -56,7 +53,7 @@ function browserPopulationPair(): array
 function browserPayloadForGuard(string $guard, int|string $identifier): string
 {
     return base64_encode(serialize([
-        'login_' . $guard . '_' . sha1(SessionGuard::class) => $identifier,
+        'login_' . $guard . '_' . sha1(Illuminate\Auth\SessionGuard::class) => $identifier,
     ]));
 }
 
@@ -216,14 +213,14 @@ it('stamps the owner metadata when the Login event fires', function (): void {
     $request->setLaravelSession($session);
     app()->instance(Request::class, $request);
 
-    event(new Login('admin', $other, false));
+    event(new Illuminate\Auth\Events\Login('admin', $other, false));
 
     $stamp = $session->get(SessionOwner::SESSION_KEY);
 
     expect($stamp)->toBeArray()
-        ->and($stamp['key'])->toBe(app(AccountKey::class)->for($other, 'admin'))
+        ->and($stamp['key'])->toBe(app(Simtabi\Laranail\AuthKit\Support\AccountKey::class)->for($other, 'admin'))
         ->and($stamp['guard'])->toBe('admin')
-        ->and($stamp['key'])->not->toBe(app(AccountKey::class)->for($user, 'web'));
+        ->and($stamp['key'])->not->toBe(app(Simtabi\Laranail\AuthKit\Support\AccountKey::class)->for($user, 'web'));
 });
 
 it('keeps its primary listing and deletion working with a second population configured', function (): void {
@@ -280,7 +277,7 @@ it('lists a browser signed into two populations for both of them', function (): 
     $payload = unserialize(base64_decode(browserPayloadForGuard('web', $user->getKey())));
     // The later sign-in, on the other guard, is the one the stamp names.
     $payload[SessionOwner::SESSION_KEY] = [
-        'key'   => app(AccountKey::class)->for($other, 'admin'),
+        'key'   => app(Simtabi\Laranail\AuthKit\Support\AccountKey::class)->for($other, 'admin'),
         'guard' => 'admin',
     ];
     seedOwnedBrowser('both', $user, base64_encode(serialize($payload)));
