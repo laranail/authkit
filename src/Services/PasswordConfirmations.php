@@ -15,7 +15,9 @@ use Simtabi\Laranail\AuthKit\Support\CurrentGuard;
 use Illuminate\Contracts\Cache\Repository as Cache;
 use Simtabi\Laranail\AuthKit\Enums\TwoFactorMethod;
 use Simtabi\Laranail\AuthKit\Enums\OneTimeCodePurpose;
+use Simtabi\Laranail\AuthKit\Support\EmailCodeConfirmation;
 use Simtabi\Laranail\AuthKit\Contracts\OneTimeCodesInterface;
+use Simtabi\Laranail\AuthKit\Enums\OneTimeCodeDeliveryFailure;
 use Simtabi\Laranail\AuthKit\Contracts\AccountLockoutInterface;
 use Simtabi\Laranail\AuthKit\Support\PasswordConfirmationStamp;
 use Simtabi\Laranail\AuthKit\Contracts\OneTimeCodeLimitsInterface;
@@ -40,6 +42,7 @@ final class PasswordConfirmations implements PasswordConfirmationsInterface
         private TwoFactorAuthenticationInterface $twoFactor,
         private PasswordConfirmationStamp $stamp,
         private CurrentGuard $currentGuard,
+        private EmailCodeConfirmation $emailCodes,
     ) {}
 
     public function confirm(Request $request, Authenticatable $user, #[SensitiveParameter] string $password): int
@@ -58,6 +61,12 @@ final class PasswordConfirmations implements PasswordConfirmationsInterface
 
     public function checkCode(Authenticatable $user, #[SensitiveParameter] string $code): void
     {
+        // Refused here too, not only at sending: a code minted before the account chose a password,
+        // or before the restriction applied, must not work.
+        if (! $this->emailCodes->allowedFor($user)) {
+            throw ValidationException::withMessages(['code' => OneTimeCodeDeliveryFailure::NotAllowed->message()]);
+        }
+
         $this->limits->assertCanVerify($user);
 
         $identifier = $this->identity->for($user, OneTimeCodePurpose::PasswordConfirmation, TwoFactorMethod::EMAIL);

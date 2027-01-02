@@ -81,8 +81,11 @@ likely: see the note in [API routes](api-routes.md).
 
 ## A code never arrives
 
+A sign-in code is sent from the queue: check that a worker is running and look in `failed_jobs`.
+
 Check `OneTimeCodeDeliveryFailed` before the mail log. Its `reason` is `no_channel`,
-`no_destination` or `transport_failed`, which separates a configuration problem from a transport
+`no_destination`, `transport_failed` or `not_allowed` (an emailed confirmation code for an account
+that has a password), which separates a configuration problem from a transport
 one. A login challenge deliberately does not report the reason in its response — that would disclose
 the account's delivery state to an unauthenticated caller — so the event is where it goes.
 

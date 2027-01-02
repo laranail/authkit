@@ -4,14 +4,19 @@ declare(strict_types=1);
 
 namespace Simtabi\Laranail\AuthKit\Actions;
 
+use SensitiveParameter;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Contracts\Bus\Dispatcher as Bus;
+use Illuminate\Contracts\Translation\Translator;
 use Simtabi\Laranail\AuthKit\Enums\TwoFactorMethod;
 use Simtabi\Laranail\AuthKit\Events\OneTimeCodeSent;
+use Simtabi\Laranail\AuthKit\Jobs\DeliverOneTimeCode;
 use Simtabi\Laranail\AuthKit\Support\DestinationMask;
 use Simtabi\Laranail\AuthKit\Enums\OneTimeCodePurpose;
 use Simtabi\Laranail\AuthKit\Services\OneTimeCodeIdentity;
+use Simtabi\Laranail\AuthKit\Support\EmailCodeConfirmation;
 use Simtabi\Laranail\AuthKit\Contracts\OneTimeCodesInterface;
 use Simtabi\Laranail\AuthKit\Enums\OneTimeCodeDeliveryFailure;
 use Simtabi\Laranail\AuthKit\Events\OneTimeCodeDeliveryFailed;
@@ -38,6 +43,9 @@ final class SendTwoFactorCode
         private OneTimeCodesInterface $codes,
         private OneTimeCodeIdentity $identity,
         private OneTimeCodeChannelRegistryInterface $channels,
+        private EmailCodeConfirmation $emailCodes,
+        private Bus $bus,
+        private Translator $translator,
     ) {}
 
     public function execute(
@@ -46,43 +54,61 @@ final class SendTwoFactorCode
         OneTimeCodePurpose $purpose,
         ?string $destination = null,
     ): string {
-        // A caller names the destination when the step is about one address in particular: an
-        // email verification code must reach the address being verified, whatever attribute the
-        // two-factor method is configured to read.
-        if ($destination === null) {
-            $this->assertDeliverable($user, $method, $purpose);
-            $destination = $this->destinationFor($user, $method);
-        } elseif (trim($destination) === '') {
-            $this->fail($user, $purpose, $method, OneTimeCodeDeliveryFailure::NoDestination);
-        } elseif ($this->channels->get($this->channelFor($method)) === null) {
-            $this->fail($user, $purpose, $method, OneTimeCodeDeliveryFailure::NoChannel);
-        }
+        [$destination, $code, $identifier] = $this->mint($user, $method, $purpose, $destination);
+
+        return $this->deliver($user, $method, $purpose, $destination, $code, $identifier);
+    }
+
+    /**
+     * As {@see execute()}, but the transport runs on the queue. The code is minted now, so it can be
+     * verified as soon as it arrives.
+     */
+    public function queue(Authenticatable $user, TwoFactorMethod $method, OneTimeCodePurpose $purpose): void
+    {
+        [$destination, $code, $identifier] = $this->mint($user, $method, $purpose);
+
+        $this->bus->dispatch(new DeliverOneTimeCode(
+            $user,
+            $method,
+            $purpose,
+            $destination,
+            $code,
+            $identifier,
+            $this->translator->getLocale(),
+        ));
+    }
+
+    /** Send a minted code, dropping it when the transport refuses. */
+    public function deliver(
+        Authenticatable $user,
+        TwoFactorMethod $method,
+        OneTimeCodePurpose $purpose,
+        string $destination,
+        #[SensitiveParameter]
+        string $code,
+        string $identifier,
+    ): string {
         $channelName = $this->channelFor($method);
         $channel = $this->channels->get($channelName);
 
         if ($channel === null) {
-            // Unreachable: assertDeliverable() above refuses an unregistered channel through
-            // fail(), which is `: never`. Stated because the check and this resolution are two
-            // separate registry reads, so nothing else ties them together -- and because calling
-            // send() on null would be a fatal where the design requires a classified refusal.
-            throw OneTimeCodeDeliveryException::because(OneTimeCodeDeliveryFailure::NoChannel);
+            $this->fail($user, $purpose, $method, OneTimeCodeDeliveryFailure::NoChannel);
         }
 
-        $code = $this->codes->generate($this->identity->for($user, $purpose, $method));
         $hint = DestinationMask::for($destination);
 
         try {
             $channel->send(
                 $user,
                 $destination,
-                $code->token,
+                $code,
                 (int) $this->config->get('laranail.authkit.one_time_codes.validity_minutes', 10),
                 $purpose,
             );
         } catch (OneTimeCodeDeliveryException $exception) {
             // The code is dropped: leaving it live would let a second attempt that does deliver
             // land inside the first one's window with a different code already issued.
-            $this->codes->forget($this->identity->for($user, $purpose, $method));
+            $this->codes->forget($identifier);
             $this->dispatchFailure($user, $purpose, $method, $exception->failure->value);
 
             throw $exception;
@@ -126,6 +152,38 @@ final class SendTwoFactorCode
         if ($this->channels->get($this->channelFor($method)) === null) {
             $this->fail($user, $purpose, $method, OneTimeCodeDeliveryFailure::NoChannel);
         }
+    }
+
+    /**
+     * Refuse what cannot be sent, then mint the code.
+     *
+     * @return array{string, string, string} destination, code, code identifier
+     */
+    private function mint(
+        Authenticatable $user,
+        TwoFactorMethod $method,
+        OneTimeCodePurpose $purpose,
+        ?string $destination = null,
+    ): array {
+        if ($purpose === OneTimeCodePurpose::PasswordConfirmation && ! $this->emailCodes->allowedFor($user)) {
+            $this->fail($user, $purpose, $method, OneTimeCodeDeliveryFailure::NotAllowed);
+        }
+
+        // A caller names the destination when the step is about one address in particular: an
+        // email verification code must reach the address being verified, whatever attribute the
+        // two-factor method is configured to read.
+        if ($destination === null) {
+            $this->assertDeliverable($user, $method, $purpose);
+            $destination = $this->destinationFor($user, $method);
+        } elseif (trim($destination) === '') {
+            $this->fail($user, $purpose, $method, OneTimeCodeDeliveryFailure::NoDestination);
+        } elseif ($this->channels->get($this->channelFor($method)) === null) {
+            $this->fail($user, $purpose, $method, OneTimeCodeDeliveryFailure::NoChannel);
+        }
+
+        $identifier = $this->identity->for($user, $purpose, $method);
+
+        return [$destination, $this->codes->generate($identifier)->token, $identifier];
     }
 
     /**

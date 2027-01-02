@@ -8,6 +8,8 @@ use Illuminate\Support\Facades\Notification;
 use Simtabi\Laranail\AuthKit\Tests\TestCase;
 use Simtabi\Laranail\AuthKit\Notifications\OneTimeCode;
 use Simtabi\Laranail\Package\Tools\Testing\TestCredentials;
+use Simtabi\Laranail\AuthKit\Contracts\ChosenPasswordsInterface;
+use Simtabi\Laranail\AuthKit\Tests\Fixtures\FixedPasswordOrigin;
 
 // A locked session is unlocked by proving it is still its holder. An account with no password of
 // its own -- one a provider created -- proves it with an emailed code. And an account may ask to lock
@@ -48,6 +50,8 @@ function sentUnlockCode(): string
 
 beforeEach(function (): void {
     Notification::fake();
+    // A provider-created account: only a passwordless one unlocks with a code.
+    app()->instance(ChosenPasswordsInterface::class, new FixedPasswordOrigin(false));
     cache()->flush();
 
     $this->user = User::factory()->create(['password' => Hash::make(TestCredentials::password())]);

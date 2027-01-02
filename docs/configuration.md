@@ -63,6 +63,7 @@ Laravel's `mergeConfigFrom` merge is shallow.
 | `settings.store` | `config` | Where an administrator's policy values come from: `config` or `laranail-settings`. See [policy settings](policy-settings.md). |
 | `settings.prefix` | `authkit` | The key prefix in laranail/settings. |
 | `password_confirmation.timeout_seconds` | `10800` | How long `POST /user/confirm-password` stays fresh for the token or session that made it. See [API routes](api-routes.md#password-confirmation). |
+| `password_confirmation.restrict_email_code` | `true` | Only a passwordless account confirms or unlocks with an emailed code. |
 
 See [Account lockout](account-lockout.md), [Login](login.md) and [Identity linking](identity-linking.md) for validation and session rules.
 

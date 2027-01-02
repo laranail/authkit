@@ -54,6 +54,11 @@ Laravel's `uncompromised()` rule sends the first five characters of the password
 password and its full hash never leave the server. When the service is unreachable, the rule treats
 the password as not found: an outage never blocks a sign-up, and the bundled list still applies.
 
+An unanswered lookup is logged as a warning and dispatched as `Events\BreachCheckUnavailable`
+(`int $status`, 0 when no response arrived), so you can alert on it. Set
+`passwords.report_breach_outage` to `false` to silence both. This applies to Laravel's own verifier;
+one your application binds is left as it is.
+
 Turn it off with `AUTHKIT_PASSWORD_CHECK_BREACHED=false` where outbound requests are not allowed. The
 other rules keep working without it.
 
@@ -100,6 +105,7 @@ Every rule above then comes from `Password::default()`, and none of the package'
 | `passwords.min_length_with_second_factor` | `AUTHKIT_PASSWORD_MIN_LENGTH_WITH_SECOND_FACTOR` | `8` |
 | `passwords.max_length` | `AUTHKIT_PASSWORD_MAX_LENGTH` | `64` |
 | `passwords.check_breached` | `AUTHKIT_PASSWORD_CHECK_BREACHED` | `true` |
+| `passwords.report_breach_outage` | `AUTHKIT_PASSWORD_REPORT_BREACH_OUTAGE` | `true` |
 | `passwords.end_sessions_on_reset` | `AUTHKIT_PASSWORD_RESET_ENDS_SESSIONS` | `true` |
 | `passwords.normalize_unicode` | `AUTHKIT_PASSWORD_NORMALIZE_UNICODE` | `false` |
 | `passwords.require_change_when_breached` | `AUTHKIT_PASSWORD_REQUIRE_CHANGE_WHEN_BREACHED` | `false` |

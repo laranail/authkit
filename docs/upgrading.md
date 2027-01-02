@@ -2,6 +2,9 @@
 
 Breaking changes, and what to do about them. Versions not listed here need no action.
 
+**From 0.7.0**, read
+[Code confirmation, queued sign-in codes and breach outages](#code-confirmation-queued-sign-in-codes-and-breach-outages).
+
 **From 0.6.1 to 0.7.0**, read
 [The second security pass](#the-second-security-pass).
 
@@ -38,6 +41,18 @@ Composer line and changes no route, column, setting or response.
 [Constructors gain password collaborators](#constructors-gain-password-collaborators) applies, and
 only to an application that extends or constructs those classes itself. Both new password features
 are off by default.
+
+## Code confirmation, queued sign-in codes and breach outages
+
+- **An emailed code no longer confirms or unlocks for every account**, only a passwordless one. With
+  no laranail/password installed, a provider-created account has nothing recorded: install it, or
+  set `password_confirmation.restrict_email_code` to `false`.
+- **Passwordless sign-in codes are queued.** Run a queue worker, or set
+  `passwordless.queue_delivery` to `false`.
+- **An unanswered breach lookup is logged** and dispatches `BreachCheckUnavailable`;
+  `passwords.report_breach_outage` set to `false` restores the silence.
+- `SendTwoFactorCode` and `Services\PasswordConfirmations` gain constructor parameters; resolving
+  them from the container needs nothing.
 
 ## The second security pass
 

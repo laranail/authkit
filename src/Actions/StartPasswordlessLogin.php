@@ -105,7 +105,11 @@ final class StartPasswordlessLogin implements StartPasswordlessLoginInterface
     {
         try {
             $this->limits->assertCanSend($user, OneTimeCodePurpose::Passwordless);
-            $this->sender->execute($user, $method, OneTimeCodePurpose::Passwordless);
+            // Queued, because only a registered address is sent anything: a send made here would
+            // answer later than the decoy branch does.
+            (bool) $this->config->get('laranail.authkit.passwordless.queue_delivery', true)
+                ? $this->sender->queue($user, $method, OneTimeCodePurpose::Passwordless)
+                : $this->sender->execute($user, $method, OneTimeCodePurpose::Passwordless);
             $this->limits->recordSend($user, OneTimeCodePurpose::Passwordless);
         } catch (Throwable) {
             // Swallowed on purpose, and only here. Reporting a refusal or a transport failure would

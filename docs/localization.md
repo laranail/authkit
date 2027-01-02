@@ -4,7 +4,7 @@ English messages ship with `laranail/authkit`. Laravel uses the application loca
 locale; publishing is optional unless you want to change messages or add another language.
 
 The code flows add `one_time_code_subject`, `_intro`, `_expiry`, `_outro`, `_no_channel`,
-`_no_destination`, `_transport_failed`, `one_time_code_too_many`, `two_factor_method_unavailable`
+`_no_destination`, `_transport_failed`, `_not_allowed`, `one_time_code_too_many`, `two_factor_method_unavailable`
 and `two_factor_method_sends_no_code`. The first four are the notification's own lines.
 
 ## Publish the language files

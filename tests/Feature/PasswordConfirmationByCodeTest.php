@@ -10,6 +10,8 @@ use Simtabi\Laranail\AuthKit\Notifications\OneTimeCode;
 use Simtabi\Laranail\AuthKit\Services\OneTimeCodeIdentity;
 use Simtabi\Laranail\Package\Tools\Testing\TestCredentials;
 use Simtabi\Laranail\AuthKit\Contracts\OneTimeCodesInterface;
+use Simtabi\Laranail\AuthKit\Contracts\ChosenPasswordsInterface;
+use Simtabi\Laranail\AuthKit\Tests\Fixtures\FixedPasswordOrigin;
 
 // An account a provider created has no password of its own, so it could not confirm one to delete
 // itself or to connect a second provider. An emailed code confirms in its place.
@@ -29,6 +31,8 @@ uses(ConfirmationByCodeEnvironment::class);
 beforeEach(function (): void {
     Notification::fake();
     cache()->flush();
+    // A provider-created account: its password was generated, never chosen.
+    app()->instance(ChosenPasswordsInterface::class, new FixedPasswordOrigin(false));
 
     $this->user = User::factory()->create(['email' => 'yaw@example.com', 'password' => TestCredentials::password()]);
     $this->token = $this->user->createToken('device')->plainTextToken;
@@ -117,4 +121,37 @@ it('asks for one of the password or a code', function (): void {
     $this->withToken($this->token)->postJson('api/auth/user/confirm-password', [])
         ->assertUnprocessable()
         ->assertJsonValidationErrors(['password', 'code']);
+});
+
+it('refuses an emailed code for an account whose password is chosen, or not known to be generated', function (?bool $chosen): void {
+    app()->instance(ChosenPasswordsInterface::class, new FixedPasswordOrigin($chosen));
+    $identity = app(OneTimeCodeIdentity::class);
+    $code = app(OneTimeCodesInterface::class)->generate($identity->for($this->user, OneTimeCodePurpose::PasswordConfirmation, TwoFactorMethod::EMAIL))->token;
+
+    $this->withToken($this->token)->postJson('api/auth/user/confirm-password/code')
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('code');
+    $this->withToken($this->token)->postJson('api/auth/user/confirm-password', ['code' => $code])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('code');
+    $this->withToken($this->token)->getJson('api/auth/user/confirm-password')->assertJsonPath('data.confirmed', false);
+    $this->withToken($this->token)->postJson('api/auth/user/lock')->assertSuccessful();
+    $this->withToken($this->token)->postJson('api/auth/user/unlock', ['code' => $code])->assertUnprocessable();
+
+    Notification::assertNothingSent();
+})->with(['chosen' => [true], 'not known' => [null]]);
+
+it('allows an emailed code to an account with no password at all', function (): void {
+    app()->instance(ChosenPasswordsInterface::class, new FixedPasswordOrigin(null));
+    User::query()->whereKey($this->user->getKey())->toBase()->update(['password' => '']);
+
+    $this->withToken($this->token)->postJson('api/auth/user/confirm-password/code')->assertStatus(202);
+});
+
+it('allows an emailed code to every account when the restriction is switched off', function (): void {
+    app()->instance(ChosenPasswordsInterface::class, new FixedPasswordOrigin(true));
+    config()->set('laranail.authkit.password_confirmation.restrict_email_code', false);
+
+    $this->withToken($this->token)->postJson('api/auth/user/confirm-password/code')->assertStatus(202);
+    $this->withToken($this->token)->postJson('api/auth/user/confirm-password', ['code' => sentConfirmationCode()])->assertOk();
 });
