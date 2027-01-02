@@ -7,6 +7,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Security questions, off by default: preset or your own questions, hashed answers, a guess limit, and
+  `SecurityQuestionsInterface`. Answers are removed when an account is deleted or claimed. Run
+  `php artisan migrate` for the new `authkit_security_answers` table.
+
 ### Security
 
 - An emailed code confirmed a password, and unlocked a session, for every account, including one

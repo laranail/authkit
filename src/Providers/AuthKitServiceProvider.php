@@ -167,6 +167,10 @@ class AuthKitServiceProvider extends PackageServiceProvider
                 paths: ['database/migrations/two-factor-upgrade' => database_path(path: 'migrations')],
                 tag: 'laranail::authkit-two-factor-upgrade-migrations',
             )
+            ->publish(
+                paths: ['database/migrations/security-questions' => database_path(path: 'migrations')],
+                tag: 'laranail::authkit-security-question-migrations',
+            )
             // Publish-only, unlike the migration tags above: it alters the application's users table, so it
             // runs only once the application has chosen to publish it. loadPackageMigrations()
             // deliberately leaves this directory out. The username history table is not here -- that one is
@@ -248,6 +252,7 @@ class AuthKitServiceProvider extends PackageServiceProvider
         );
         $this->app->bind(Contracts\PasswordHistoryInterface::class, Services\PasswordHistory::class);
         $this->app->bind(Contracts\UsernameHistoryInterface::class, Services\UsernameHistory::class);
+        $this->app->bind(Contracts\SecurityQuestionsInterface::class, Services\SecurityQuestions::class);
         $this->app->bind(Contracts\StartPasswordlessLoginInterface::class, Actions\StartPasswordlessLogin::class);
         $this->app->bind(Contracts\CompletePasswordlessLoginInterface::class, Actions\CompletePasswordlessLogin::class);
         $this->app->bind(Contracts\VerifyPasswordlessCodeInterface::class, Actions\CompletePasswordlessLogin::class);
@@ -647,6 +652,7 @@ class AuthKitServiceProvider extends PackageServiceProvider
             $this->packagePath('database/migrations/tables'),
             $this->packagePath('database/migrations/two-factor'),
             $this->packagePath('database/migrations/two-factor-upgrade'),
+            $this->packagePath('database/migrations/security-questions'),
             $this->packagePath('database/migrations/tokens'),
         ]);
     }

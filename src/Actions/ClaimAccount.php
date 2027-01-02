@@ -61,6 +61,7 @@ final class ClaimAccount implements ClaimAccountInterface
         private OneTimeCodesInterface $codes,
         private OneTimeCodeIdentity $identity,
         private \Simtabi\Laranail\AuthKit\Contracts\PasswordHistoryInterface $passwordHistory,
+        private \Simtabi\Laranail\AuthKit\Contracts\SecurityQuestionsInterface $securityQuestions,
         private \Simtabi\Laranail\AuthKit\Contracts\ChosenPasswordsInterface $chosenPasswords,
     ) {}
 
@@ -108,6 +109,8 @@ final class ClaimAccount implements ClaimAccountInterface
             $this->emailChanges->cancel($current);
             // The passwords remembered so far were the registrant's, not the address owner's.
             $this->passwordHistory->forget($current);
+            // So were the security answers.
+            $this->securityQuestions->forget($current);
 
             // And the password is now one nobody chose, so a provider-only claim leaves an account that
             // cannot unlink its last provider until a password is chosen.
