@@ -57,7 +57,7 @@ final readonly class SecurityQuestions implements SecurityQuestionsInterface
             return [];
         }
 
-        $keys = $this->query()->where('account_key', $this->keyFor($user))->orderBy('id')->pluck('question')->all();
+        $keys = $this->query()->where('account_key', $this->keyFor($user))->whereNull('deleted_at')->orderBy('id')->pluck('question')->all();
 
         return array_values(array_map(strval(...), $keys));
     }
@@ -91,12 +91,17 @@ final readonly class SecurityQuestions implements SecurityQuestionsInterface
         $rows = [];
 
         foreach ($normalised as $question => $answer) {
-            $rows[] = ['account_key' => $account, 'question' => $question, 'answer' => $this->hasher->make($answer), 'set_at' => time()];
+            $rows[$question] = [...$this->accountKey->morph($user), 'answer' => $this->hasher->make($answer), 'set_at' => time(), 'deleted_at' => null];
         }
 
         $this->connection()->transaction(function () use ($account, $rows): void {
-            $this->query()->where('account_key', $account)->delete();
-            $this->query()->insert($rows);
+            $this->query()->where('account_key', $account)->whereNull('deleted_at')
+                ->whereNotIn('question', array_keys($rows))->update(['deleted_at' => now()]);
+
+            // A question answered before keeps its row, which the unique key requires.
+            foreach ($rows as $question => $row) {
+                $this->query()->updateOrInsert(['account_key' => $account, 'question' => $question], $row);
+            }
         });
 
         $this->events->dispatch(new SecurityAnswersUpdated($user::class, (string) $user->getAuthIdentifier()));
@@ -111,7 +116,7 @@ final readonly class SecurityQuestions implements SecurityQuestionsInterface
         $account = $this->keyFor($user);
         $attempts = 'laranail-authkit-security-questions:' . $account;
 
-        $stored = $this->query()->where('account_key', $account)->pluck('answer', 'question')->all();
+        $stored = $this->query()->where('account_key', $account)->whereNull('deleted_at')->pluck('answer', 'question')->all();
 
         if ($stored === []) {
             return false;

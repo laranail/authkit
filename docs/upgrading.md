@@ -42,6 +42,21 @@ Composer line and changes no route, column, setting or response.
 only to an application that extends or constructs those classes itself. Both new password features
 are off by default.
 
+## Account columns and soft deletes
+
+Run `php artisan migrate`. With `run_migrations` set to `false`, publish the migration first:
+
+```bash
+php artisan vendor:publish --tag=laranail::authkit-accountable-upgrade-migrations
+```
+
+- Five tables gain `accountable_type` and `accountable_id` (a morph to the account). They were
+  digest-only before, so a database copy now links sign-in attempts and sessions to user ids.
+- Login attempts, username history, security answers and passkeys are soft deleted. Queries you run
+  against those tables directly need `whereNull('deleted_at')`.
+- One-time codes, session states and lockout counters are still destroyed, and account deletion
+  still removes every row.
+
 ## Code confirmation, queued sign-in codes and breach outages
 
 - **An emailed code no longer confirms or unlocks for every account**, only a passwordless one. With

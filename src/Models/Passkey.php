@@ -6,10 +6,13 @@ namespace Simtabi\Laranail\AuthKit\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Laravel\Passkeys\Passkey as BasePasskey;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 
 class Passkey extends BasePasskey
 {
+    use SoftDeletes;
+
     /** @return MorphTo<Model, $this> */
     public function user(): MorphTo
     {

@@ -37,6 +37,18 @@ final class AccountKey
     }
 
     /**
+     * The `accountable` columns for a row about this account; nulls when it is not a model.
+     *
+     * @return array{accountable_type: ?string, accountable_id: ?string}
+     */
+    public function morph(?Authenticatable $user): array
+    {
+        return $user instanceof Model
+            ? ['accountable_type' => $user->getMorphClass(), 'accountable_id' => (string) $user->getKey()]
+            : ['accountable_type' => null, 'accountable_id' => null];
+    }
+
+    /**
      * A stable key for an identifier that resolved no account.
      *
      * Account lockout records a failure for an unknown identifier under a decoy counter, so a

@@ -74,7 +74,8 @@ final class DeleteUser implements DeleteUserInterface
             // Registered issuers, including Passport, must see the live account to find its tokens.
             $this->issuers->revokeAll($current);
             if ($current instanceof PasskeyUser) {
-                $current->passkeys()->delete();
+                // Soft-deleted passkeys go too.
+                $current->passkeys()->getQuery()->forceDelete();
             }
             if ($current instanceof CanResetPassword) {
                 $this->deleteResetTokens($current);

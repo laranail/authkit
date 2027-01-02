@@ -24,6 +24,8 @@ return new class extends Migration
                     $migration = require dirname(__DIR__, 3) . '/database/migrations/tables/2026_12_11_000000_create_authkit_tables.php';
                     $migration->up();
                 }
+                // The other table's columns too: the package's upgrade only reaches the configured one.
+                (require dirname(__DIR__, 3) . '/database/migrations/accountable-upgrade/2027_01_01_000100_add_accountable_and_soft_deletes_to_authkit_tables.php')->up();
             }
         } finally {
             config(['laranail.authkit.lockout.table' => $table, 'laranail.authkit.lockout.connection' => $connection]);

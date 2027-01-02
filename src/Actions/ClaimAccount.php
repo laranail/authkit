@@ -101,7 +101,8 @@ final class ClaimAccount implements ClaimAccountInterface
             $this->issuers->revokeAll($current);
 
             if ($current instanceof PasskeyUser) {
-                $current->passkeys()->delete();
+                // Soft-deleted passkeys go too.
+                $current->passkeys()->getQuery()->forceDelete();
             }
 
             $this->sessions->deleteOthersFor($current);

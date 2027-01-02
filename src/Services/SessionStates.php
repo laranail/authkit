@@ -401,6 +401,7 @@ final class SessionStates implements SessionStatesInterface
                 $this->query()->insertOrIgnore([
                     'credential_key' => $credential['key'],
                     'account_key'    => $this->accountKey($credential['user']),
+                    ...$this->accounts->morph($credential['user']),
                     'started_at'     => $credential['started_at'],
                     'last_active_at' => min($now, $credential['started_at']),
                     'locked_at'      => null,

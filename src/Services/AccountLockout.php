@@ -177,7 +177,7 @@ final class AccountLockout implements AccountLockoutInterface
      */
     private function changeForKey(string $key, string $operation, ?Authenticatable $user, string $guard, string $reason = 'manual'): int
     {
-        $result = $this->guarded(fn (): array => $this->connection()->transaction(function () use ($key, $operation, $reason, $guard): array {
+        $result = $this->guarded(fn (): array => $this->connection()->transaction(function () use ($key, $operation, $user, $reason, $guard): array {
             // The primary key arbitrates first-use races. Keep a zeroed row after clearing so
             // concurrent success/failure updates cannot race with deletion of the counter row.
             $this->query()->insertOrIgnore(['account_key' => $key, 'failed_attempts' => 0, 'locked_until' => null]);
@@ -220,7 +220,11 @@ final class AccountLockout implements AccountLockoutInterface
             } else {
                 $attempts = 0;
             }
-            $this->query()->where('account_key', $key)->update(['failed_attempts' => $attempts, 'locked_until' => $until]);
+            $this->query()->where('account_key', $key)->update([
+                'failed_attempts' => $attempts,
+                'locked_until'    => $until,
+                ...($user === null ? [] : $this->accountKey->morph($user)),
+            ]);
 
             return [
                 'retry'    => $retry,

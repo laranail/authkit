@@ -171,6 +171,10 @@ class AuthKitServiceProvider extends PackageServiceProvider
                 paths: ['database/migrations/security-questions' => database_path(path: 'migrations')],
                 tag: 'laranail::authkit-security-question-migrations',
             )
+            ->publish(
+                paths: ['database/migrations/accountable-upgrade' => database_path(path: 'migrations')],
+                tag: 'laranail::authkit-accountable-upgrade-migrations',
+            )
             // Publish-only, unlike the migration tags above: it alters the application's users table, so it
             // runs only once the application has chosen to publish it. loadPackageMigrations()
             // deliberately leaves this directory out. The username history table is not here -- that one is
@@ -339,6 +343,7 @@ class AuthKitServiceProvider extends PackageServiceProvider
                 $app->make(Dispatcher::class),
                 $app->make(Contracts\AccountLockoutInterface::class),
                 $checks,
+                $app->make(AccountKey::class),
             );
         });
     }
@@ -653,6 +658,7 @@ class AuthKitServiceProvider extends PackageServiceProvider
             $this->packagePath('database/migrations/two-factor'),
             $this->packagePath('database/migrations/two-factor-upgrade'),
             $this->packagePath('database/migrations/security-questions'),
+            $this->packagePath('database/migrations/accountable-upgrade'),
             $this->packagePath('database/migrations/tokens'),
         ]);
     }

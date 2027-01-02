@@ -71,6 +71,7 @@ final readonly class UsernameHistory implements UsernameHistoryInterface
         }
 
         return (bool) $this->guarded(fn (): bool => $this->query()
+            ->whereNull('deleted_at')
             ->where('username', $normalised)
             ->where('account_key', '!=', $this->keyFor($user))
             ->where('released_at', '>=', $since)
@@ -91,6 +92,7 @@ final readonly class UsernameHistory implements UsernameHistoryInterface
 
         $this->guarded(fn (): bool => $this->query()->insert([
             'account_key' => $this->keyFor($user),
+            ...$this->accountKey->morph($user),
             'username'    => $normalised,
             'released_at' => CarbonImmutable::now()->getTimestamp(),
         ]));
@@ -105,6 +107,7 @@ final readonly class UsernameHistory implements UsernameHistoryInterface
         /** @var list<int> $times */
         $times = $this->guarded(fn (): array => $this->query()
             ->where('account_key', $this->keyFor($user))
+            ->whereNull('deleted_at')
             ->orderByDesc('released_at')
             ->limit(self::MOST_CHANGES)
             ->pluck('released_at')

@@ -174,13 +174,13 @@ it('forgets a token\'s state when it logs out and when the account is deleted', 
     expect(DB::table($table)->count())->toBe(0);
 });
 
-it('keeps only digests', function (): void {
+it('keeps no token or session id, only digests and the owning account', function (): void {
     sessionClient($this, $this->token)->postJson('api/auth/user/lock')->assertOk();
 
     $row = (array) DB::table((string) config('laranail.authkit.sessions.table'))->first();
     [$id, $secret] = explode('|', $this->token, 2);
 
-    expect(array_keys($row))->toBe(['credential_key', 'account_key', 'started_at', 'last_active_at', 'locked_at'])
+    expect(array_keys($row))->toBe(['credential_key', 'account_key', 'started_at', 'last_active_at', 'locked_at', 'accountable_type', 'accountable_id'])
         ->and(json_encode($row))->not->toContain($secret)
         ->and($row['credential_key'])->toMatch('/^[0-9a-f]{64}$/');
 });
