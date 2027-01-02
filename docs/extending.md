@@ -258,6 +258,7 @@ codes without a constant-time check, is a hole the package can no longer close.
 | `AccountLockoutInterface` | `Services\AccountLockout` | per resolve | [Account lockout](account-lockout.md) |
 | `BrowserSessionsInterface` | `Services\BrowserSessionService` | per resolve | [Browser sessions](browser-sessions.md) |
 | `EmailChangeInterface` | `Services\EmailChange` | per resolve | [Profile management](profile-management.md) |
+| `EmailAvailabilityInterface` | `Services\EmailAvailability` | per resolve | [Profile management](profile-management.md) |
 | `LoginRiskAssessorInterface` | `Services\LoginRiskAssessor` | per request (`scoped`) | [Suspicious login detection](suspicious-login.md) |
 | `PasskeyCeremoniesInterface` | `Services\PasskeyCeremonies` | per resolve | [Passkeys](passkeys.md#over-the-token-api) |
 | `PasswordConfirmationsInterface` | `Services\PasswordConfirmations` | per resolve | [API routes](api-routes.md#password-confirmation) |

@@ -29,6 +29,7 @@ use Simtabi\Laranail\AuthKit\Notifications\VerifyEmailChange;
 use Simtabi\Laranail\AuthKit\Contracts\UserValidationInterface;
 use Simtabi\Laranail\AuthKit\Contracts\BrowserSessionsInterface;
 use Simtabi\Laranail\AuthKit\Contracts\SecurityNoticesInterface;
+use Simtabi\Laranail\AuthKit\Contracts\EmailAvailabilityInterface;
 use Illuminate\Contracts\Notifications\Dispatcher as Notifications;
 use Simtabi\Laranail\AuthKit\Contracts\TokenIssuerRegistryInterface;
 
@@ -50,6 +51,7 @@ final class EmailChange implements EmailChangeInterface
         private SessionRevocations $revocations,
         private SessionGuards $sessionGuards,
         private AccountKey $accounts,
+        private EmailAvailabilityInterface $availability,
     ) {}
 
     /** Keep the active address unchanged until the new address proves ownership. */
@@ -181,8 +183,7 @@ final class EmailChange implements EmailChangeInterface
 
     private function assertAvailable(Model $user, string $email): void
     {
-        $column = $user->getConnection()->getQueryGrammar()->wrap('email');
-        if ($user->newQueryWithoutScopes()->whereRaw('LOWER(' . $column . ') = ?', [$email])->where($user->getKeyName(), '!=', $user->getKey())->exists()) {
+        if ($this->availability->taken($user, $email)) {
             throw ValidationException::withMessages(['email' => $this->translator->get('validation.unique', ['attribute' => 'email'])]);
         }
     }

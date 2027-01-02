@@ -67,6 +67,16 @@ is tracked separately in [preset#62](https://github.com/laranail/authkit-preset/
 See [lifecycle events](events.md) for audit hooks and [password updates](password-updates.md) for
 changing account credentials.
 
+## Which addresses are free
+
+An email change is refused when another row of the user's table holds the address, soft-deleted
+rows included. Where addresses are unique within a narrower set, bind your own answer, and make
+the database's unique index match it:
+
+```php
+$this->app->bind(EmailAvailabilityInterface::class, TeamEmailAvailability::class);
+```
+
 ---
 
 [← Docs index](../README.md#documentation)
