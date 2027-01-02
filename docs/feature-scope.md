@@ -23,9 +23,9 @@ providers and OAuth server integration are separate packages.
 | Magic links | Still deferred from 1.0. Passwordless sign-in ships as a code the user types, not a clickable link. A link is forwardable, is prefetched by mail clients and link scanners, and puts the credential in browser history and the `Referer` header; a link flow needs its own single-use signed-URL design. |
 | Audit extension | Public lifecycle events, container contracts and Laravel/Fortify events; see [Events](events.md). |
 
-`authkit-ldap`, `authkit-sso` and `authkit-tenancy` remain experimental scaffolds and are not
-implemented authentication providers. Installing this core does not add them. Do not infer support
-from a sibling package name.
+`authkit-sso` (OpenID Connect and SAML 2.0), `authkit-ldap` and `authkit-tenancy` are separate
+packages. Installing this core does not add them, and none of them has a tagged release of these
+features yet. Each package's documentation lists what it does not do.
 
 See [Security](security.md), [API routes](api-routes.md), and [Actions](actions.md) before extending
 a flow. The [demo app](https://github.com/laranail/demo-apps-authkit) integrates the four packages.

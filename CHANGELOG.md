@@ -7,6 +7,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- `EmailAvailabilityInterface`: replace which addresses an email change treats as taken.
+
 ## [0.7.0] - 2027-01-05
 
 ### Added

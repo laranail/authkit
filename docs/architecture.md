@@ -7,11 +7,11 @@ How the core is layered, what it delegates to Fortify, and the seams the sibling
 ```
 laranail/authkit           Simtabi\Laranail\AuthKit\           this package — headless core
 laranail/authkit-preset    Simtabi\Laranail\AuthKit\Preset\    Blade scaffolding
-laranail/authkit-sso       Simtabi\Laranail\AuthKit\Sso\       experimental scaffold (SAML/OIDC planned)
+laranail/authkit-sso       Simtabi\Laranail\AuthKit\Sso\       OpenID Connect and SAML 2.0 single sign-on
 laranail/authkit-oauth     Simtabi\Laranail\AuthKit\OAuth\     OAuth server, apps and scopes
 laranail/authkit-social-login Simtabi\Laranail\AuthKit\Social\ social login (Socialite)
-laranail/authkit-tenancy   Simtabi\Laranail\AuthKit\Tenancy\   experimental scaffold (tenancy planned)
-laranail/authkit-ldap      Simtabi\Laranail\AuthKit\Ldap\      experimental scaffold (LDAP planned)
+laranail/authkit-tenancy   Simtabi\Laranail\AuthKit\Tenancy\   tenant isolation on stancl/tenancy
+laranail/authkit-ldap      Simtabi\Laranail\AuthKit\Ldap\      LDAP and Active Directory sign-in
 ```
 
 The family shares one root namespace and each sibling is a segment under it. Two packages mapping

@@ -287,6 +287,7 @@ class AuthKitServiceProvider extends PackageServiceProvider
         $this->app->bind(Contracts\AccountLockoutInterface::class, Services\AccountLockout::class);
         $this->app->bind(Contracts\BrowserSessionsInterface::class, Services\BrowserSessionService::class);
         $this->app->bind(Contracts\EmailChangeInterface::class, Services\EmailChange::class);
+        $this->app->bind(Contracts\EmailAvailabilityInterface::class, Services\EmailAvailability::class);
         $this->app->bind(Contracts\LoginRiskAssessorInterface::class, Services\LoginRiskAssessor::class);
         $this->app->bind(Contracts\OneTimeCodeLimitsInterface::class, Services\OneTimeCodeLimits::class);
         $this->app->bind(Contracts\OneTimeCodesInterface::class, Services\OneTimeCodes::class);
